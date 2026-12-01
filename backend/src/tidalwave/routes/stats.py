@@ -38,10 +38,11 @@ def make_stats_router(scope_dep) -> APIRouter:
     async def top_artists(
         limit: int = Query(20, ge=1, le=500),
         genre: str | None = Depends(_genre),
+        sort: queries.SortBy = "listens",
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> list[dict]:
-        return await queries.top_artists(session, scope, limit=limit, genre=genre)
+        return await queries.top_artists(session, scope, limit=limit, genre=genre, sort=sort)
 
     @router.get("/top-tracks")
     async def top_tracks(
@@ -49,11 +50,12 @@ def make_stats_router(scope_dep) -> APIRouter:
         artist: str | None = None,
         album: str | None = None,
         track: str | None = None,
+        sort: queries.SortBy = "listens",
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> list[dict]:
         return await queries.top_tracks(
-            session, scope, limit=limit, artist=artist, album=album, track=track
+            session, scope, limit=limit, artist=artist, album=album, track=track, sort=sort
         )
 
     @router.get("/top-albums")
@@ -62,11 +64,12 @@ def make_stats_router(scope_dep) -> APIRouter:
         artist: str | None = None,
         album: str | None = None,
         track: str | None = None,
+        sort: queries.SortBy = "listens",
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> list[dict]:
         return await queries.top_albums(
-            session, scope, limit=limit, artist=artist, album=album, track=track
+            session, scope, limit=limit, artist=artist, album=album, track=track, sort=sort
         )
 
     @router.get("/clock")
@@ -104,11 +107,24 @@ def make_stats_router(scope_dep) -> APIRouter:
         artist: str | None = None,
         album: str | None = None,
         track: str | None = None,
+        before_played_at: datetime | None = None,
+        before_id: int | None = None,
+        source: queries.ListenSource | None = None,
+        q: str | None = Query(None, max_length=200),
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> list[dict]:
         return await queries.recent_listens(
-            session, scope, limit=limit, artist=artist, album=album, track=track
+            session,
+            scope,
+            limit=limit,
+            artist=artist,
+            album=album,
+            track=track,
+            before_played_at=before_played_at,
+            before_id=before_id,
+            source=source,
+            q=q,
         )
 
     @router.get("/metrics-over-time")
@@ -155,13 +171,16 @@ def make_stats_router(scope_dep) -> APIRouter:
     @router.get("/year/{year}")
     async def year_in_review(
         year: int = Path(ge=1900, le=2999),
+        sort: queries.SortBy = "listens",
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> dict:
         scoped = year_queries.year_scope(scope, year)
         if scoped is None:
             raise HTTPException(status_code=404, detail="This share does not cover that year")
-        return await year_queries.year_in_review(session, scoped, year, compare=not scope.shared)
+        return await year_queries.year_in_review(
+            session, scoped, year, compare=not scope.shared, sort=sort
+        )
 
     @router.get("/sources")
     async def sources(
@@ -199,10 +218,11 @@ def make_stats_router(scope_dep) -> APIRouter:
     @router.get("/genres")
     async def genres(
         limit: int = Query(20, ge=1, le=500),
+        sort: queries.SortBy = "listens",
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> dict:
-        return await genre_queries.genres(session, scope, limit=limit)
+        return await genre_queries.genres(session, scope, limit=limit, sort=sort)
 
     @router.get("/genre")
     async def genre_detail(
@@ -216,10 +236,13 @@ def make_stats_router(scope_dep) -> APIRouter:
     async def artist_race(
         bucket: Literal["day", "week", "month"] | None = None,
         limit: int = Query(10, ge=1, le=50),
+        sort: queries.SortBy = "listens",
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> dict:
-        return await race_queries.artist_race(session, scope, bucket=bucket, limit=limit)
+        return await race_queries.artist_race(
+            session, scope, bucket=bucket, limit=limit, sort=sort
+        )
 
     @router.get("/album-runs")
     async def album_runs(

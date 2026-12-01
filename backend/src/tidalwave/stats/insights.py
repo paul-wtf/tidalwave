@@ -124,7 +124,10 @@ async def on_this_day(
     )
     years: dict[int, dict] = {}
     for y, track, artist, n in (await session.execute(stmt)).all():
-        entry = years.setdefault(y, {"year": y, "listens": 0, "top_tracks": []})
+        entry = years.setdefault(
+            y,
+            {"year": y, "date": date(y, today.month, today.day).isoformat(), "listens": 0, "top_tracks": []},
+        )
         entry["listens"] += n
         entry["top_tracks"].append({"track": track, "artist": artist, "count": n})
     result = []

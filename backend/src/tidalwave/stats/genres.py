@@ -4,28 +4,43 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tidalwave.models.db import ArtistTags, Listen
-from tidalwave.stats.queries import _entity, _scope, bounded, top_tags
+from tidalwave.stats.queries import SortBy, _entity, _scope, bounded, top_tags
 from tidalwave.stats.scope import Scope
 
 
-async def genres(session: AsyncSession, scope: Scope, *, limit: int = 20) -> dict:
-    """Genres ranked by the listens of their artists. ``tagged_artists`` counts
-    the artists in range that have been looked up, with or without a result."""
+async def genres(
+    session: AsyncSession, scope: Scope, *, limit: int = 20, sort: SortBy = "listens"
+) -> dict:
+    """Genres ranked by listens or listening time of their artists. ``tagged_artists``
+    counts the artists in range that have been looked up, with or without a result."""
     per_artist = (
-        _scope(select(Listen.artist.label("artist"), func.count().label("n")), scope)
+        _scope(
+            select(
+                Listen.artist.label("artist"),
+                func.count().label("n"),
+                func.coalesce(func.sum(Listen.duration_sec), 0).label("sec"),
+            ),
+            scope,
+        )
         .group_by(Listen.artist)
         .subquery()
     )
     tagged = (
-        select(per_artist.c.n, func.unnest(top_tags()).label("genre"))
+        select(per_artist.c.n, per_artist.c.sec, func.unnest(top_tags()).label("genre"))
         .join(ArtistTags, ArtistTags.artist == per_artist.c.artist)
         .subquery()
     )
     listens = func.sum(tagged.c.n)
+    seconds = func.sum(tagged.c.sec)
+    order = (
+        (seconds.desc(), listens.desc(), tagged.c.genre.asc())
+        if sort == "time"
+        else (listens.desc(), tagged.c.genre.asc())
+    )
     rows = (await session.execute(
-        select(tagged.c.genre, listens, func.count())
+        select(tagged.c.genre, listens, seconds, func.count())
         .group_by(tagged.c.genre)
-        .order_by(listens.desc(), tagged.c.genre.asc())
+        .order_by(*order)
         .limit(limit)
     )).all()
     artists, looked_up = (await session.execute(
@@ -34,7 +49,10 @@ async def genres(session: AsyncSession, scope: Scope, *, limit: int = 20) -> dic
         .outerjoin(ArtistTags, ArtistTags.artist == per_artist.c.artist)
     )).one()
     return {
-        "genres": [{"genre": r[0], "listens": int(r[1]), "artists": r[2]} for r in rows],
+        "genres": [
+            {"genre": r[0], "listens": int(r[1]), "seconds": int(r[2]), "artists": r[3]}
+            for r in rows
+        ],
         "artists": artists,
         "tagged_artists": looked_up,
     }

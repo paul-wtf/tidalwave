@@ -53,10 +53,10 @@ async def test_genres_count_an_artists_listens_for_each_of_its_top_three_tags(db
     user = await _seed(db_session)
     result = await genres(db_session, _scope(user, **JUNE))
     assert result["genres"] == [
-        {"genre": "electronic", "listens": 5, "artists": 2},
-        {"genre": "house", "listens": 5, "artists": 2},
-        {"genre": "french house", "listens": 3, "artists": 1},
-        {"genre": "synthwave", "listens": 1, "artists": 1},
+        {"genre": "electronic", "listens": 5, "seconds": 0, "artists": 2},
+        {"genre": "house", "listens": 5, "seconds": 0, "artists": 2},
+        {"genre": "french house", "listens": 3, "seconds": 0, "artists": 1},
+        {"genre": "synthwave", "listens": 1, "seconds": 0, "artists": 1},
     ]
 
 
@@ -66,9 +66,9 @@ async def test_genres_report_how_many_artists_in_range_have_been_looked_up(db_se
     assert (result["artists"], result["tagged_artists"]) == (5, 4)
     earlier = await genres(db_session, _scope(user, since=_d(2023, 1, 1), until=_d(2023, 2, 1)))
     assert earlier == {
-        "genres": [{"genre": "electronic", "listens": 1, "artists": 1},
-                   {"genre": "french house", "listens": 1, "artists": 1},
-                   {"genre": "house", "listens": 1, "artists": 1}],
+        "genres": [{"genre": "electronic", "listens": 1, "seconds": 0, "artists": 1},
+                   {"genre": "french house", "listens": 1, "seconds": 0, "artists": 1},
+                   {"genre": "house", "listens": 1, "seconds": 0, "artists": 1}],
         "artists": 1, "tagged_artists": 1,
     }
 
