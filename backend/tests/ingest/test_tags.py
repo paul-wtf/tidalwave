@@ -131,3 +131,14 @@ async def test_budgeted_pick_rotates_past_artists_that_keep_failing(db_session, 
             break
     else:
         raise AssertionError("the good artist was never picked")
+
+
+async def test_fill_missing_artist_tags_prioritizes_most_listened(db_session, monkeypatch):
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr("tidalwave.ingest.tags.asyncio.sleep", no_sleep)
+    await _seed(db_session, ["Top", "Top", "Top", "Top", "Rare"])
+    client = FakeTagClient({"Top": [("rock", 100)], "Rare": [("pop", 100)]})
+    assert await fill_missing_artist_tags(db_session, client, max_artists=1) == 1
+    assert client.calls == ["Top"]

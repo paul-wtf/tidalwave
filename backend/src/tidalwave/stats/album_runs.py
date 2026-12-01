@@ -2,16 +2,15 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import Integer, and_, cast, distinct, func, or_, select
+from sqlalchemy import Integer, and_, case, cast, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tidalwave.models.db import AlbumArt, Listen
 from tidalwave.stats.queries import _scope
 from tidalwave.stats.scope import Scope, iso_in
 
-# Last.fm does not say how many tracks an album has, so "played through" is a
-# heuristic: at least this many different tracks of one album in a row, and no
-# pause between two of them longer than the gap.
+# Fallback when an album's track count is not yet known from Last.fm album.getInfo;
+# known albums require at least 80% of their tracks (min 3, excluding 1-2 track singles).
 RUN_MIN_TRACKS = 6
 RUN_MAX_GAP = timedelta(minutes=10)
 
@@ -55,6 +54,11 @@ async def album_runs(
         func.sum(cast(starts_run, Integer)).over(order_by=(stream.c.played_at, stream.c.id)).label("run"),
     ).subquery()
     tracks = func.count(distinct(numbered.c.track_title))
+    min_tracks = case(
+        (AlbumArt.track_count.is_(None), RUN_MIN_TRACKS),
+        (AlbumArt.track_count < 3, RUN_MIN_TRACKS),
+        else_=func.greatest(3, cast(func.ceil(AlbumArt.track_count * 0.8), Integer)),
+    )
     runs = (
         select(
             numbered.c.artist, numbered.c.album,
@@ -62,10 +66,14 @@ async def album_runs(
             tracks.label("tracks"),
             func.count().label("listens"),
             func.coalesce(func.sum(numbered.c.duration_sec), 0).label("seconds"),
+            AlbumArt.image_url.label("image_url"),
+        )
+        .outerjoin(
+            AlbumArt, and_(AlbumArt.artist == numbered.c.artist, AlbumArt.album == numbered.c.album)
         )
         .where(numbered.c.album.is_not(None))
-        .group_by(numbered.c.run, numbered.c.artist, numbered.c.album)
-        .having(tracks >= RUN_MIN_TRACKS)
+        .group_by(numbered.c.run, numbered.c.artist, numbered.c.album, AlbumArt.track_count, AlbumArt.image_url)
+        .having(tracks >= min_tracks)
         .subquery()
     )
     wanted = []
@@ -77,8 +85,7 @@ async def album_runs(
         select(func.count()).select_from(runs).where(*wanted)
     )).scalar_one()
     rows = (await session.execute(
-        select(runs, AlbumArt.image_url)
-        .outerjoin(AlbumArt, and_(AlbumArt.artist == runs.c.artist, AlbumArt.album == runs.c.album))
+        select(runs)
         .where(*wanted)
         .order_by(runs.c.started_at.desc())
         .limit(limit)

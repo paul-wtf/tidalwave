@@ -80,6 +80,9 @@ class Listen(Base):
     source: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=text("'lastfm'")
     )
+    loved: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     import_id: Mapped[int | None] = mapped_column(
         ForeignKey("imports.id", ondelete="CASCADE"), index=True
     )
@@ -152,6 +155,8 @@ class AlbumArt(Base):
     artist: Mapped[str] = mapped_column(Text, nullable=False)
     album: Mapped[str] = mapped_column(Text, nullable=False)
     image_url: Mapped[str | None] = mapped_column(Text)
+    mbid: Mapped[str | None] = mapped_column(String(36))
+    track_count: Mapped[int | None] = mapped_column(Integer)
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -217,6 +222,9 @@ class Share(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     label: Mapped[str | None] = mapped_column(Text)
     range_key: Mapped[str | None] = mapped_column(String(16))
+    include_now_playing: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class ArtistMerge(Base):

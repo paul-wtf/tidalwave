@@ -3,11 +3,11 @@ from __future__ import annotations
 import logging
 from typing import Protocol
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tidalwave.models.db import AlbumYear, Listen
+from tidalwave.models.db import AlbumArt, AlbumYear, Listen
 from tidalwave.musicbrainz.client import MusicBrainzRateLimited
 
 log = logging.getLogger(__name__)
@@ -42,18 +42,29 @@ async def fill_missing_album_years(
         select(
             Listen.artist,
             Listen.album,
-            func.mode().within_group(Listen.album_mbid),
+            func.coalesce(
+                func.mode().within_group(Listen.album_mbid),
+                func.max(AlbumArt.mbid),
+            ),
             func.mode().within_group(Listen.track_mbid),
+        )
+        .outerjoin(
+            AlbumArt, and_(AlbumArt.artist == Listen.artist, AlbumArt.album == Listen.album)
         )
         .where(
             Listen.album.is_not(None),
-            or_(Listen.album_mbid.is_not(None), Listen.track_mbid.is_not(None)),
+            or_(
+                Listen.album_mbid.is_not(None),
+                Listen.track_mbid.is_not(None),
+                AlbumArt.mbid.is_not(None),
+            ),
             ~known.exists(),
         )
         .group_by(Listen.artist, Listen.album)
+        .order_by(func.count().desc(), func.random())
     )
     if max_albums is not None:
-        stmt = stmt.order_by(func.random()).limit(max_albums)
+        stmt = stmt.limit(max_albums)
 
     written = 0
     for artist, album, album_mbid, track_mbid in (await session.execute(stmt)).all():

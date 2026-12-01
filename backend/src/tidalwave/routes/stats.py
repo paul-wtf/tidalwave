@@ -291,8 +291,7 @@ def make_stats_router(scope_dep) -> APIRouter:
         session: AsyncSession = Depends(get_session),
         client: LastfmClient = Depends(get_lastfm_client),
     ) -> dict | None:
-        # "Now" is not part of any share's range.
-        if scope.shared:
+        if scope.shared and not scope.include_now_playing:
             return None
         return await fetch_now_playing(
             request.app.state.now_playing, session, client, scope.user_id

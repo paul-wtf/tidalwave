@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.ingest.repository import upsert_listens
-from tidalwave.models.db import AlbumYear
+from tidalwave.models.db import AlbumArt, AlbumYear
 from tidalwave.models.domain import Scrobble
 from tidalwave.stats.decades import decades
 from tidalwave.stats.scope import Scope
@@ -75,3 +75,14 @@ async def test_decades_without_listens(db_session):
     user = await _seed(db_session)
     result = await decades(db_session, _scope(user, since=_d(2020, 1, 1), until=_d(2020, 2, 1)))
     assert result == {"decades": [], "known": 0, "unknown": 0, "pending": 0}
+
+
+async def test_decades_counts_album_art_mbid_as_pending(db_session):
+    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    await upsert_listens(db_session, user.id, [
+        Scrobble(artist="Imported", track_title="t", album="Fav", played_at=_d(2024, 6, 1)),
+    ])
+    db_session.add(AlbumArt(artist="Imported", album="Fav", mbid="rel-from-cover"))
+    await db_session.flush()
+    result = await decades(db_session, _scope(user))
+    assert result == {"decades": [], "known": 0, "unknown": 1, "pending": 1}

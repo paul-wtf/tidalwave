@@ -7,7 +7,7 @@ from tidalwave.lastfm.client import LastfmError
 from tidalwave.ingest.covers import fill_missing_covers
 from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumArt
-from tidalwave.models.domain import Scrobble
+from tidalwave.models.domain import AlbumInfo, Scrobble
 
 
 class FakeAlbumClient:
@@ -17,7 +17,8 @@ class FakeAlbumClient:
 
     async def get_album_info(self, artist, album):
         self.calls.append((artist, album))
-        return self.covers.get((artist, album))
+        val = self.covers.get((artist, album))
+        return val if isinstance(val, AlbumInfo) else AlbumInfo(image_url=val)
 
 
 def _sc(artist, album, ts):
@@ -65,7 +66,7 @@ class FlakyClient:
         err = self.errors.get((artist, album))
         if err is not None:
             raise err
-        return "https://img/ok.jpg"
+        return AlbumInfo(image_url="https://img/ok.jpg")
 
 
 async def _seed(db_session, pairs):
@@ -108,7 +109,7 @@ async def test_rate_limit_stops_the_run(db_session):
         client.calls.append((artist, album))
         if first is None:
             first = (artist, album)
-            return "https://img/ok.jpg"
+            return AlbumInfo(image_url="https://img/ok.jpg")
         raise LastfmError(29, "Rate limit exceeded")
 
     client.get_album_info = limited  # type: ignore[method-assign]
@@ -132,7 +133,7 @@ async def test_budgeted_pick_rotates_past_albums_that_keep_failing(db_session, m
         async def get_album_info(self, artist, album):
             if artist == "Bad":
                 raise LastfmError(7, "boom")
-            return "https://img/fine.jpg"
+            return AlbumInfo(image_url="https://img/fine.jpg")
 
     await db_session.execute(text("SELECT setseed(0.42)"))
     for _ in range(300):
@@ -140,3 +141,32 @@ async def test_budgeted_pick_rotates_past_albums_that_keep_failing(db_session, m
             break
     else:
         raise AssertionError("the good album was never picked")
+
+
+async def test_fill_missing_covers_prioritizes_most_listened_and_saves_album_meta(
+    db_session, monkeypatch
+):
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr("tidalwave.ingest.covers.asyncio.sleep", no_sleep)
+    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    await upsert_listens(db_session, user.id, [
+        *[_sc("Top", "Favorite", i * 10) for i in range(5)],
+        _sc("Rare", "Once", 1000),
+    ])
+    client = FakeAlbumClient({
+        ("Top", "Favorite"): AlbumInfo(
+            image_url="https://img/fav.jpg",
+            mbid="11111111-1111-1111-1111-111111111111",
+            track_count=12,
+        ),
+        ("Rare", "Once"): AlbumInfo(image_url="https://img/rare.jpg"),
+    })
+
+    assert await fill_missing_covers(db_session, client, max_albums=1) == 1
+    assert client.calls == [("Top", "Favorite")]
+    row = (await db_session.execute(select(AlbumArt))).scalar_one()
+    assert (row.image_url, row.mbid, row.track_count) == (
+        "https://img/fav.jpg", "11111111-1111-1111-1111-111111111111", 12
+    )

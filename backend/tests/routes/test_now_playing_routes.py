@@ -5,7 +5,7 @@ from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.deps import get_lastfm_client
 from tidalwave.lastfm.client import LastfmError, RecentTracksPage
-from tidalwave.models.db import AlbumArt, Share
+from tidalwave.models.db import AlbumArt, ArtistMerge, Share
 from tidalwave.models.domain import Scrobble
 from tidalwave.stats import now_playing as now_playing_module
 
@@ -137,3 +137,45 @@ async def test_shared_now_playing_is_always_null_and_never_asks_last_fm(api, ali
     assert resp.status_code == 200
     assert resp.json() is None
     assert fake.calls == []
+
+
+async def test_now_playing_applies_artist_merge_and_cover_lookup(api, alice, db_session):
+    client, app = api
+    db_session.add_all([
+        ArtistMerge(user_id=alice.id, variant="Kavinksy", canonical="Kavinsky"),
+        AlbumArt(artist="Kavinsky", album="OutRun", image_url="https://img/merged.jpg"),
+    ])
+    await db_session.flush()
+    _use(app, FakeLastfm(Scrobble(
+        artist="Kavinksy", track_title="Nightcall", album="OutRun",
+        played_at=None, now_playing=True,
+    )))
+    body = (await client.get("/stats/now-playing", headers=_auth(alice.id))).json()
+    assert body == {
+        "track": "Nightcall", "artist": "Kavinsky", "album": "OutRun",
+        "image_url": "https://img/merged.jpg",
+    }
+
+
+async def test_shared_now_playing_returns_merged_track_when_opted_in(api, alice, db_session):
+    client, app = api
+    db_session.add(ArtistMerge(user_id=alice.id, variant="Kavinksy", canonical="Kavinsky"))
+    await db_session.flush()
+    created = await client.post(
+        "/shares", json={"label": "live", "include_now_playing": True}, headers=_auth(alice.id)
+    )
+    assert created.status_code == 201
+    assert created.json()["include_now_playing"] is True
+    token = created.json()["share_token"]
+
+    fake = _use(app, FakeLastfm(Scrobble(
+        artist="Kavinksy", track_title="Nightcall", album="OutRun",
+        played_at=None, now_playing=True, image_url="https://img/outrun.jpg",
+    )))
+    resp = await client.get(f"/shared/{token}/now-playing")
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "track": "Nightcall", "artist": "Kavinsky", "album": "OutRun",
+        "image_url": "https://img/outrun.jpg",
+    }
+    assert len(fake.calls) == 1
