@@ -66,6 +66,7 @@ export interface Share {
   range_from: string | null;
   range_to: string | null;
   range_key?: string | null;
+  include_now_playing?: boolean;
   created_at: string;
 }
 export interface ShareCreate {
@@ -75,6 +76,7 @@ export interface ShareCreate {
   start?: string | null;
   end?: string | null;
   range_key?: string | null;
+  include_now_playing?: boolean;
 }
 export interface ArtistDetail {
   artist: string; listens: number; seconds: number; rank: number | null;

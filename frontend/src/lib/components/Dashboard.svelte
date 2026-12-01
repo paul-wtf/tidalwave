@@ -101,7 +101,7 @@
 {:else}
   <TrendWave values={metrics.map((m) => m.listens)} />
   <div class="dashboard">
-    {#if token == null}<NowPlaying />{/if}
+    <NowPlaying {token} />
     <div class="row stats">
       <StatCard label="Songs listened" value={summary.total_listens}
         delta={change(summary.total_listens, prev?.total_listens)} />
