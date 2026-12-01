@@ -4,7 +4,7 @@
     type AlbumRuns as AlbumRunsData, type Decades as DecadesData, type Discoveries as DiscoveriesData, type Genres as GenresData,
     type Heatmap as HeatmapData,
     type Milestones as MilestonesData,
-    type OnThisDayYear, type Records as RecordsData
+    type OnThisDayYear, type Records as RecordsData, type SortBy
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
@@ -32,6 +32,7 @@
   let hourWeekday = $state<number[][]>([]);
   let discoveries = $state<DiscoveriesData | null>(null);
   let genres = $state<GenresData | null>(null);
+  let genreSort = $state<SortBy>('listens');
   let decades = $state<DecadesData | null>(null);
   let albumRuns = $state<AlbumRunsData | null>(null);
   let error = $state(false);
@@ -41,6 +42,8 @@
     const client = statsApi(token);
     const params = shared ? undefined : $rangeQuery.params;
     const skipDiscoveries = allTime;
+    const gSort = genreSort;
+    const genreParams = gSort === 'time' ? { ...params, sort: gSort } : params;
     return loadDetail(
       shared,
       () => Promise.all([
@@ -50,7 +53,7 @@
         client.heatmap(params),
         client.hourWeekday(params),
         skipDiscoveries ? Promise.resolve(null) : client.discoveries(params),
-        client.genres(10, params),
+        client.genres(10, genreParams),
         client.decades(params),
         client.albumRuns(10, params)
       ]),
@@ -68,13 +71,13 @@
 {:else if records && heatmap}
   <div class="dashboard">
     <OnThisDay years={onThisDay} {base} />
-    <Records {records} {tz} />
+    <Records {records} {tz} {base} />
     {#if milestones}<Milestones {milestones} {base} {tz} />{/if}
-    <Heatmap {heatmap} />
+    <Heatmap {heatmap} {base} />
     <HourWeekdayGrid grid={hourWeekday} {tz} />
     {#if genres && decades}
       <div class="row charts">
-        <Genres {genres} {base} />
+        <Genres {genres} {base} sort={genreSort} onSortChange={(s) => (genreSort = s)} />
         <Decades {decades} />
       </div>
     {/if}

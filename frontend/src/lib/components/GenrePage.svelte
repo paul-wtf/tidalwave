@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { statsApi, type GenreDetail, type MetricPoint } from '#lib/api/client.ts';
+  import { statsApi, type Bucket, type GenreDetail, type MetricPoint } from '#lib/api/client.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
   import { durationStat } from '#lib/format.ts';
@@ -19,13 +19,20 @@
   let artists = $state<ListItem[]>([]);
   let notFound = $state(false);
   let error = $state(false);
+  let bucketOverride = $state<Bucket | null>(null);
+  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+
+  $effect(() => {
+    void $rangeQuery;
+    bucketOverride = null;
+  });
 
   $effect(() => {
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
     const params = q?.params;
-    const bucket = q?.bucket ?? 'day';
+    const bucket = activeBucket;
     const genre = name;
     return loadDetail(
       shared,
@@ -65,7 +72,12 @@
       <StatCard label="Time listened" value={time.value} format={time.format} sub={time.sub} />
       <StatCard label="Artists" value={detail.artists} />
     </div>
-    <AreaTrend title="Listens over time" points={trend} />
+    <AreaTrend
+      title="Listens over time"
+      points={trend}
+      bucket={activeBucket}
+      onBucketChange={(b) => (bucketOverride = b)}
+    />
     <TopList title="Top Artists" items={artists} initial={100} covers={true} />
   </div>
 {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     statsApi, ApiError,
-    type Summary, type MetricPoint, type RecentItem,
+    type Bucket, type Summary, type MetricPoint, type RecentItem,
     type ArtistCount, type TrackCount, type AlbumCount, type Sources
   } from '#lib/api/client.ts';
   import { auth, loadMe } from '#lib/stores/auth.ts';
@@ -36,9 +36,16 @@
   let recent = $state<RecentItem[]>([]);
   let error = $state(false);
   let sources = $state<Sources | null>(null);
+  let bucketOverride = $state<Bucket | null>(null);
 
   const base = $derived(token ? `/s/${token}` : '');
   const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
+  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+
+  $effect(() => {
+    void $rangeQuery;
+    bucketOverride = null;
+  });
 
   function apply(
     s: Summary, m: MetricPoint[], ar: ArtistCount[], tr: TrackCount[], al: AlbumCount[],
@@ -57,7 +64,7 @@
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
     const params = q?.params;
-    const bucket = q?.bucket ?? 'day';
+    const bucket = activeBucket;
     (async () => {
       try {
         const [s, m, ar, tr, al, cl, wd, rc] = await Promise.all([
@@ -124,9 +131,25 @@
       </p>
     {/if}
     <div class="row trends">
-      <AreaTrend title="Listens over time" points={listensTrend} />
-      <AreaTrend title="Time listened" points={timeTrend} formatValue={formatDuration} />
-      <AreaTrend title="Artists over time" points={artistsTrend} />
+      <AreaTrend
+        title="Listens over time"
+        points={listensTrend}
+        bucket={activeBucket}
+        onBucketChange={(b) => (bucketOverride = b)}
+      />
+      <AreaTrend
+        title="Time listened"
+        points={timeTrend}
+        formatValue={formatDuration}
+        bucket={activeBucket}
+        onBucketChange={(b) => (bucketOverride = b)}
+      />
+      <AreaTrend
+        title="Artists over time"
+        points={artistsTrend}
+        bucket={activeBucket}
+        onBucketChange={(b) => (bucketOverride = b)}
+      />
     </div>
     <div class="row charts">
       <ListeningClock {hours} {tz} />
@@ -137,7 +160,7 @@
       <TopList title="Top Tracks" items={tracks} href="{base}/tracks" />
       <TopList title="Top Albums" items={albums} href="{base}/albums" covers={true} />
     </div>
-    <RecentList items={recent} {base} {tz} />
+    <RecentList items={recent} {base} {tz} href="{base}/history" />
   </div>
 {/if}
 

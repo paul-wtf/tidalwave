@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { statsApi, type ArtistRace } from '#lib/api/client.ts';
+  import { statsApi, type ArtistRace, type SortBy } from '#lib/api/client.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
-  import { formatCount, formatPeriod } from '#lib/format.ts';
+  import { formatCount, formatDuration, formatPeriod } from '#lib/format.ts';
   import { artistHref } from '#lib/links.ts';
   import { prefersReducedMotion } from '#lib/motion.ts';
   import { RACE_SIZE, standings, stepMs } from '#lib/race.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
   import Cover from './Cover.svelte';
 
-  let { token }: { token?: string } = $props();
+  let { token, sort = 'listens' }: { token?: string; sort?: SortBy } = $props();
 
   const base = $derived(token ? `/s/${token}` : '');
   const still = prefersReducedMotion();
@@ -45,10 +45,12 @@
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
+    const s = sort;
+    const params = s === 'time' ? { ...q?.params, sort: s } : q?.params;
     pause();
     return loadDetail(
       shared,
-      () => client.artistRace(q?.bucket, q?.params),
+      () => client.artistRace(q?.bucket, params),
       (r) => {
         race = r;
         frame = Math.max(0, r.periods.length - 1);
@@ -85,7 +87,7 @@
               <a class="name" href={artistHref(base, a.artist)} tabindex={s.shown ? 0 : -1}>{a.artist}</a>
             </span>
             <span class="track"><span class="fill" style="width: {(s.total / table.max) * 100}%"></span></span>
-            <span class="count">{formatCount(s.total)}</span>
+            <span class="count">{sort === 'time' ? formatDuration(s.total) : formatCount(s.total)}</span>
           </li>
         {/each}
       </ol>

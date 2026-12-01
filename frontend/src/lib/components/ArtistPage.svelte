@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import {
     statsApi,
-    type ArtistDetail, type MetricPoint, type RecentItem
+    type ArtistDetail, type Bucket, type MetricPoint, type RecentItem
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
@@ -27,13 +27,20 @@
   let recent = $state<RecentItem[]>([]);
   let notFound = $state(false);
   let error = $state(false);
+  let bucketOverride = $state<Bucket | null>(null);
+  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+
+  $effect(() => {
+    void $rangeQuery;
+    bucketOverride = null;
+  });
 
   $effect(() => {
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
     const params = q?.params;
-    const bucket = q?.bucket ?? 'day';
+    const bucket = activeBucket;
     const artist = name;
     return loadDetail(
       shared,
@@ -78,7 +85,12 @@
         { label: 'Last listen', value: formatLongDate(detail.last_listen, tz), compact: true }
       ]}
     >
-      <AreaTrend title="Listens over time" points={trend} />
+      <AreaTrend
+        title="Listens over time"
+        points={trend}
+        bucket={activeBucket}
+        onBucketChange={(b) => (bucketOverride = b)}
+      />
     </DetailHeader>
     <div class="row charts">
       <TopList title="Top Tracks" items={tracks} />

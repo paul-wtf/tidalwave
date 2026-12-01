@@ -116,4 +116,22 @@ describe('TopPage', () => {
     await screen.findAllByText('No data yet.');
     expect(screen.queryByRole('button', { name: 'Race' })).toBeNull();
   });
+
+  it('sorts top artists by time and switches trend bucket', async () => {
+    const { calls } = mockApi({
+      '/stats/metrics-over-time': [],
+      '/stats/top-artists': [{ artist: 'Kavinsky', count: 12, seconds: 5400, image_url: null }]
+    });
+    render(TopPage, { props: { kind: 'artists' } });
+    await screen.findByText('Kavinsky');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Time' }));
+    await waitFor(() => expect(screen.getByText('1h 30m')).toBeInTheDocument());
+    expect(calls.some((c) => c.includes('/stats/top-artists') && c.includes('sort=time'))).toBe(true);
+
+    await userEvent.selectOptions(screen.getByLabelText('Bucket'), 'week');
+    await waitFor(() =>
+      expect(calls.some((c) => c.includes('/stats/metrics-over-time') && c.includes('bucket=week'))).toBe(true)
+    );
+  });
 });

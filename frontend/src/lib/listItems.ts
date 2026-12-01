@@ -1,4 +1,4 @@
-import type { ArtistCount, AlbumCount, TrackCount } from '#lib/api/client.ts';
+import type { ArtistCount, AlbumCount, SortBy, TrackCount } from '#lib/api/client.ts';
 import { artistHref, albumHref, trackHref } from '#lib/links.ts';
 
 export type ListItem = {
@@ -9,21 +9,27 @@ export type ListItem = {
   image?: string | null;
 };
 
-export const artistItems = (rows: ArtistCount[], base: string): ListItem[] =>
+export const artistItems = (rows: ArtistCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({
-    label: r.artist, count: r.count, query: r.artist,
-    href: artistHref(base, r.artist), image: r.image_url
+    label: r.artist,
+    count: sort === 'time' ? (r.seconds ?? 0) : r.count,
+    query: r.artist,
+    href: artistHref(base, r.artist),
+    image: r.image_url
   }));
 
-export const trackItems = (rows: TrackCount[], base: string): ListItem[] =>
+export const trackItems = (rows: TrackCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({
-    label: `${r.track} — ${r.artist}`, count: r.count, query: `${r.artist} ${r.track}`,
+    label: `${r.track} — ${r.artist}`,
+    count: sort === 'time' ? (r.seconds ?? 0) : r.count,
+    query: `${r.artist} ${r.track}`,
     href: trackHref(base, r.artist, r.track)
   }));
 
-export const albumItems = (rows: AlbumCount[], base: string): ListItem[] =>
+export const albumItems = (rows: AlbumCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({
-    label: `${r.album ?? 'Unknown album'} — ${r.artist}`, count: r.count,
+    label: `${r.album ?? 'Unknown album'} — ${r.artist}`,
+    count: sort === 'time' ? (r.seconds ?? 0) : r.count,
     query: r.album ?? r.artist,
     href: r.album == null ? artistHref(base, r.artist) : albumHref(base, r.artist, r.album),
     image: r.image_url
