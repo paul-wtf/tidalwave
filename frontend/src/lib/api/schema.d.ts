@@ -2287,6 +2287,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                sort?: "listens" | "time";
                 genre?: string | null;
                 since?: string | null;
                 until?: string | null;
@@ -2328,6 +2329,7 @@ export interface operations {
                 artist?: string | null;
                 album?: string | null;
                 track?: string | null;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -2368,6 +2370,7 @@ export interface operations {
                 artist?: string | null;
                 album?: string | null;
                 track?: string | null;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -2547,6 +2550,10 @@ export interface operations {
                 artist?: string | null;
                 album?: string | null;
                 track?: string | null;
+                before_played_at?: string | null;
+                before_id?: number | null;
+                source?: ("lastfm" | "spotify" | "listenbrainz") | null;
+                q?: string | null;
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -2698,6 +2705,7 @@ export interface operations {
     year_in_review_stats_year__year__get: {
         parameters: {
             query?: {
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -2886,6 +2894,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -2961,6 +2970,7 @@ export interface operations {
             query?: {
                 bucket?: ("day" | "week" | "month") | null;
                 limit?: number;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3327,6 +3337,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                sort?: "listens" | "time";
                 genre?: string | null;
                 since?: string | null;
                 until?: string | null;
@@ -3370,6 +3381,7 @@ export interface operations {
                 artist?: string | null;
                 album?: string | null;
                 track?: string | null;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3412,6 +3424,7 @@ export interface operations {
                 artist?: string | null;
                 album?: string | null;
                 track?: string | null;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3601,6 +3614,10 @@ export interface operations {
                 artist?: string | null;
                 album?: string | null;
                 track?: string | null;
+                before_played_at?: string | null;
+                before_id?: number | null;
+                source?: ("lastfm" | "spotify" | "listenbrainz") | null;
+                q?: string | null;
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3760,6 +3777,7 @@ export interface operations {
     year_in_review_shared__token__year__year__get: {
         parameters: {
             query?: {
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3957,6 +3975,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -4036,6 +4055,7 @@ export interface operations {
             query?: {
                 bucket?: ("day" | "week" | "month") | null;
                 limit?: number;
+                sort?: "listens" | "time";
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;

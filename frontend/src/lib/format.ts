@@ -14,6 +14,13 @@ export function formatDateTime(iso: string, timeZone: string | null): string {
   });
 }
 
+export function formatTime(iso: string, timeZone: string | null): string {
+  const instant = timeZone === null ? wallClock(iso) : new Date(iso);
+  return new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit', minute: '2-digit', timeZone: timeZone ?? 'UTC'
+  }).format(instant);
+}
+
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
     month: 'short', day: 'numeric'

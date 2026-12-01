@@ -8,7 +8,8 @@
     { href: '/albums', label: 'Albums' },
     { href: '/insights', label: 'Insights' },
     { href: '/year', label: 'Year', section: true },
-    { href: '/compare', label: 'Compare', section: true }
+    { href: '/compare', label: 'Compare', section: true },
+    { href: '/history', label: 'History' }
   ];
 
   type Link = { href: string; label: string; section?: boolean };

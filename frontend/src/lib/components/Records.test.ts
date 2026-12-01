@@ -59,4 +59,21 @@ describe('Records', () => {
     render(Records, { records: empty });
     expect(screen.getByText('No records in this range yet.')).toBeInTheDocument();
   });
+
+  it('links busiest day and longest session to history', () => {
+    render(Records, {
+      records: {
+        ...empty,
+        busiest_day: { date: '2026-10-05', listens: 88 },
+        longest_session: { start: '2026-10-05T10:00:00Z', listens: 40, seconds: 9000 }
+      },
+      base: '/s/tok'
+    });
+    expect(screen.getByRole('link', { name: '88 listens' })).toHaveAttribute(
+      'href', '/s/tok/history?date=2026-10-05'
+    );
+    expect(screen.getByRole('link', { name: '40 listens' })).toHaveAttribute(
+      'href', '/s/tok/history?date=2026-10-05&session=2026-10-05T10%3A00%3A00Z'
+    );
+  });
 });

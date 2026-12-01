@@ -35,4 +35,14 @@ describe('OnThisDay', () => {
     ] }] });
     expect(screen.getAllByRole('link', { name: /^(ab|a)$/ })).toHaveLength(2);
   });
+
+  it('links each year to history for that date when present', () => {
+    render(OnThisDay, {
+      years: [{ year: 2025, date: '2025-11-06', listens: 5, top_tracks: [] }],
+      base: '/s/tok'
+    });
+    expect(screen.getByRole('link', { name: '2025' })).toHaveAttribute(
+      'href', '/s/tok/history?date=2025-11-06'
+    );
+  });
 });

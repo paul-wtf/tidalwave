@@ -1,0 +1,477 @@
+<script lang="ts">
+  import { page } from '$app/state';
+  import {
+    statsApi, ApiError,
+    type ListenSource, type RecentItem, type StatsParams
+  } from '#lib/api/client.ts';
+  import { auth, loadMe } from '#lib/stores/auth.ts';
+  import { rangeQuery } from '#lib/stores/range.ts';
+  import { formatCount, formatDuration, formatLongDate, formatTime } from '#lib/format.ts';
+  import { albumHref, artistHref, trackHref } from '#lib/links.ts';
+  import { groupSessions, matchesSession } from '#lib/sessions.ts';
+  import Cover from './Cover.svelte';
+
+  let { token, errorMessage = 'Could not load your listening history. Please try again.' }:
+    { token?: string; errorMessage?: string } = $props();
+
+  const PAGE_SIZE = 50;
+  const YMD = /^\d{4}-\d{2}-\d{2}$/;
+  const SOURCES: { value: '' | ListenSource; label: string }[] = [
+    { value: '', label: 'All sources' },
+    { value: 'lastfm', label: 'Last.fm' },
+    { value: 'spotify', label: 'Spotify' },
+    { value: 'listenbrainz', label: 'ListenBrainz' }
+  ];
+  const SOURCE_LABELS: Record<string, string> = {
+    spotify: 'Spotify',
+    listenbrainz: 'ListenBrainz'
+  };
+
+  const base = $derived(token ? `/s/${token}` : '');
+  const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
+
+  const urlDate = $derived.by(() => {
+    const raw = page.url.searchParams.get('date') ?? '';
+    return YMD.test(raw) ? raw : '';
+  });
+  const urlSession = $derived(page.url.searchParams.get('session'));
+  const urlQuery = $derived(page.url.searchParams.get('q') ?? '');
+  const urlSource = $derived.by((): '' | ListenSource => {
+    const raw = page.url.searchParams.get('source');
+    return raw === 'lastfm' || raw === 'spotify' || raw === 'listenbrainz' ? raw : '';
+  });
+  const urlArtist = $derived(page.url.searchParams.get('artist') || undefined);
+  const urlAlbum = $derived(page.url.searchParams.get('album') || undefined);
+  const urlTrack = $derived(page.url.searchParams.get('track') || undefined);
+
+  let dateFilter = $state('');
+  let queryInput = $state('');
+  let queryFilter = $state('');
+  let sourceFilter = $state<'' | ListenSource>('');
+  let targetSession = $state<string | null>(null);
+  let items = $state<RecentItem[]>([]);
+  let hasMore = $state(false);
+  let loading = $state(false);
+  let loadingMore = $state(false);
+  let error = $state(false);
+
+  $effect(() => {
+    dateFilter = urlDate;
+    queryInput = urlQuery;
+    queryFilter = urlQuery;
+    sourceFilter = urlSource;
+    targetSession = urlSession;
+  });
+
+  function nextDay(ymd: string): string {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  }
+
+  function buildParams(extra: StatsParams = {}): StatsParams {
+    const shared = token != null;
+    const baseRange: StatsParams = dateFilter
+      ? { start: dateFilter, end: nextDay(dateFilter) }
+      : shared
+        ? {}
+        : $rangeQuery.params;
+    return {
+      ...baseRange,
+      artist: urlArtist,
+      album: urlAlbum,
+      track: urlTrack,
+      source: sourceFilter || undefined,
+      q: queryFilter.trim() || undefined,
+      ...extra
+    };
+  }
+
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  function onQueryInput(value: string) {
+    queryInput = value;
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      queryFilter = value;
+    }, 250);
+  }
+
+  function onSearchSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    clearTimeout(debounceTimer);
+    queryFilter = queryInput;
+  }
+
+  $effect(() => {
+    const shared = token != null;
+    const client = statsApi(token);
+    const params = buildParams();
+    let cancelled = false;
+    loading = true;
+    error = false;
+    (async () => {
+      try {
+        const rows = await client.recent(PAGE_SIZE, params);
+        if (cancelled) return;
+        items = rows;
+        hasMore = rows.length === PAGE_SIZE;
+      } catch (e) {
+        if (cancelled) return;
+        if (!shared && e instanceof ApiError && e.status === 401) await loadMe();
+        else error = true;
+      } finally {
+        if (!cancelled) loading = false;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  async function loadMore() {
+    const last = items.at(-1);
+    if (!last || loadingMore) return;
+    loadingMore = true;
+    try {
+      const client = statsApi(token);
+      const rows = await client.recent(
+        PAGE_SIZE,
+        buildParams({ before_played_at: last.played_at, before_id: last.id })
+      );
+      items = [...items, ...rows];
+      hasMore = rows.length === PAGE_SIZE;
+    } catch {
+      error = true;
+    } finally {
+      loadingMore = false;
+    }
+  }
+
+  const sessions = $derived(groupSessions(items));
+  const hasFilters = $derived(Boolean(dateFilter || queryFilter.trim() || sourceFilter));
+
+  function clearFilters() {
+    clearTimeout(debounceTimer);
+    dateFilter = '';
+    queryInput = '';
+    queryFilter = '';
+    sourceFilter = '';
+    targetSession = null;
+  }
+</script>
+
+{#if error}
+  <p class="msg">{errorMessage}</p>
+{:else}
+  <div class="dashboard">
+    <section class="glass filters" aria-label="History filters">
+      <div class="head">
+        <h1>Listening history</h1>
+        {#if hasFilters}
+          <button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
+        {/if}
+      </div>
+      <form class="controls" onsubmit={onSearchSubmit}>
+        <label class="field">
+          <span class="label">Date</span>
+          <input
+            type="date"
+            aria-label="Date"
+            value={dateFilter}
+            onchange={(e) => {
+              dateFilter = e.currentTarget.value;
+              targetSession = null;
+            }}
+          />
+        </label>
+        <label class="field grow">
+          <span class="label">Search</span>
+          <input
+            type="search"
+            aria-label="Filter listens"
+            placeholder="Track, artist, or album…"
+            value={queryInput}
+            oninput={(e) => onQueryInput(e.currentTarget.value)}
+          />
+        </label>
+        <label class="field">
+          <span class="label">Source</span>
+          <select
+            aria-label="Source"
+            value={sourceFilter}
+            onchange={(e) => (sourceFilter = e.currentTarget.value as '' | ListenSource)}
+          >
+            {#each SOURCES as s (s.value)}
+              <option value={s.value}>{s.label}</option>
+            {/each}
+          </select>
+        </label>
+      </form>
+    </section>
+
+    {#if loading && items.length === 0}
+      <p class="msg">Loading…</p>
+    {:else if sessions.length === 0}
+      <section class="glass empty-box">
+        <p class="empty">No listens match these filters.</p>
+      </section>
+    {:else}
+      {#each sessions as session (session.id)}
+        {@const isTarget = matchesSession(session, targetSession)}
+        <section
+          class="glass session"
+          class:target={isTarget}
+          data-session-target={isTarget ? 'true' : undefined}
+        >
+          <header class="session-head">
+            <h2>
+              {formatLongDate(session.start, tz)}
+              <span class="span">
+                {formatTime(session.start, tz)}{#if session.start !== session.end} – {formatTime(session.end, tz)}{/if}
+              </span>
+            </h2>
+            <p class="meta">
+              {formatCount(session.items.length)} {session.items.length === 1 ? 'listen' : 'listens'}{#if session.seconds > 0} · {formatDuration(session.seconds)}{/if}
+            </p>
+          </header>
+          <ul>
+            {#each session.items as item (`${item.id ?? ''}:${item.played_at}:${item.track}`)}
+              <li>
+                <span class="cover"><Cover src={item.image_url} alt="" size={40} /></span>
+                <a class="track" href={trackHref(base, item.artist, item.track)}>{item.track}</a>
+                <span class="sub">
+                  <a class="artist" href={artistHref(base, item.artist)}>{item.artist}</a>
+                  {#if item.album}
+                    <span class="sep" aria-hidden="true">·</span>
+                    <a class="album" href={albumHref(base, item.artist, item.album)}>{item.album}</a>
+                  {/if}
+                  {#if item.source && SOURCE_LABELS[item.source]}
+                    <span class="source">{SOURCE_LABELS[item.source]}</span>
+                  {/if}
+                </span>
+                <time>{formatTime(item.played_at, tz)}</time>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/each}
+
+      {#if hasMore}
+        <div class="pager">
+          <button type="button" class="load-more" disabled={loadingMore} onclick={loadMore}>
+            {loadingMore ? 'Loading…' : 'Load more'}
+          </button>
+        </div>
+      {/if}
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .filters {
+    padding: 1.4rem 1.5rem;
+  }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.5rem;
+    color: var(--text);
+  }
+  .clear {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+  .clear:hover {
+    color: var(--accent-text);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    align-items: end;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .field.grow {
+    flex: 1 1 14rem;
+    min-width: 0;
+  }
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    text-transform: lowercase;
+  }
+  input,
+  select {
+    background: var(--surface0);
+    color: var(--text);
+    border: 0;
+    border-radius: var(--r-sm);
+    padding: 0.45rem 0.75rem;
+    font-family: var(--font-body);
+    font-size: 0.88rem;
+  }
+  input:focus-visible,
+  select:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-text);
+  }
+  .session {
+    padding: 1.25rem 1.5rem;
+  }
+  .session.target {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .session-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.85rem;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    color: var(--text);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+  .span {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .meta {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  li {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: 'cover track time' 'cover sub time';
+    column-gap: 0.75rem;
+    align-items: baseline;
+    padding: 0.5rem 0.6rem;
+    border-radius: var(--r-xs);
+  }
+  li:nth-child(odd) {
+    background: var(--mantle);
+  }
+  .cover {
+    grid-area: cover;
+    display: flex;
+    align-self: center;
+    margin-right: 0.2rem;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  a:hover {
+    color: var(--accent-text);
+  }
+  .track {
+    grid-area: track;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sub {
+    grid-area: sub;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem;
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+  }
+  .sep {
+    color: var(--text-dim);
+  }
+  .album {
+    color: var(--text-dim);
+  }
+  .source {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: var(--r-xs);
+    background: var(--surface0);
+    color: var(--text-muted);
+  }
+  time {
+    grid-area: time;
+    align-self: center;
+    color: var(--text-dim);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .pager {
+    display: flex;
+    justify-content: center;
+  }
+  .load-more {
+    border: 0;
+    border-radius: var(--r-sm);
+    padding: 0.55rem 1.4rem;
+    background: var(--surface0);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out);
+  }
+  .load-more:hover:not(:disabled) {
+    background: var(--surface1);
+  }
+  .load-more:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .empty-box {
+    padding: 1.5rem;
+  }
+  .empty {
+    margin: 0;
+    color: var(--text-dim);
+  }
+  .msg {
+    max-width: 1180px;
+    margin: 0 auto;
+    text-align: center;
+    padding: 4rem 1.5rem;
+    color: var(--text-muted);
+  }
+</style>
