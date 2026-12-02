@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tidalwave.auth.registration import RegistrationDenied
 from tidalwave.auth.service import delete_account, upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec, current_user
-from tidalwave.models.db import ArtistMerge, Listen, User
+from tidalwave.models.db import AlbumMerge, ArtistMerge, Listen, TrackMerge, User
 from tidalwave.config import Settings
 from tidalwave.deps import get_lastfm_client, get_session, get_settings
 from tidalwave.ingest.poller import ingest_user_now
@@ -196,9 +196,10 @@ async def delete_me(
 EXPORT_BATCH = 5000
 _EXPORT_FIELDS = (
     "played_at", "artist", "track", "album", "track_mbid", "artist_mbid", "album_mbid",
-    "duration_sec", "artist_raw", "source",
+    "duration_sec", "artist_raw", "track_title_raw", "album_raw", "source", "loved",
 )
 _MERGE_FIELDS = ("variant", "canonical", "merged_at")
+_SCOPED_MERGE_FIELDS = ("artist", "variant", "canonical", "merged_at")
 
 
 async def _export_batches(session: AsyncSession, user_id: int) -> AsyncIterator[list[tuple]]:
@@ -208,7 +209,8 @@ async def _export_batches(session: AsyncSession, user_id: int) -> AsyncIterator[
             select(
                 Listen.played_at, Listen.artist, Listen.track_title, Listen.album,
                 Listen.track_mbid, Listen.artist_mbid, Listen.album_mbid, Listen.duration_sec,
-                Listen.artist_raw, Listen.source, Listen.id,
+                Listen.artist_raw, Listen.track_title_raw, Listen.album_raw, Listen.source,
+                Listen.loved, Listen.id,
             )
             .where(Listen.user_id == user_id)
             .order_by(Listen.played_at, Listen.id)
@@ -244,6 +246,20 @@ async def _merges(session: AsyncSession, user_id: int) -> list[tuple[str, str, s
     return [(variant, canonical, at.astimezone(UTC).isoformat()) for variant, canonical, at in rows]
 
 
+async def _scoped_merges(
+    session: AsyncSession, model: type[AlbumMerge] | type[TrackMerge], user_id: int
+) -> list[dict]:
+    rows = (await session.execute(
+        select(model.artist, model.variant, model.canonical, model.created_at)
+        .where(model.user_id == user_id)
+        .order_by(model.artist, model.canonical, model.variant)
+    )).all()
+    return [
+        dict(zip(_SCOPED_MERGE_FIELDS, (a, v, c, at.astimezone(UTC).isoformat())))
+        for a, v, c, at in rows
+    ]
+
+
 async def _export_json(session: AsyncSession, user_id: int) -> AsyncIterator[str]:
     yield '{"listens": ['
     separator = "\n"
@@ -253,7 +269,13 @@ async def _export_json(session: AsyncSession, user_id: int) -> AsyncIterator[str
         )
         separator = ",\n"
     merges = [dict(zip(_MERGE_FIELDS, row)) for row in await _merges(session, user_id)]
-    yield f'\n], "merges": {json.dumps(merges, ensure_ascii=False)}}}\n'
+    album_merges = await _scoped_merges(session, AlbumMerge, user_id)
+    track_merges = await _scoped_merges(session, TrackMerge, user_id)
+    yield (
+        f'\n], "merges": {json.dumps(merges, ensure_ascii=False)}, '
+        f'"album_merges": {json.dumps(album_merges, ensure_ascii=False)}, '
+        f'"track_merges": {json.dumps(track_merges, ensure_ascii=False)}}}\n'
+    )
 
 
 async def _export_merges_csv(session: AsyncSession, user_id: int) -> AsyncIterator[str]:

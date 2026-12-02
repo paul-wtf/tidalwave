@@ -6,7 +6,14 @@ from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Listen
 from tidalwave.models.domain import Scrobble
-from tidalwave.stats.insights import discoveries, heatmap, milestones, on_this_day, records
+from tidalwave.stats.insights import (
+    discoveries,
+    heatmap,
+    milestone_thresholds,
+    milestones,
+    on_this_day,
+    records,
+)
 from tidalwave.stats.scope import Scope
 
 
@@ -342,3 +349,12 @@ async def test_milestones_empty_user(db_session):
     assert await milestones(db_session, _scope(user)) == {
         "total": 0, "reached": [], "next": {"count": 1000, "remaining": 1000},
     }
+
+
+def test_milestone_thresholds_continue_above_100k():
+    assert milestone_thresholds(0) == (1_000, 5_000, 10_000, 25_000, 50_000, 100_000)
+    assert milestone_thresholds(99_999) == (1_000, 5_000, 10_000, 25_000, 50_000, 100_000)
+    assert milestone_thresholds(100_000) == (1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 150_000)
+    assert milestone_thresholds(160_000) == (
+        1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 150_000, 200_000
+    )

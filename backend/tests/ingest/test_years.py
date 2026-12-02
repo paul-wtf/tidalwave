@@ -6,7 +6,7 @@ from sqlalchemy import select, text
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.ingest.repository import upsert_listens
 from tidalwave.ingest.years import fill_missing_album_years
-from tidalwave.models.db import AlbumYear
+from tidalwave.models.db import AlbumArt, AlbumYear
 from tidalwave.models.domain import Scrobble
 from tidalwave.musicbrainz.client import MusicBrainzRateLimited
 
@@ -141,3 +141,17 @@ async def test_budgeted_pick_rotates_past_albums_that_keep_failing(db_session):
             break
     else:
         raise AssertionError("the good album was never picked")
+
+
+async def test_years_use_album_art_mbid_and_prioritize_most_listened(db_session):
+    await _seed(db_session, [
+        *[_sc("Imported", "Fav", i * 10) for i in range(5)],
+        _sc("Rare", "Once", 1000, album_mbid="rel-rare"),
+    ])
+    db_session.add(AlbumArt(artist="Imported", album="Fav", mbid="rel-from-cover"))
+    await db_session.flush()
+
+    client = FakeMusicBrainz(releases={"rel-from-cover": 2013, "rel-rare": 2020})
+    assert await fill_missing_album_years(db_session, client, max_albums=1) == 1
+    assert client.calls == [("release", "rel-from-cover")]
+    assert await _rows(db_session) == {("Imported", "Fav"): 2013}

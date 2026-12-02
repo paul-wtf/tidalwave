@@ -74,9 +74,14 @@ async def fill_missing_artist_tags(
     error ends the run. Returns the number of rows written.
     """
     known = select(ArtistTags.id).where(ArtistTags.artist == Listen.artist)
-    stmt = select(Listen.artist).where(~known.exists()).group_by(Listen.artist)
+    stmt = (
+        select(Listen.artist)
+        .where(~known.exists())
+        .group_by(Listen.artist)
+        .order_by(func.count().desc(), func.random())
+    )
     if max_artists is not None:
-        stmt = stmt.order_by(func.random()).limit(max_artists)
+        stmt = stmt.limit(max_artists)
 
     written = 0
     for artist in (await session.execute(stmt)).scalars().all():

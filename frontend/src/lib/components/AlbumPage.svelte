@@ -13,6 +13,8 @@
   import AreaTrend from './AreaTrend.svelte';
   import TopList from './TopList.svelte';
   import AlbumRuns from './AlbumRuns.svelte';
+  import ListeningClock from './ListeningClock.svelte';
+  import WeekdayChart from './WeekdayChart.svelte';
 
   let { token }: { token?: string } = $props();
 
@@ -64,6 +66,9 @@
   });
 
   const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
+  const hasTiming = $derived(
+    Boolean(detail?.hours?.some((n) => n > 0) && detail?.weekdays?.some((n) => n > 0))
+  );
 </script>
 
 {#if notFound}
@@ -85,6 +90,12 @@
     >
       {#snippet links()}
         <a href={artistHref(base, detail!.artist)}>{detail!.artist}</a>
+        {#if detail?.year != null}
+          · <span class="meta-chip">{detail.year}</span>
+        {/if}
+        {#if detail?.track_count != null}
+          · <span class="meta-chip">{detail.track_count} tracks</span>
+        {/if}
       {/snippet}
       <AreaTrend
         title="Listens over time"
@@ -93,6 +104,12 @@
         onBucketChange={(b) => (bucketOverride = b)}
       />
     </DetailHeader>
+    {#if hasTiming && detail.hours && detail.weekdays}
+      <div class="row charts">
+        <ListeningClock hours={detail.hours} {tz} />
+        <WeekdayChart days={detail.weekdays} />
+      </div>
+    {/if}
     {#if runs && runs.total > 0}<AlbumRuns {runs} {base} {tz} single={true} />{/if}
     <TopList title="Tracks" items={tracks} initial={100} />
   </div>
@@ -105,5 +122,8 @@
     text-align: center;
     padding: 4rem 1.5rem;
     color: var(--text-muted);
+  }
+  .meta-chip {
+    color: var(--text-dim);
   }
 </style>

@@ -75,6 +75,7 @@ export interface Share {
   range_from: string | null;
   range_to: string | null;
   range_key?: string | null;
+  include_now_playing?: boolean;
   created_at: string;
 }
 export interface ShareCreate {
@@ -84,18 +85,66 @@ export interface ShareCreate {
   start?: string | null;
   end?: string | null;
   range_key?: string | null;
+  include_now_playing?: boolean;
 }
 export interface ArtistDetail {
   artist: string; listens: number; seconds: number; rank: number | null;
   first_listen: string; last_listen: string; image_url: string | null;
+  tags?: string[];
+  hours?: number[];
+  weekdays?: number[];
 }
 export interface AlbumDetail {
   artist: string; album: string; listens: number; seconds: number;
   first_listen: string; last_listen: string; image_url: string | null;
+  year?: number | null;
+  track_count?: number | null;
+  hours?: number[];
+  weekdays?: number[];
+}
+export interface TrackAlbumAppearance {
+  album: string; listens: number; image_url: string | null;
 }
 export interface TrackDetail {
   artist: string; track: string; album: string | null; listens: number; seconds: number;
   first_listen: string; last_listen: string; image_url: string | null;
+  duration_sec?: number | null;
+  loved?: boolean;
+  albums?: TrackAlbumAppearance[];
+  hours?: number[];
+  weekdays?: number[];
+}
+export interface TasteSeries {
+  periods: string[];
+  series: { name: string; values: number[] }[];
+}
+export interface TasteEvolution {
+  bucket: 'month' | 'year';
+  genres: TasteSeries;
+  decades: TasteSeries;
+}
+export interface Habits {
+  session_count: number;
+  avg_session_minutes: number;
+  avg_session_tracks: number;
+  top_openers: { track: string; artist: string; count: number }[];
+  repeat_streaks: { track: string; artist: string; count: number; started_at: string }[];
+  monthly_discovery: { month: string; new_listens: number; total_listens: number; rate: number }[];
+}
+export interface ScopedMerge {
+  artist: string;
+  canonical: string;
+  listens: number;
+  variants: { name: string; listens: number }[];
+}
+export interface ScopedSpellingSuggestion {
+  artist: string;
+  names: { name: string; listens: number }[];
+  listens: number;
+}
+export interface ScopedSpellings {
+  suggestions: ScopedSpellingSuggestion[];
+  merges: ScopedMerge[];
 }
 export interface Discoveries {
   new_artists: { artist: string; first_listen: string; listens: number; image_url: string | null }[];
@@ -248,6 +297,8 @@ export interface StatsApi {
   records(p?: StatsParams): Promise<Records>;
   heatmap(p?: StatsParams): Promise<Heatmap>;
   milestones(): Promise<Milestones>;
+  tasteEvolution(bucket?: 'month' | 'year', p?: StatsParams): Promise<TasteEvolution>;
+  habits(p?: StatsParams): Promise<Habits>;
   search(q: string, p?: StatsParams): Promise<SearchResults>;
   sources(p?: StatsParams): Promise<Sources>;
   year(year: number, sort?: SortBy): Promise<YearReview>;
@@ -283,6 +334,8 @@ export function statsApi(token?: string): StatsApi {
     records: (p) => get('/records', { ...p }),
     heatmap: (p) => get('/heatmap', { ...p }),
     milestones: () => get('/milestones', {}),
+    tasteEvolution: (bucket = 'month', p) => get('/taste-evolution', { bucket, ...p }),
+    habits: (p) => get('/habits', { ...p }),
     search: (q, p) => get('/search', { q, ...p }),
     sources: (p) => get('/sources', { ...p }),
     year: (year, sort) => get(`/year/${year}`, { sort: sort === 'time' ? 'time' : undefined }),
@@ -356,6 +409,22 @@ export const api = {
     request<Spellings>('/merges', json('POST', { canonical, variants })),
   unmerge: (canonical: string, variant?: string) =>
     request<Spellings>(`/merges${qs({ canonical, variant })}`, { method: 'DELETE' }),
+
+  albumMerges: () => request<ScopedSpellings>('/merges/albums'),
+  mergeAlbums: (artist: string, canonical: string, variants: string[]) =>
+    request<ScopedSpellings>('/merges/albums', json('POST', { artist, canonical, variants })),
+  unmergeAlbum: (artist: string, canonical: string, variant?: string) =>
+    request<ScopedSpellings>(`/merges/albums${qs({ artist, canonical, variant })}`, {
+      method: 'DELETE'
+    }),
+
+  trackMerges: () => request<ScopedSpellings>('/merges/tracks'),
+  mergeTracks: (artist: string, canonical: string, variants: string[]) =>
+    request<ScopedSpellings>('/merges/tracks', json('POST', { artist, canonical, variants })),
+  unmergeTrack: (artist: string, canonical: string, variant?: string) =>
+    request<ScopedSpellings>(`/merges/tracks${qs({ artist, canonical, variant })}`, {
+      method: 'DELETE'
+    }),
 
   imports: () => request<ImportJob[]>('/imports'),
   importJob: (id: number) => request<ImportJob>(`/imports/${id}`),

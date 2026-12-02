@@ -49,11 +49,19 @@ def _same_as_artist(context) -> str:
     return context.get_current_parameters()["artist"]
 
 
+def _same_as_track_title(context) -> str:
+    return context.get_current_parameters()["track_title"]
+
+
+def _same_as_album(context) -> str | None:
+    return context.get_current_parameters().get("album")
+
+
 class Listen(Base):
     __tablename__ = "listens"
     __table_args__ = (
         UniqueConstraint(
-            "user_id", "artist_raw", "track_title", "played_at", name="uq_listen_dedup"
+            "user_id", "artist_raw", "track_title_raw", "played_at", name="uq_listen_dedup"
         ),
         Index("ix_listens_user_artist_played", "user_id", "artist", "played_at"),
     )
@@ -63,11 +71,15 @@ class Listen(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     track_title: Mapped[str] = mapped_column(Text, nullable=False)
+    track_title_raw: Mapped[str] = mapped_column(
+        Text, nullable=False, default=_same_as_track_title
+    )
     artist: Mapped[str] = mapped_column(Text, nullable=False)
     # The spelling the listen arrived with; ``artist`` holds the name it is
     # merged into, if the user merged that spelling.
     artist_raw: Mapped[str] = mapped_column(Text, nullable=False, default=_same_as_artist)
     album: Mapped[str | None] = mapped_column(Text)
+    album_raw: Mapped[str | None] = mapped_column(Text, default=_same_as_album)
     played_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
     )
@@ -79,6 +91,9 @@ class Listen(Base):
     duration_sec: Mapped[int | None] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=text("'lastfm'")
+    )
+    loved: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     import_id: Mapped[int | None] = mapped_column(
         ForeignKey("imports.id", ondelete="CASCADE"), index=True
@@ -152,6 +167,8 @@ class AlbumArt(Base):
     artist: Mapped[str] = mapped_column(Text, nullable=False)
     album: Mapped[str] = mapped_column(Text, nullable=False)
     image_url: Mapped[str | None] = mapped_column(Text)
+    mbid: Mapped[str | None] = mapped_column(String(36))
+    track_count: Mapped[int | None] = mapped_column(Integer)
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -217,6 +234,9 @@ class Share(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     label: Mapped[str | None] = mapped_column(Text)
     range_key: Mapped[str | None] = mapped_column(String(16))
+    include_now_playing: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class ArtistMerge(Base):
@@ -229,6 +249,46 @@ class ArtistMerge(Base):
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    variant: Mapped[str] = mapped_column(Text, nullable=False)
+    canonical: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AlbumMerge(Base):
+    """One spelling or edition of an album folded into a canonical name for an artist."""
+
+    __tablename__ = "album_merges"
+    __table_args__ = (
+        UniqueConstraint("user_id", "artist", "variant", name="uq_album_merge_variant"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    artist: Mapped[str] = mapped_column(Text, nullable=False)
+    variant: Mapped[str] = mapped_column(Text, nullable=False)
+    canonical: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class TrackMerge(Base):
+    """One spelling or edition of a track folded into a canonical title for an artist."""
+
+    __tablename__ = "track_merges"
+    __table_args__ = (
+        UniqueConstraint("user_id", "artist", "variant", name="uq_track_merge_variant"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    artist: Mapped[str] = mapped_column(Text, nullable=False)
     variant: Mapped[str] = mapped_column(Text, nullable=False)
     canonical: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

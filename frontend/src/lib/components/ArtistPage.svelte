@@ -8,11 +8,14 @@
   import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
   import { formatCount, durationStat, formatLongDate } from '#lib/format.ts';
+  import { genreHref } from '#lib/links.ts';
   import { trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import DetailHeader from './DetailHeader.svelte';
   import AreaTrend from './AreaTrend.svelte';
   import TopList from './TopList.svelte';
   import RecentList from './RecentList.svelte';
+  import ListeningClock from './ListeningClock.svelte';
+  import WeekdayChart from './WeekdayChart.svelte';
 
   let { token }: { token?: string } = $props();
 
@@ -65,6 +68,9 @@
   });
 
   const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
+  const hasTiming = $derived(
+    Boolean(detail?.hours?.some((n) => n > 0) && detail?.weekdays?.some((n) => n > 0))
+  );
 </script>
 
 {#if notFound}
@@ -85,6 +91,15 @@
         { label: 'Last listen', value: formatLongDate(detail.last_listen, tz), compact: true }
       ]}
     >
+      {#snippet links()}
+        {#if detail?.tags?.length}
+          <span class="tag-pills">
+            {#each detail.tags as tag (tag)}
+              <a class="tag-pill" href={genreHref(base, tag)}>{tag}</a>
+            {/each}
+          </span>
+        {/if}
+      {/snippet}
       <AreaTrend
         title="Listens over time"
         points={trend}
@@ -92,6 +107,12 @@
         onBucketChange={(b) => (bucketOverride = b)}
       />
     </DetailHeader>
+    {#if hasTiming && detail.hours && detail.weekdays}
+      <div class="row charts">
+        <ListeningClock hours={detail.hours} {tz} />
+        <WeekdayChart days={detail.weekdays} />
+      </div>
+    {/if}
     <div class="row charts">
       <TopList title="Top Tracks" items={tracks} />
       <TopList title="Top Albums" items={albums} covers={true} />
@@ -107,5 +128,22 @@
     text-align: center;
     padding: 4rem 1.5rem;
     color: var(--text-muted);
+  }
+  .tag-pills {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+  .tag-pill {
+    font-size: 0.78rem;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: var(--surface0);
+    color: var(--text-muted);
+    text-decoration: none;
+  }
+  .tag-pill:hover {
+    background: var(--surface1);
+    color: var(--accent-text);
   }
 </style>

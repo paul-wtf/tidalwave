@@ -12,6 +12,7 @@
   let error = $state<string | null>(null);
   let label = $state('');
   let scope = $state<'all' | 'current' | 'moving'>('all');
+  let includeNowPlaying = $state(false);
   let root: HTMLDivElement | undefined = $state();
   let panel: HTMLDivElement | undefined = $state();
 
@@ -98,6 +99,7 @@
         if (p.end) body.end = p.end;
       }
     }
+    if (includeNowPlaying) body.include_now_playing = true;
     return body;
   }
 
@@ -109,6 +111,7 @@
       const created = await api.createShare(buildBody());
       shares = [created, ...shares];
       label = '';
+      includeNowPlaying = false;
     } catch {
       error = 'Could not create the link.';
     } finally {
@@ -152,7 +155,7 @@
             <li>
               <div class="info">
                 <span class="name">{s.label ?? 'Untitled'}</span>
-                <span class="range">{rangeText(s)}</span>
+                <span class="range">{rangeText(s)}{s.include_now_playing ? ' · now playing' : ''}</span>
                 <span class="link">{url(s)}</span>
               </div>
               <button type="button" onclick={() => copy(s)}>Copy</button>
@@ -184,6 +187,10 @@
             </label>
           {/if}
         </fieldset>
+        <label class="choice">
+          <input type="checkbox" bind:checked={includeNowPlaying} />
+          Include now playing
+        </label>
         <button type="submit" disabled={busy}>Create</button>
       </form>
       {#if error}

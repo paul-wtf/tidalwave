@@ -110,4 +110,15 @@ describe('NowPlaying', () => {
     await vi.advanceTimersByTimeAsync(90_000);
     expect(calls).toHaveLength(1);
   });
+
+  it('uses the shared endpoint and share links when given a token', async () => {
+    const calls = serve([track]);
+    render(NowPlaying, { props: { token: 'TOK' } });
+    const title = await screen.findByRole('link', { name: 'Nightcall' });
+    expect(title).toHaveAttribute('href', '/s/TOK/track?artist=Kavinsky&track=Nightcall');
+    expect(screen.getByRole('link', { name: 'Kavinsky' })).toHaveAttribute(
+      'href', '/s/TOK/artist?artist=Kavinsky'
+    );
+    expect(calls).toEqual(['/shared/TOK/now-playing']);
+  });
 });
