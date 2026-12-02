@@ -14,7 +14,7 @@ from tidalwave.ingest.repository import (
 from tidalwave.lastfm.client import RecentTracksPage
 from tidalwave.models.db import User
 from tidalwave.models.domain import Scrobble
-from tidalwave.spellings.service import alias_map
+from tidalwave.spellings.service import album_alias_map, alias_map, track_alias_map
 
 
 class RecentTracksSource(Protocol):
@@ -60,7 +60,16 @@ async def _collect_and_store(
         page += 1
 
     aliases = await alias_map(session, user.id)
-    inserted = await upsert_listens(session, user.id, collected, aliases=aliases)
+    album_aliases = await album_alias_map(session, user.id)
+    track_aliases = await track_alias_map(session, user.id)
+    inserted = await upsert_listens(
+        session,
+        user.id,
+        collected,
+        aliases=aliases,
+        album_aliases=album_aliases,
+        track_aliases=track_aliases,
+    )
     await upsert_album_art(session, collected, aliases=aliases)
     newest = max((s.played_at for s in collected if s.played_at is not None), default=None)
     if newest is not None:

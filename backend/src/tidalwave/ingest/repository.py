@@ -21,6 +21,8 @@ async def upsert_listens(
     scrobbles: list[Scrobble],
     *,
     aliases: Mapping[str, str] | None = None,
+    album_aliases: Mapping[tuple[str, str], str] | None = None,
+    track_aliases: Mapping[tuple[str, str], str] | None = None,
 ) -> int:
     """Insert datable scrobbles, skipping any without a timestamp and any duplicates.
 
@@ -30,22 +32,29 @@ async def upsert_listens(
     spelling the user merged to the name it is stored under.
     """
     aliases = aliases or {}
-    rows = [
-        {
+    album_aliases = album_aliases or {}
+    track_aliases = track_aliases or {}
+    rows = []
+    for s in scrobbles:
+        if s.played_at is None:
+            continue
+        artist = aliases.get(s.artist, s.artist)
+        album = album_aliases.get((artist, s.album), s.album) if s.album is not None else None
+        track = track_aliases.get((artist, s.track_title), s.track_title)
+        rows.append({
             "user_id": user_id,
-            "track_title": s.track_title,
-            "artist": aliases.get(s.artist, s.artist),
+            "track_title": track,
+            "track_title_raw": s.track_title,
+            "artist": artist,
             "artist_raw": s.artist,
-            "album": s.album,
+            "album": album,
+            "album_raw": s.album,
             "played_at": s.played_at,
             "track_mbid": s.track_mbid,
             "artist_mbid": s.artist_mbid,
             "album_mbid": s.album_mbid,
             "loved": s.loved,
-        }
-        for s in scrobbles
-        if s.played_at is not None
-    ]
+        })
     if not rows:
         return 0
     # A first backfill spans the whole listening history, which is far more rows than

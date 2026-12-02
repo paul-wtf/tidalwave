@@ -210,18 +210,32 @@ async def metrics_over_time(
     ]
 
 
-async def listening_clock(session: AsyncSession, scope: Scope) -> list[int]:
+async def listening_clock(
+    session: AsyncSession,
+    scope: Scope,
+    *,
+    artist: str | None = None,
+    album: str | None = None,
+    track: str | None = None,
+) -> list[int]:
     """Returns a 24-element list: listens per local hour-of-day."""
     hour = cast(func.extract("hour", func.timezone(scope.tz, Listen.played_at)), Integer)
-    stmt = _scope(select(hour, func.count()), scope).group_by(hour)
+    stmt = _entity(_scope(select(hour, func.count()), scope), artist, album, track).group_by(hour)
     counts = {int(h): int(c) for h, c in (await session.execute(stmt)).all()}
     return [counts.get(h, 0) for h in range(24)]
 
 
-async def listening_weekday(session: AsyncSession, scope: Scope) -> list[int]:
+async def listening_weekday(
+    session: AsyncSession,
+    scope: Scope,
+    *,
+    artist: str | None = None,
+    album: str | None = None,
+    track: str | None = None,
+) -> list[int]:
     """Returns a 7-element list: listens per ISO weekday, index 0 = Monday .. 6 = Sunday."""
     dow = cast(func.extract("isodow", func.timezone(scope.tz, Listen.played_at)), Integer)
-    stmt = _scope(select(dow, func.count()), scope).group_by(dow)
+    stmt = _entity(_scope(select(dow, func.count()), scope), artist, album, track).group_by(dow)
     counts = {int(d): int(c) for d, c in (await session.execute(stmt)).all()}
     return [counts.get(d, 0) for d in range(1, 8)]
 
