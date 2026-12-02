@@ -7,6 +7,7 @@ import pytest
 import respx
 
 from tidalwave.lastfm.client import LastfmClient
+from tidalwave.models.domain import AlbumInfo
 
 FIX = Path(__file__).parent.parent / "fixtures"
 
@@ -149,19 +150,67 @@ async def test_parse_track_without_images_has_no_image_url(client):
 
 
 @respx.mock
-async def test_get_album_info_returns_extralarge_image(client):
+async def test_get_album_info_returns_cover_mbid_and_track_count(client):
     route = respx.get("https://ws.audioscrobbler.com/2.0/").respond(
-        json={"album": {"image": [{"#text": "https://img/xl.jpg", "size": "extralarge"}]}}
+        json={"album": {
+            "mbid": "11111111-1111-1111-1111-111111111111",
+            "image": [{"#text": "https://img/xl.jpg", "size": "extralarge"}],
+            "tracks": {"track": [{"name": "One More Time"}, {"name": "Aerodynamic"}]},
+        }}
     )
-    assert await client.get_album_info("Daft Punk", "Discovery") == "https://img/xl.jpg"
+    info = await client.get_album_info("Daft Punk", "Discovery")
+    assert info == AlbumInfo(
+        image_url="https://img/xl.jpg",
+        mbid="11111111-1111-1111-1111-111111111111",
+        track_count=2,
+    )
     params = dict(httpx.QueryParams(route.calls.last.request.url.query))
     assert params["method"] == "album.getInfo"
     assert "api_sig" not in params
 
 
 @respx.mock
-async def test_get_album_info_not_found_returns_none(client):
+async def test_get_album_info_handles_single_track_dict_and_not_found(client):
+    respx.get("https://ws.audioscrobbler.com/2.0/").respond(
+        json={"album": {"mbid": "", "tracks": {"track": {"name": "Solo"}}}}
+    )
+    assert await client.get_album_info("X", "Single") == AlbumInfo(
+        image_url=None, mbid=None, track_count=1
+    )
+
     respx.get("https://ws.audioscrobbler.com/2.0/").respond(
         json={"error": 6, "message": "Album not found"}
     )
-    assert await client.get_album_info("X", "Y") is None
+    assert await client.get_album_info("X", "Y") == AlbumInfo()
+
+
+@respx.mock
+async def test_get_recent_tracks_requests_extended_and_parses_loved_and_artist_name(client):
+    payload = {
+        "recenttracks": {
+            "@attr": {"user": "alice", "page": "1", "perPage": "200", "totalPages": "1", "total": "2"},
+            "track": [
+                {
+                    "artist": {"name": "Kavinsky", "mbid": "a1", "url": "https://last.fm/k"},
+                    "name": "Nightcall",
+                    "album": {"#text": "OutRun", "mbid": ""},
+                    "loved": "1",
+                    "date": {"uts": "1700000100"},
+                },
+                {
+                    "artist": {"name": "Daft Punk", "mbid": "a2"},
+                    "name": "Aerodynamic",
+                    "album": {"#text": "Discovery", "mbid": ""},
+                    "loved": "0",
+                    "date": {"uts": "1700000000"},
+                },
+            ],
+        }
+    }
+    route = respx.get("https://ws.audioscrobbler.com/2.0/").respond(json=payload)
+    page = await client.get_recent_tracks("alice", page=1)
+    params = dict(httpx.QueryParams(route.calls.last.request.url.query))
+    assert params["extended"] == "1"
+    assert [(s.artist, s.loved) for s in page.scrobbles] == [
+        ("Kavinsky", True), ("Daft Punk", False),
+    ]

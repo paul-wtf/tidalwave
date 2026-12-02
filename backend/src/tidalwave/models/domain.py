@@ -17,3 +17,11 @@ class Scrobble:
     album_mbid: str | None = None
     now_playing: bool = False
     image_url: str | None = None
+    loved: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class AlbumInfo:
+    image_url: str | None = None
+    mbid: str | None = None
+    track_count: int | None = None

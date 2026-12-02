@@ -1,8 +1,18 @@
 <script lang="ts">
-  import { api, type Spellings, type SpellingSuggestion } from '#lib/api/client.ts';
+  import {
+    api,
+    type ScopedSpellings,
+    type ScopedSpellingSuggestion,
+    type Spellings,
+    type SpellingSuggestion
+  } from '#lib/api/client.ts';
   import { formatCount } from '#lib/format.ts';
 
+  type Tab = 'artists' | 'albums' | 'tracks';
+
+  let tab = $state<Tab>('artists');
   let data = $state<Spellings | null>(null);
+  let scopedData = $state<ScopedSpellings | null>(null);
   let status = $state<'loading' | 'ok' | 'error'>('loading');
   let error = $state<string | null>(null);
   let busy = $state(false);
@@ -10,15 +20,29 @@
   let left = $state<Record<string, string[]>>({});
   let variant = $state('');
   let canonical = $state('');
+  let scopedArtist = $state('');
 
   const listens = (n: number) => `${formatCount(n)} ${n === 1 ? 'listen' : 'listens'}`;
   const id = (s: SpellingSuggestion) => s.names[0].artist;
   const kept = (s: SpellingSuggestion) => keep[id(s)] ?? s.names[0].artist;
   const included = (s: SpellingSuggestion, name: string) => !(left[id(s)] ?? []).includes(name);
 
-  async function load() {
+  const scopedId = (s: ScopedSpellingSuggestion) => `${s.artist}::${s.names[0].name}`;
+  const scopedKept = (s: ScopedSpellingSuggestion) => keep[scopedId(s)] ?? s.names[0].name;
+  const scopedIncluded = (s: ScopedSpellingSuggestion, name: string) =>
+    !(left[scopedId(s)] ?? []).includes(name);
+
+  async function load(active: Tab = tab) {
+    status = 'loading';
+    error = null;
     try {
-      data = await api.spellings();
+      if (active === 'artists') {
+        data = await api.spellings();
+      } else if (active === 'albums') {
+        scopedData = await api.albumMerges();
+      } else {
+        scopedData = await api.trackMerges();
+      }
       status = 'ok';
     } catch {
       status = 'error';
@@ -26,7 +50,7 @@
   }
 
   $effect(() => {
-    void load();
+    void load(tab);
   });
 
   async function apply(call: () => Promise<Spellings>, failure: string) {
@@ -41,9 +65,27 @@
     }
   }
 
+  async function applyScoped(call: () => Promise<ScopedSpellings>, failure: string) {
+    busy = true;
+    error = null;
+    try {
+      scopedData = await call();
+    } catch {
+      error = failure;
+    } finally {
+      busy = false;
+    }
+  }
+
   function toggle(s: SpellingSuggestion, name: string) {
     const current = left[id(s)] ?? [];
     left[id(s)] = current.includes(name) ? current.filter((n) => n !== name) : [...current, name];
+  }
+
+  function toggleScoped(s: ScopedSpellingSuggestion, name: string) {
+    const key = scopedId(s);
+    const current = left[key] ?? [];
+    left[key] = current.includes(name) ? current.filter((n) => n !== name) : [...current, name];
   }
 
   function accept(s: SpellingSuggestion) {
@@ -52,13 +94,40 @@
     void apply(() => api.mergeSpellings(target, variants), `Could not merge into ${target}.`);
   }
 
+  function acceptScoped(s: ScopedSpellingSuggestion) {
+    const target = scopedKept(s);
+    const variants = s.names
+      .map((n) => n.name)
+      .filter((n) => n !== target && scopedIncluded(s, n));
+    const fn =
+      tab === 'albums'
+        ? () => api.mergeAlbums(s.artist, target, variants)
+        : () => api.mergeTracks(s.artist, target, variants);
+    void applyScoped(fn, `Could not merge into ${target}.`);
+  }
+
   function byHand(e: Event) {
     e.preventDefault();
     const target = canonical.trim();
     const from = variant.trim();
     if (!target || !from) return;
-    void apply(async () => {
-      const result = await api.mergeSpellings(target, [from]);
+    if (tab === 'artists') {
+      void apply(async () => {
+        const result = await api.mergeSpellings(target, [from]);
+        variant = '';
+        canonical = '';
+        return result;
+      }, `Could not merge ${from} into ${target}.`);
+      return;
+    }
+    const artist = scopedArtist.trim();
+    if (!artist) return;
+    const fn =
+      tab === 'albums'
+        ? () => api.mergeAlbums(artist, target, [from])
+        : () => api.mergeTracks(artist, target, [from]);
+    void applyScoped(async () => {
+      const result = await fn();
       variant = '';
       canonical = '';
       return result;
@@ -68,14 +137,28 @@
 
 {#if status === 'error'}
   <p class="msg">Could not load this page. Please try again.</p>
-{:else if status === 'ok' && data}
+{:else if status === 'ok' && ((tab === 'artists' && data) || (tab !== 'artists' && scopedData))}
   <div class="dashboard">
     <section class="glass intro">
-      <h1>Spellings</h1>
+      <div class="intro-head">
+        <h1>Spellings</h1>
+        <div class="tabs" role="tablist" aria-label="Merge kind">
+          <button type="button" role="tab" aria-selected={tab === 'artists'} class:active={tab === 'artists'} onclick={() => (tab = 'artists')}>
+            Artists
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'albums'} class:active={tab === 'albums'} onclick={() => (tab = 'albums')}>
+            Albums
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'tracks'} class:active={tab === 'tracks'} onclick={() => (tab = 'tracks')}>
+            Tracks
+          </button>
+        </div>
+      </div>
       <p>
-        Last.fm sometimes hands one artist over in several spellings. Merging them counts their
-        listens under one name everywhere, including new scrobbles and imports. The original
-        spelling stays stored, so every merge can be undone.
+        Last.fm sometimes hands one artist over in several spellings, or splits remaster and deluxe
+        editions of albums and tracks. Merging them counts their listens under one name everywhere,
+        including new scrobbles and imports. The original spelling stays stored, so every merge can
+        be undone.
       </p>
     </section>
 
@@ -83,101 +166,222 @@
       <p class="error" role="alert">{error}</p>
     {/if}
 
-    <section class="glass" aria-labelledby="suggestions-heading">
-      <h2 id="suggestions-heading">Look alike</h2>
-      {#if data.suggestions.length === 0}
-        <p class="empty">No artists look alike right now.</p>
-      {:else}
-        <p class="note">Pick the name to keep. Nothing is merged until you say so.</p>
-        <div class="suggestions">
-          {#each data.suggestions as s (id(s))}
-            <fieldset class="suggestion" aria-label={id(s)}>
-              <ul>
-                {#each s.names as n (n.artist)}
-                  <li>
-                    <label class="keep">
-                      <input
-                        type="radio"
-                        name={`keep-${id(s)}`}
-                        checked={kept(s) === n.artist}
-                        onchange={() => (keep[id(s)] = n.artist)}
-                      />
-                      <span class="name">{n.artist}</span>
-                      <span class="count">{listens(n.listens)}</span>
-                    </label>
-                    {#if kept(s) !== n.artist}
-                      <input
-                        type="checkbox"
-                        aria-label={`Include ${n.artist}`}
-                        checked={included(s, n.artist)}
-                        onchange={() => toggle(s, n.artist)}
-                      />
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-              <button
-                type="button"
-                class="primary"
-                disabled={busy || s.names.every((n) => n.artist === kept(s) || !included(s, n.artist))}
-                onclick={() => accept(s)}
-              >Merge into {kept(s)}</button>
-            </fieldset>
-          {/each}
-        </div>
-      {/if}
-      <form class="manual" onsubmit={byHand}>
-        <span class="heading">Not listed?</span>
-        <label>
-          <span>Spelling</span>
-          <input type="text" bind:value={variant} autocomplete="off" spellcheck="false" maxlength="500" />
-        </label>
-        <label>
-          <span>Merge into</span>
-          <input type="text" bind:value={canonical} autocomplete="off" spellcheck="false" maxlength="500" />
-        </label>
-        <button type="submit" disabled={busy || !variant.trim() || !canonical.trim()}>Merge</button>
-      </form>
-    </section>
-
-    <section class="glass" aria-labelledby="merges-heading">
-      <h2 id="merges-heading">Merged</h2>
-      {#if data.merges.length === 0}
-        <p class="empty">Nothing merged yet.</p>
-      {:else}
-        <ul class="merges">
-          {#each data.merges as m (m.canonical)}
-            <li aria-label={m.canonical}>
-              <div class="head">
-                <span class="name">{m.canonical}</span>
-                <span class="count">{listens(m.listens)}</span>
+    {#if tab === 'artists' && data}
+      <section class="glass" aria-labelledby="suggestions-heading">
+        <h2 id="suggestions-heading">Look alike</h2>
+        {#if data.suggestions.length === 0}
+          <p class="empty">No artists look alike right now.</p>
+        {:else}
+          <p class="note">Pick the name to keep. Nothing is merged until you say so.</p>
+          <div class="suggestions">
+            {#each data.suggestions as s (id(s))}
+              <fieldset class="suggestion" aria-label={id(s)}>
+                <ul>
+                  {#each s.names as n (n.artist)}
+                    <li>
+                      <label class="keep">
+                        <input
+                          type="radio"
+                          name={`keep-${id(s)}`}
+                          checked={kept(s) === n.artist}
+                          onchange={() => (keep[id(s)] = n.artist)}
+                        />
+                        <span class="name">{n.artist}</span>
+                        <span class="count">{listens(n.listens)}</span>
+                      </label>
+                      {#if kept(s) !== n.artist}
+                        <input
+                          type="checkbox"
+                          aria-label={`Include ${n.artist}`}
+                          checked={included(s, n.artist)}
+                          onchange={() => toggle(s, n.artist)}
+                        />
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
                 <button
                   type="button"
-                  class="ghost"
-                  disabled={busy}
-                  onclick={() => apply(() => api.unmerge(m.canonical), `Could not undo the merge into ${m.canonical}.`)}
-                >Undo merge</button>
-              </div>
-              <ul class="variants">
-                {#each m.variants as v (v.artist)}
-                  <li>
-                    <span class="from">{v.artist}</span>
-                    <span class="count">{listens(v.listens)}</span>
-                    <button
-                      type="button"
-                      class="ghost"
-                      aria-label={`Split off ${v.artist}`}
-                      disabled={busy}
-                      onclick={() => apply(() => api.unmerge(m.canonical, v.artist), `Could not split off ${v.artist}.`)}
-                    >Split off</button>
-                  </li>
-                {/each}
-              </ul>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
+                  class="primary"
+                  disabled={busy || s.names.every((n) => n.artist === kept(s) || !included(s, n.artist))}
+                  onclick={() => accept(s)}
+                >Merge into {kept(s)}</button>
+              </fieldset>
+            {/each}
+          </div>
+        {/if}
+        <form class="manual" onsubmit={byHand}>
+          <span class="heading">Not listed?</span>
+          <label>
+            <span>Spelling</span>
+            <input type="text" bind:value={variant} autocomplete="off" spellcheck="false" maxlength="500" />
+          </label>
+          <label>
+            <span>Merge into</span>
+            <input type="text" bind:value={canonical} autocomplete="off" spellcheck="false" maxlength="500" />
+          </label>
+          <button type="submit" disabled={busy || !variant.trim() || !canonical.trim()}>Merge</button>
+        </form>
+      </section>
+
+      <section class="glass" aria-labelledby="merges-heading">
+        <h2 id="merges-heading">Merged</h2>
+        {#if data.merges.length === 0}
+          <p class="empty">Nothing merged yet.</p>
+        {:else}
+          <ul class="merges">
+            {#each data.merges as m (m.canonical)}
+              <li aria-label={m.canonical}>
+                <div class="head">
+                  <span class="name">{m.canonical}</span>
+                  <span class="count">{listens(m.listens)}</span>
+                  <button
+                    type="button"
+                    class="ghost"
+                    disabled={busy}
+                    onclick={() => apply(() => api.unmerge(m.canonical), `Could not undo the merge into ${m.canonical}.`)}
+                  >Undo merge</button>
+                </div>
+                <ul class="variants">
+                  {#each m.variants as v (v.artist)}
+                    <li>
+                      <span class="from">{v.artist}</span>
+                      <span class="count">{listens(v.listens)}</span>
+                      <button
+                        type="button"
+                        class="ghost"
+                        aria-label={`Split off ${v.artist}`}
+                        disabled={busy}
+                        onclick={() => apply(() => api.unmerge(m.canonical, v.artist), `Could not split off ${v.artist}.`)}
+                      >Split off</button>
+                    </li>
+                  {/each}
+                </ul>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {:else if scopedData}
+      <section class="glass" aria-labelledby="suggestions-heading">
+        <h2 id="suggestions-heading">Look alike ({tab})</h2>
+        {#if scopedData.suggestions.length === 0}
+          <p class="empty">No {tab} look like alternate editions right now.</p>
+        {:else}
+          <p class="note">Pick the title to keep. Nothing is merged until you say so.</p>
+          <div class="suggestions">
+            {#each scopedData.suggestions as s (scopedId(s))}
+              <fieldset class="suggestion" aria-label={`${s.artist} — ${s.names[0].name}`}>
+                <div class="artist-kicker">{s.artist}</div>
+                <ul>
+                  {#each s.names as n (n.name)}
+                    <li>
+                      <label class="keep">
+                        <input
+                          type="radio"
+                          name={`keep-${scopedId(s)}`}
+                          checked={scopedKept(s) === n.name}
+                          onchange={() => (keep[scopedId(s)] = n.name)}
+                        />
+                        <span class="name">{n.name}</span>
+                        <span class="count">{listens(n.listens)}</span>
+                      </label>
+                      {#if scopedKept(s) !== n.name}
+                        <input
+                          type="checkbox"
+                          aria-label={`Include ${n.name}`}
+                          checked={scopedIncluded(s, n.name)}
+                          onchange={() => toggleScoped(s, n.name)}
+                        />
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+                <button
+                  type="button"
+                  class="primary"
+                  disabled={busy || s.names.every((n) => n.name === scopedKept(s) || !scopedIncluded(s, n.name))}
+                  onclick={() => acceptScoped(s)}
+                >Merge into {scopedKept(s)}</button>
+              </fieldset>
+            {/each}
+          </div>
+        {/if}
+        <form class="manual" onsubmit={byHand}>
+          <span class="heading">Not listed?</span>
+          <label>
+            <span>Artist</span>
+            <input type="text" bind:value={scopedArtist} autocomplete="off" spellcheck="false" maxlength="500" />
+          </label>
+          <label>
+            <span>Edition</span>
+            <input type="text" bind:value={variant} autocomplete="off" spellcheck="false" maxlength="500" />
+          </label>
+          <label>
+            <span>Merge into</span>
+            <input type="text" bind:value={canonical} autocomplete="off" spellcheck="false" maxlength="500" />
+          </label>
+          <button
+            type="submit"
+            disabled={busy || !scopedArtist.trim() || !variant.trim() || !canonical.trim()}
+          >Merge</button>
+        </form>
+      </section>
+
+      <section class="glass" aria-labelledby="merges-heading">
+        <h2 id="merges-heading">Merged ({tab})</h2>
+        {#if scopedData.merges.length === 0}
+          <p class="empty">Nothing merged yet.</p>
+        {:else}
+          <ul class="merges">
+            {#each scopedData.merges as m (`${m.artist}::${m.canonical}`)}
+              <li aria-label={`${m.artist} — ${m.canonical}`}>
+                <div class="head">
+                  <span class="name">{m.canonical}</span>
+                  <span class="artist-tag">{m.artist}</span>
+                  <span class="count">{listens(m.listens)}</span>
+                  <button
+                    type="button"
+                    class="ghost"
+                    disabled={busy}
+                    onclick={() =>
+                      applyScoped(
+                        () =>
+                          tab === 'albums'
+                            ? api.unmergeAlbum(m.artist, m.canonical)
+                            : api.unmergeTrack(m.artist, m.canonical),
+                        `Could not undo the merge into ${m.canonical}.`
+                      )}
+                  >Undo merge</button>
+                </div>
+                <ul class="variants">
+                  {#each m.variants as v (v.name)}
+                    <li>
+                      <span class="from">{v.name}</span>
+                      <span class="count">{listens(v.listens)}</span>
+                      <button
+                        type="button"
+                        class="ghost"
+                        aria-label={`Split off ${v.name}`}
+                        disabled={busy}
+                        onclick={() =>
+                          applyScoped(
+                            () =>
+                              tab === 'albums'
+                                ? api.unmergeAlbum(m.artist, m.canonical, v.name)
+                                : api.unmergeTrack(m.artist, m.canonical, v.name),
+                            `Could not split off ${v.name}.`
+                          )}
+                      >Split off</button>
+                    </li>
+                  {/each}
+                </ul>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+    {/if}
   </div>
 {/if}
 
@@ -187,6 +391,40 @@
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
+  }
+  .intro-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .tabs {
+    display: inline-flex;
+    background: var(--surface0);
+    border-radius: 999px;
+    padding: 0.15rem;
+    gap: 0.15rem;
+  }
+  .tabs button {
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 0.3rem 0.8rem;
+  }
+  .tabs button.active {
+    background: var(--accent-soft, var(--surface2));
+    color: var(--accent-text, var(--text));
+    font-weight: 600;
+  }
+  .artist-kicker {
+    font-size: 0.78rem;
+    color: var(--text-dim);
+    font-weight: 600;
+  }
+  .artist-tag {
+    font-size: 0.8rem;
+    color: var(--text-muted);
   }
   h1 {
     font-size: 1.6rem;

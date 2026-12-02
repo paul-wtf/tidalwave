@@ -1,10 +1,17 @@
 <script lang="ts">
   import {
     statsApi,
-    type AlbumRuns as AlbumRunsData, type Decades as DecadesData, type Discoveries as DiscoveriesData, type Genres as GenresData,
+    type AlbumRuns as AlbumRunsData,
+    type Decades as DecadesData,
+    type Discoveries as DiscoveriesData,
+    type Genres as GenresData,
+    type Habits as HabitsData,
     type Heatmap as HeatmapData,
     type Milestones as MilestonesData,
-    type OnThisDayYear, type Records as RecordsData, type SortBy
+    type OnThisDayYear,
+    type Records as RecordsData,
+    type SortBy,
+    type TasteEvolution as TasteEvolutionData
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
@@ -19,6 +26,8 @@
   import Genres from './Genres.svelte';
   import Decades from './Decades.svelte';
   import AlbumRuns from './AlbumRuns.svelte';
+  import TasteEvolution from './TasteEvolution.svelte';
+  import HabitsSection from './HabitsSection.svelte';
 
   let { token }: { token?: string } = $props();
 
@@ -36,6 +45,9 @@
   let genreSort = $state<SortBy>('listens');
   let decades = $state<DecadesData | null>(null);
   let albumRuns = $state<AlbumRunsData | null>(null);
+  let evolution = $state<TasteEvolutionData | null>(null);
+  let habits = $state<HabitsData | null>(null);
+  let evoBucket = $state<'month' | 'year'>('month');
   let error = $state(false);
 
   $effect(() => {
@@ -45,6 +57,7 @@
     const skipDiscoveries = allTime;
     const gSort = genreSort;
     const genreParams = gSort === 'time' ? { ...params, sort: gSort } : params;
+    const bucket = evoBucket;
     return loadDetail(
       shared,
       () => Promise.all([
@@ -56,11 +69,13 @@
         skipDiscoveries ? Promise.resolve(null) : client.discoveries(params),
         client.genres(10, genreParams),
         client.decades(params),
-        client.albumRuns(10, params)
+        client.albumRuns(10, params),
+        client.tasteEvolution(bucket, params),
+        client.habits(params)
       ]),
-      ([o, r, m, h, g, d, ge, de, ar]) => {
+      ([o, r, m, h, g, d, ge, de, ar, ev, hb]) => {
         onThisDay = o; records = r; milestones = m; heatmap = h; hourWeekday = g; discoveries = d;
-        genres = ge; decades = de; albumRuns = ar;
+        genres = ge; decades = de; albumRuns = ar; evolution = ev; habits = hb;
       },
       (st) => (error = st !== 'ok')
     );
@@ -81,6 +96,12 @@
         <Genres {genres} {base} sort={genreSort} onSortChange={(s) => (genreSort = s)} />
         <Decades {decades} />
       </div>
+    {/if}
+    {#if evolution}
+      <TasteEvolution {evolution} onBucketChange={(b) => (evoBucket = b)} />
+    {/if}
+    {#if habits}
+      <HabitsSection {habits} {base} {tz} />
     {/if}
     {#if albumRuns}<AlbumRuns runs={albumRuns} {base} {tz} />{/if}
     {#if allTime}

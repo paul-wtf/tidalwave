@@ -111,3 +111,24 @@ async def test_runs_come_newest_first_with_limit_filter_and_range(db_session):
     assert [(r["album"], r["tracks"]) for r in ranged["runs"]] == [("One", 7)]
     cut = await album_runs(db_session, _scope(user, since=START + timedelta(minutes=6)))
     assert [r["tracks"] for r in cut["runs"]] == [6, 7]
+
+
+async def test_known_album_track_count_scales_run_threshold(db_session):
+    user = await _user(db_session, [
+        *_play("EP Artist", "Short EP", START, 4),
+        *_play("Double Artist", "Long Album", START + timedelta(days=1), 6),
+        *_play("Double Artist", "Long Album", START + timedelta(days=2), 20),
+        *_play("Single Artist", "Two Track Single", START + timedelta(days=3), 2),
+    ])
+    db_session.add_all([
+        AlbumArt(artist="EP Artist", album="Short EP", track_count=4),
+        AlbumArt(artist="Double Artist", album="Long Album", track_count=25),
+        AlbumArt(artist="Single Artist", album="Two Track Single", track_count=2),
+    ])
+    await db_session.flush()
+
+    result = await album_runs(db_session, _scope(user))
+    assert [(r["album"], r["tracks"]) for r in result["runs"]] == [
+        ("Long Album", 20),
+        ("Short EP", 4),
+    ]

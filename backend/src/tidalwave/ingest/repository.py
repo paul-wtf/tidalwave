@@ -21,6 +21,8 @@ async def upsert_listens(
     scrobbles: list[Scrobble],
     *,
     aliases: Mapping[str, str] | None = None,
+    album_aliases: Mapping[tuple[str, str], str] | None = None,
+    track_aliases: Mapping[tuple[str, str], str] | None = None,
 ) -> int:
     """Insert datable scrobbles, skipping any without a timestamp and any duplicates.
 
@@ -30,21 +32,29 @@ async def upsert_listens(
     spelling the user merged to the name it is stored under.
     """
     aliases = aliases or {}
-    rows = [
-        {
+    album_aliases = album_aliases or {}
+    track_aliases = track_aliases or {}
+    rows = []
+    for s in scrobbles:
+        if s.played_at is None:
+            continue
+        artist = aliases.get(s.artist, s.artist)
+        album = album_aliases.get((artist, s.album), s.album) if s.album is not None else None
+        track = track_aliases.get((artist, s.track_title), s.track_title)
+        rows.append({
             "user_id": user_id,
-            "track_title": s.track_title,
-            "artist": aliases.get(s.artist, s.artist),
+            "track_title": track,
+            "track_title_raw": s.track_title,
+            "artist": artist,
             "artist_raw": s.artist,
-            "album": s.album,
+            "album": album,
+            "album_raw": s.album,
             "played_at": s.played_at,
             "track_mbid": s.track_mbid,
             "artist_mbid": s.artist_mbid,
             "album_mbid": s.album_mbid,
-        }
-        for s in scrobbles
-        if s.played_at is not None
-    ]
+            "loved": s.loved,
+        })
     if not rows:
         return 0
     # A first backfill spans the whole listening history, which is far more rows than
@@ -103,23 +113,28 @@ async def upsert_album_art(
     """Record (artist, album) pairs, under the original spelling and under the
     name it is merged into; a known URL is never overwritten by a missing one."""
     aliases = aliases or {}
-    pairs: dict[tuple[str, str], str | None] = {}
+    pairs: dict[tuple[str, str], tuple[str | None, str | None]] = {}
     for s in scrobbles:
         if s.album is None:
             continue
         for artist in {s.artist, aliases.get(s.artist, s.artist)}:
             key = (artist, s.album)
-            pairs[key] = s.image_url or pairs.get(key)
+            prev_url, prev_mbid = pairs.get(key, (None, None))
+            pairs[key] = (s.image_url or prev_url, s.album_mbid or prev_mbid)
     if not pairs:
         return
-    rows = [{"artist": a, "album": b, "image_url": url} for (a, b), url in pairs.items()]
-    chunk_size = _PG_MAX_BIND_PARAMS // 3
+    rows = [
+        {"artist": a, "album": b, "image_url": url, "mbid": mbid}
+        for (a, b), (url, mbid) in pairs.items()
+    ]
+    chunk_size = _PG_MAX_BIND_PARAMS // 4
     for start in range(0, len(rows), chunk_size):
         stmt = pg_insert(AlbumArt).values(rows[start : start + chunk_size])
         stmt = stmt.on_conflict_do_update(
             constraint="uq_album_art",
             set_={
                 "image_url": func.coalesce(stmt.excluded.image_url, AlbumArt.image_url),
+                "mbid": func.coalesce(stmt.excluded.mbid, AlbumArt.mbid),
                 "fetched_at": func.now(),
             },
         )

@@ -166,7 +166,7 @@ describe('Dashboard', () => {
     expect(calls).toContain('/stats/now-playing');
   });
 
-  it('never asks what is playing in a share view', async () => {
+  it('shows now playing in a share view when the share enables it', async () => {
     const shared = Object.fromEntries(
       Object.entries(rest).map(([path, body]) => [path.replace('/stats/', '/shared/TOK/'), body])
     );
@@ -178,8 +178,26 @@ describe('Dashboard', () => {
       '/shared/TOK/now-playing': { track: 'Nightcall', artist: 'Kavinsky', album: 'OutRun', image_url: null }
     });
     render(Dashboard, { props: { token: 'TOK' } });
+    expect(await screen.findByText('now playing')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Nightcall' })).toHaveAttribute(
+      'href', '/s/TOK/track?artist=Kavinsky&track=Nightcall'
+    );
+    expect(calls).toContain('/shared/TOK/now-playing');
+  });
+
+  it('hides now playing in a share view when the share returns null', async () => {
+    const shared = Object.fromEntries(
+      Object.entries(rest).map(([path, body]) => [path.replace('/stats/', '/shared/TOK/'), body])
+    );
+    mockApi({
+      ...shared,
+      '/shared/TOK/summary': {
+        total_listens: 42, distinct_artists: 5, distinct_tracks: 30, distinct_albums: 8, total_seconds: 7200
+      },
+      '/shared/TOK/now-playing': null
+    });
+    render(Dashboard, { props: { token: 'TOK' } });
     await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());
-    expect(calls.some((c) => c.includes('now-playing'))).toBe(false);
     expect(screen.queryByText('now playing')).toBeNull();
   });
 

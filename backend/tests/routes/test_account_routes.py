@@ -36,7 +36,8 @@ async def _seed(db_session):
                  played_at=datetime(2026, 10, 2, 20, 15, tzinfo=UTC),
                  track_mbid="11111111-1111-1111-1111-111111111111",
                  artist_mbid="22222222-2222-2222-2222-222222222222",
-                 album_mbid="33333333-3333-3333-3333-333333333333"),
+                 album_mbid="33333333-3333-3333-3333-333333333333",
+                 loved=True),
         Scrobble(artist='Sigur Rós', track_title='Say "hi", twice', album=None,
                  played_at=datetime(2026, 10, 1, 8, 0, tzinfo=UTC)),
     ])
@@ -78,12 +79,13 @@ async def test_export_csv_has_every_own_listen_in_time_order(api, db_session):
     rows = list(csv.reader(io.StringIO(resp.text)))
     assert rows == [
         ["played_at", "artist", "track", "album", "track_mbid", "artist_mbid", "album_mbid",
-         "duration_sec", "artist_raw", "source"],
+         "duration_sec", "artist_raw", "track_title_raw", "album_raw", "source", "loved"],
         ["2026-10-01T08:00:00+00:00", "Sigur Rós", 'Say "hi", twice', "", "", "", "", "",
-         "Sigur Ros", "spotify"],
+         "Sigur Ros", 'Say "hi", twice', "", "spotify", "False"],
         ["2026-10-02T20:15:00+00:00", "Kavinsky", "Nightcall", "OutRun",
          "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222",
-         "33333333-3333-3333-3333-333333333333", "258", "Kavinsky", "lastfm"],
+         "33333333-3333-3333-3333-333333333333", "258", "Kavinsky", "Nightcall", "OutRun",
+         "lastfm", "True"],
     ]
 
 
@@ -98,12 +100,14 @@ async def test_export_json_has_every_own_listen_in_time_order(api, db_session):
         {"played_at": "2026-10-01T08:00:00+00:00", "artist": "Sigur Rós",
          "track": 'Say "hi", twice', "album": None, "track_mbid": None, "artist_mbid": None,
          "album_mbid": None, "duration_sec": None, "artist_raw": "Sigur Ros",
-         "source": "spotify"},
+         "track_title_raw": 'Say "hi", twice', "album_raw": None,
+         "source": "spotify", "loved": False},
         {"played_at": "2026-10-02T20:15:00+00:00", "artist": "Kavinsky", "track": "Nightcall",
          "album": "OutRun", "track_mbid": "11111111-1111-1111-1111-111111111111",
          "artist_mbid": "22222222-2222-2222-2222-222222222222",
          "album_mbid": "33333333-3333-3333-3333-333333333333", "duration_sec": 258,
-         "artist_raw": "Kavinsky", "source": "lastfm"},
+         "artist_raw": "Kavinsky", "track_title_raw": "Nightcall", "album_raw": "OutRun",
+         "source": "lastfm", "loved": True},
     ]
 
 
@@ -111,7 +115,7 @@ async def test_export_of_an_empty_history(api, db_session):
     client, _ = api
     user = await upsert_user_from_session(db_session, "empty", "sk", mode="open", allowlist=[])
     assert json.loads((await client.get("/auth/export?format=json", headers=_auth(user.id))).text) == {
-        "listens": [], "merges": [],
+        "listens": [], "merges": [], "album_merges": [], "track_merges": [],
     }
     csv_text = (await client.get("/auth/export?format=csv", headers=_auth(user.id))).text
     assert len(csv_text.splitlines()) == 1
@@ -186,7 +190,7 @@ async def test_export_json_carries_the_merged_spellings(api, db_session):
 
     body = json.loads((await client.get("/auth/export?format=json", headers=_auth(alice.id))).text)
 
-    assert list(body) == ["listens", "merges"]
+    assert list(body) == ["listens", "merges", "album_merges", "track_merges"]
     assert len(body["listens"]) == 2
     assert body["merges"] == [
         {"variant": "Kavinksy", "canonical": "Kavinsky", "merged_at": "2026-10-06T09:00:00+00:00"},

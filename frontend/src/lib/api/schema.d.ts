@@ -356,6 +356,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/merges/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Album Merges */
+        get: operations["get_album_merges_merges_albums_get"];
+        put?: never;
+        /** Create Album Merge */
+        post: operations["create_album_merge_merges_albums_post"];
+        /** Remove Album Merge */
+        delete: operations["remove_album_merge_merges_albums_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/merges/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Track Merges */
+        get: operations["get_track_merges_merges_tracks_get"];
+        put?: never;
+        /** Create Track Merge */
+        post: operations["create_track_merge_merges_tracks_post"];
+        /** Remove Track Merge */
+        delete: operations["remove_track_merge_merges_tracks_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/imports": {
         parameters: {
             query?: never;
@@ -826,6 +864,40 @@ export interface paths {
         };
         /** Heatmap */
         get: operations["heatmap_stats_heatmap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/taste-evolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Taste Evolution */
+        get: operations["taste_evolution_stats_taste_evolution_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/habits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Habits */
+        get: operations["habits_stats_habits_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1327,6 +1399,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shared/{token}/taste-evolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Taste Evolution */
+        get: operations["taste_evolution_shared__token__taste_evolution_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}/habits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Habits */
+        get: operations["habits_shared__token__habits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}/search": {
         parameters: {
             query?: never;
@@ -1439,6 +1545,15 @@ export interface components {
             /** Variants */
             variants: string[];
         };
+        /** ScopedMergeCreate */
+        ScopedMergeCreate: {
+            /** Artist */
+            artist: string;
+            /** Canonical */
+            canonical: string;
+            /** Variants */
+            variants: string[];
+        };
         /** ShareCreate */
         ShareCreate: {
             /** Label */
@@ -1453,6 +1568,11 @@ export interface components {
             end?: string | null;
             /** Range Key */
             range_key?: ("rolling_7d" | "rolling_30d" | "rolling_365d" | "this_week" | "this_month" | "this_year") | null;
+            /**
+             * Include Now Playing
+             * @default false
+             */
+            include_now_playing: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -2235,6 +2355,190 @@ export interface operations {
             };
         };
     };
+    get_album_merges_merges_albums_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    create_album_merge_merges_albums_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopedMergeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_album_merge_merges_albums_delete: {
+        parameters: {
+            query: {
+                artist: string;
+                canonical: string;
+                variant?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_track_merges_merges_tracks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    create_track_merge_merges_tracks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopedMergeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_track_merge_merges_tracks_delete: {
+        parameters: {
+            query: {
+                artist: string;
+                canonical: string;
+                variant?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_imports_imports_get: {
         parameters: {
             query?: never;
@@ -2480,6 +2784,9 @@ export interface operations {
     clock_stats_clock_get: {
         parameters: {
             query?: {
+                artist?: string | null;
+                album?: string | null;
+                track?: string | null;
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -2514,6 +2821,9 @@ export interface operations {
     weekday_stats_weekday_get: {
         parameters: {
             query?: {
+                artist?: string | null;
+                album?: string | null;
+                track?: string | null;
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3333,6 +3643,79 @@ export interface operations {
             };
         };
     };
+    taste_evolution_stats_taste_evolution_get: {
+        parameters: {
+            query?: {
+                bucket?: "month" | "year";
+                since?: string | null;
+                until?: string | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    habits_stats_habits_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_stats_search_get: {
         parameters: {
             query: {
@@ -3572,6 +3955,9 @@ export interface operations {
     clock_shared__token__clock_get: {
         parameters: {
             query?: {
+                artist?: string | null;
+                album?: string | null;
+                track?: string | null;
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -3608,6 +3994,9 @@ export interface operations {
     weekday_shared__token__weekday_get: {
         parameters: {
             query?: {
+                artist?: string | null;
+                album?: string | null;
+                track?: string | null;
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;
@@ -4433,6 +4822,83 @@ export interface operations {
         };
     };
     heatmap_shared__token__heatmap_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    taste_evolution_shared__token__taste_evolution_get: {
+        parameters: {
+            query?: {
+                bucket?: "month" | "year";
+                since?: string | null;
+                until?: string | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    habits_shared__token__habits_get: {
         parameters: {
             query?: {
                 since?: string | null;

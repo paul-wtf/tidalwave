@@ -7,11 +7,13 @@
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
-  import { durationStat, formatLongDate } from '#lib/format.ts';
+  import { durationStat, formatCount, formatLongDate } from '#lib/format.ts';
   import { artistHref, albumHref } from '#lib/links.ts';
   import DetailHeader from './DetailHeader.svelte';
   import AreaTrend from './AreaTrend.svelte';
   import RecentList from './RecentList.svelte';
+  import ListeningClock from './ListeningClock.svelte';
+  import WeekdayChart from './WeekdayChart.svelte';
 
   let { token }: { token?: string } = $props();
 
@@ -59,7 +61,16 @@
     );
   });
 
+  function formatTrackLen(sec: number): string {
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${mins}:${String(rem).padStart(2, '0')}`;
+  }
+
   const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
+  const hasTiming = $derived(
+    Boolean(detail?.hours?.some((n) => n > 0) && detail?.weekdays?.some((n) => n > 0))
+  );
 </script>
 
 {#if notFound}
@@ -90,6 +101,12 @@
         {#if detail!.album}
           · <a href={albumHref(base, detail!.artist, detail!.album)}>{detail!.album}</a>
         {/if}
+        {#if detail?.duration_sec}
+          · <span class="meta-chip">{formatTrackLen(detail.duration_sec)}</span>
+        {/if}
+        {#if detail?.loved}
+          · <span class="loved-badge">Loved</span>
+        {/if}
       {/snippet}
       <AreaTrend
         title="Listens over time"
@@ -98,6 +115,25 @@
         onBucketChange={(b) => (bucketOverride = b)}
       />
     </DetailHeader>
+    {#if detail.albums && detail.albums.length > 1}
+      <section class="glass appearances">
+        <h2>Appears on</h2>
+        <ul>
+          {#each detail.albums as a (a.album)}
+            <li>
+              <a href={albumHref(base, detail.artist, a.album)}>{a.album}</a>
+              <span class="count">{formatCount(a.listens)}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+    {#if hasTiming && detail.hours && detail.weekdays}
+      <div class="row charts">
+        <ListeningClock hours={detail.hours} {tz} />
+        <WeekdayChart days={detail.weekdays} />
+      </div>
+    {/if}
     <RecentList items={recent} {base} {tz} />
   </div>
 {/if}
@@ -109,5 +145,43 @@
     text-align: center;
     padding: 4rem 1.5rem;
     color: var(--text-muted);
+  }
+  .meta-chip {
+    color: var(--text-dim);
+  }
+  .loved-badge {
+    color: var(--pink, #f5c2e7);
+    font-weight: 600;
+  }
+  .appearances {
+    padding: 1.4rem 1.5rem;
+  }
+  .appearances h2 {
+    font-size: 1.35rem;
+    margin: 0 0 0.8rem;
+  }
+  .appearances ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+  .appearances li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .appearances a {
+    color: var(--text);
+    text-decoration: none;
+  }
+  .appearances a:hover {
+    color: var(--accent-text);
+  }
+  .count {
+    color: var(--text-dim);
+    font-family: var(--font-mono);
   }
 </style>

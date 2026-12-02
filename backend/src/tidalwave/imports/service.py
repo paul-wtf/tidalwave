@@ -23,7 +23,7 @@ from tidalwave.imports.parsers import (
 )
 from tidalwave.models.db import Import, Listen, TrackDuration
 from tidalwave.spellings.normalize import spelling_key, track_key
-from tidalwave.spellings.service import alias_map
+from tidalwave.spellings.service import album_alias_map, alias_map, track_alias_map
 from tidalwave.stats.queries import _scope, bounded
 from tidalwave.stats.scope import Scope, iso_in
 
@@ -186,15 +186,19 @@ async def _store(
     session: AsyncSession, imp: Import, plays: list[Play], matched: set[int]
 ) -> None:
     aliases = await alias_map(session, imp.user_id)
+    album_aliases = await album_alias_map(session, imp.user_id)
+    track_aliases = await track_alias_map(session, imp.user_id)
     named = [(p, aliases.get(p.artist, p.artist)) for p in plays]
     durations = await _known_durations(
-        session, {(c, p.track) for p, c in named if p.duration_ms is None}
+        session,
+        {(c, track_aliases.get((c, p.track), p.track)) for p, c in named if p.duration_ms is None},
     )
     kept: list[tuple[Play, str, int | None]] = []
     for play, canonical in named:
         length = play.duration_ms
-        if length is None and (canonical, play.track) in durations:
-            length = durations[(canonical, play.track)] * 1000
+        canonical_track = track_aliases.get((canonical, play.track), play.track)
+        if length is None and (canonical, canonical_track) in durations:
+            length = durations[(canonical, canonical_track)] * 1000
         if scrobblable(play, length):
             kept.append((play, canonical, length))
         else:
@@ -206,10 +210,16 @@ async def _store(
     rows: list[dict[str, Any]] = [
         {
             "user_id": imp.user_id,
-            "track_title": play.track,
+            "track_title": track_aliases.get((canonical, play.track), play.track),
+            "track_title_raw": play.track,
             "artist": canonical,
             "artist_raw": play.artist,
-            "album": play.album,
+            "album": (
+                album_aliases.get((canonical, play.album), play.album)
+                if play.album is not None
+                else None
+            ),
+            "album_raw": play.album,
             "played_at": play.played_at,
             "track_mbid": play.track_mbid,
             "artist_mbid": play.artist_mbid,

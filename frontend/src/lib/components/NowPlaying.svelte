@@ -4,12 +4,15 @@
   import { artistHref, trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
 
+  let { token }: { token?: string } = $props();
+
   // The backend caches Last.fm's answer for 15 seconds, so asking more often
   // than this would mostly return the same thing.
   const POLL_MS = 30_000;
 
   let track = $state<NowPlaying | null>(null);
   let live = $state(false);
+  const base = $derived(token ? `/s/${token}` : '');
 
   onMount(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -17,7 +20,7 @@
 
     async function ask() {
       try {
-        const answer = await statsApi().nowPlaying();
+        const answer = await statsApi(token).nowPlaying();
         if (!mounted) return;
         track = answer;
         live = answer !== null;
@@ -54,8 +57,8 @@
     <Cover src={track.image_url} alt="" size={48} />
     <div class="text">
       <span class="eyebrow">now playing</span>
-      <a class="title" href={trackHref('', track.artist, track.track)}>{track.track}</a>
-      <a class="artist" href={artistHref('', track.artist)}>{track.artist}</a>
+      <a class="title" href={trackHref(base, track.artist, track.track)}>{track.track}</a>
+      <a class="artist" href={artistHref(base, track.artist)}>{track.artist}</a>
     </div>
     <span class="eq" class:live data-testid="equalizer" aria-hidden="true"><i></i><i></i><i></i></span>
   </section>
