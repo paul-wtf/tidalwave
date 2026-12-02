@@ -24,6 +24,19 @@ const routes = (prefix: string) => ({
   },
   [`${prefix}/decades`]: { decades: [{ decade: 2010, listens: 40 }], known: 40, unknown: 0, pending: 0 },
   [`${prefix}/album-runs`]: { total: 0, runs: [] },
+  [`${prefix}/taste-evolution`]: {
+    bucket: 'month',
+    genres: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: 'synthwave', values: [10, 20] }] },
+    decades: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: '2010s', values: [10, 20] }] }
+  },
+  [`${prefix}/habits`]: {
+    session_count: 4,
+    avg_session_minutes: 28.5,
+    avg_session_tracks: 7.2,
+    top_openers: [{ track: 'Nightcall', artist: 'Kavinsky', count: 3 }],
+    repeat_streaks: [{ track: 'Nightcall', artist: 'Kavinsky', count: 4, started_at: '2026-10-05T10:00:00Z' }],
+    monthly_discovery: [{ month: '2026-10', new_listens: 5, total_listens: 20, rate: 0.25 }]
+  },
   [`${prefix}/discoveries`]: {
     new_artists: [], new_tracks_count: 0, new_tracks: [], rediscoveries: []
   }
@@ -39,7 +52,8 @@ describe('InsightsPage', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Discoveries' })).toBeInTheDocument());
     expect(headings()).toEqual([
       'On this day', 'Streaks and records', 'Milestones', 'Listening heatmap',
-      'By weekday and hour (UTC)', 'Genres', 'By decade', 'Albums played through', 'Discoveries'
+      'By weekday and hour (UTC)', 'Genres', 'By decade', 'Taste over time',
+      'Listening habits', 'Albums played through', 'Discoveries'
     ]);
     expect(screen.getByRole('img', { name: 'Listens by release decade' })).toBeInTheDocument();
   });
@@ -47,10 +61,10 @@ describe('InsightsPage', () => {
   it('sends the selected range to range-bound endpoints but not to on-this-day or milestones', async () => {
     const { calls } = mockApi(routes('/stats'));
     render(InsightsPage);
-    await waitFor(() => expect(calls.length).toBe(9));
+    await waitFor(() => expect(calls.length).toBe(11));
     expect(calls.find((c) => c.startsWith('/stats/on-this-day'))).toBe('/stats/on-this-day');
     expect(calls.find((c) => c.startsWith('/stats/milestones'))).toBe('/stats/milestones');
-    for (const p of ['records', 'heatmap', 'hour-weekday', 'discoveries', 'genres', 'decades', 'album-runs']) {
+    for (const p of ['records', 'heatmap', 'hour-weekday', 'discoveries', 'genres', 'decades', 'album-runs', 'taste-evolution', 'habits']) {
       expect(calls.find((c) => c.startsWith(`/stats/${p}?`))).toContain('since=');
     }
   });
@@ -77,8 +91,10 @@ describe('InsightsPage', () => {
     render(InsightsPage, { token: 'tok' });
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Discoveries' })).toBeInTheDocument());
     expect(calls.sort()).toEqual([
-      '/shared/tok/album-runs?limit=10', '/shared/tok/decades', '/shared/tok/discoveries', '/shared/tok/genres?limit=10', '/shared/tok/heatmap', '/shared/tok/hour-weekday',
-      '/shared/tok/on-this-day', '/shared/tok/records'
+      '/shared/tok/album-runs?limit=10', '/shared/tok/decades', '/shared/tok/discoveries',
+      '/shared/tok/genres?limit=10', '/shared/tok/habits', '/shared/tok/heatmap',
+      '/shared/tok/hour-weekday', '/shared/tok/on-this-day', '/shared/tok/records',
+      '/shared/tok/taste-evolution?bucket=month'
     ]);
     expect(screen.queryByRole('heading', { name: 'Milestones' })).toBeNull();
     expect(screen.getByRole('link', { name: 'synthwave' })).toHaveAttribute('href', '/s/tok/genre?genre=synthwave');

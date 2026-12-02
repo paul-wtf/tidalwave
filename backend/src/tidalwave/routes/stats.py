@@ -14,6 +14,7 @@ from tidalwave.stats import details, insights, queries
 from tidalwave.stats import album_runs as album_run_queries
 from tidalwave.stats import decades as decade_queries
 from tidalwave.stats import genres as genre_queries
+from tidalwave.stats import habits as habit_queries
 from tidalwave.stats import race as race_queries
 from tidalwave.stats import search as search_queries
 from tidalwave.stats import year as year_queries
@@ -71,17 +72,27 @@ def make_stats_router(scope_dep) -> APIRouter:
 
     @router.get("/clock")
     async def clock(
+        artist: str | None = None,
+        album: str | None = None,
+        track: str | None = None,
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> list[int]:
-        return await queries.listening_clock(session, scope)
+        return await queries.listening_clock(
+            session, scope, artist=artist, album=album, track=track
+        )
 
     @router.get("/weekday")
     async def weekday(
+        artist: str | None = None,
+        album: str | None = None,
+        track: str | None = None,
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
     ) -> list[int]:
-        return await queries.listening_weekday(session, scope)
+        return await queries.listening_weekday(
+            session, scope, artist=artist, album=album, track=track
+        )
 
     @router.get("/hour-weekday")
     async def hour_weekday(
@@ -275,6 +286,21 @@ def make_stats_router(scope_dep) -> APIRouter:
         session: AsyncSession = Depends(get_session),
     ) -> dict:
         return await insights.heatmap(session, scope)
+
+    @router.get("/taste-evolution")
+    async def taste_evolution(
+        bucket: Literal["month", "year"] = "month",
+        scope: Scope = Depends(scope_dep),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict:
+        return await habit_queries.taste_evolution(session, scope, bucket=bucket)
+
+    @router.get("/habits")
+    async def habits(
+        scope: Scope = Depends(scope_dep),
+        session: AsyncSession = Depends(get_session),
+    ) -> dict:
+        return await habit_queries.listening_habits(session, scope)
 
     @router.get("/search")
     async def search(
