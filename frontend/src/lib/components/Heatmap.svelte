@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Heatmap } from '#lib/api/client.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
+  import { historyHref } from '#lib/links.ts';
 
-  let { heatmap }: { heatmap: Heatmap } = $props();
+  let { heatmap, base = '' }: { heatmap: Heatmap; base?: string } = $props();
 
   const CELL = 12;
   const STEP = 14;
@@ -59,17 +60,22 @@
       viewBox="0 0 {columns * STEP} {7 * STEP}"
     >
       {#each cells as c (c.date)}
-        <rect
-          class="l{c.level}"
-          data-level={c.level}
-          x={c.col * STEP}
-          y={c.row * STEP}
-          width={CELL}
-          height={CELL}
-          rx="2"
+        <a
+          href={historyHref(base, { date: c.date })}
+          aria-label={`${c.date}: ${c.listens} ${c.listens === 1 ? 'listen' : 'listens'}`}
         >
-          <title>{`${c.date}: ${c.listens} ${c.listens === 1 ? 'listen' : 'listens'}`}</title>
-        </rect>
+          <rect
+            class="l{c.level}"
+            data-level={c.level}
+            x={c.col * STEP}
+            y={c.row * STEP}
+            width={CELL}
+            height={CELL}
+            rx="2"
+          >
+            <title>{`${c.date}: ${c.listens} ${c.listens === 1 ? 'listen' : 'listens'}`}</title>
+          </rect>
+        </a>
       {/each}
     </svg>
   </div>

@@ -90,4 +90,10 @@ describe('Heatmap', () => {
     render(Heatmap, { heatmap: { start: '2026-11-02', end: '2026-11-08', days: [] } });
     expect(screen.getByText('No listens on any of 7 days')).toBeInTheDocument();
   });
+
+  it('links each day cell to history filtered to that date', () => {
+    const { container } = render(Heatmap, { heatmap, base: '/s/tok' });
+    const link = container.querySelector('a[href="/s/tok/history?date=2026-11-06"]');
+    expect(link).not.toBeNull();
+  });
 });

@@ -226,4 +226,23 @@ describe('Dashboard', () => {
     await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument());
     expect(screen.queryByText(/import/)).toBeNull();
   });
+
+  it('lets the user switch trend bucket manually and links Recent to /history', async () => {
+    const { calls } = mockApi({
+      ...rest,
+      '/stats/summary': summary
+    });
+    render(Dashboard);
+    await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());
+    const selects = screen.getAllByLabelText('Bucket');
+    expect(selects.length).toBe(3);
+    const historyLink = screen.getAllByRole('link', { name: 'View all →' }).find(
+      (a) => a.getAttribute('href') === '/history'
+    );
+    expect(historyLink).toBeTruthy();
+    await (await import('@testing-library/user-event')).default.selectOptions(selects[0], 'month');
+    await waitFor(() =>
+      expect(calls.some((c) => c.includes('/stats/metrics-over-time') && c.includes('bucket=month'))).toBe(true)
+    );
+  });
 });

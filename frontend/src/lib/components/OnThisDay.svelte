@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { OnThisDayYear } from '#lib/api/client.ts';
   import { formatCount } from '#lib/format.ts';
-  import { artistHref, trackHref } from '#lib/links.ts';
+  import { artistHref, historyHref, trackHref } from '#lib/links.ts';
 
   let { years, base = '' }: { years: OnThisDayYear[]; base?: string } = $props();
 </script>
@@ -15,7 +15,11 @@
       {#each years as y (y.year)}
         <li>
           <div class="head">
-            <span class="year">{y.year}</span>
+            {#if y.date}
+              <a class="year" href={historyHref(base, { date: y.date })}>{y.year}</a>
+            {:else}
+              <span class="year">{y.year}</span>
+            {/if}
             <span class="count">{formatCount(y.listens)} {y.listens === 1 ? 'listen' : 'listens'}</span>
           </div>
           <ol>

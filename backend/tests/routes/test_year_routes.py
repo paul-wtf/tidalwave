@@ -69,7 +69,7 @@ async def test_a_year_comes_in_one_request_in_the_owners_timezone(api, db_sessio
     assert year["previous"]["total_listens"] == 1
     assert [a["artist"] for a in year["top_artists"]][:2] == ["Boards of Canada", "Kavinsky"]
     assert year["top_artists"][1]["image_url"] == "http://img/outrun.jpg"
-    assert year["top_tracks"][0] == {"track": "Nightcall", "artist": "Kavinsky", "count": 3}
+    assert year["top_tracks"][0] == {"track": "Nightcall", "artist": "Kavinsky", "count": 3, "seconds": 0}
     assert year["top_albums"][0]["album"] == "Music Has the Right to Children"
 
 

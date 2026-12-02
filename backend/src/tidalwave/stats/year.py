@@ -47,7 +47,7 @@ async def years(session: AsyncSession, scope: Scope) -> list[dict]:
     ]
 
 
-async def _months(session: AsyncSession, scope: Scope) -> list[dict]:
+async def _months(session: AsyncSession, scope: Scope, *, sort: queries.SortBy = "listens") -> list[dict]:
     month = cast(func.extract("month", func.timezone(scope.tz, Listen.played_at)), Integer)
     totals = {
         int(m): (int(n), int(sec), int(art))
@@ -60,13 +60,24 @@ async def _months(session: AsyncSession, scope: Scope) -> list[dict]:
         )).all()
     }
     per_artist = queries._scope(
-        select(month.label("m"), Listen.artist.label("artist"), func.count().label("n")), scope
+        select(
+            month.label("m"),
+            Listen.artist.label("artist"),
+            func.count().label("n"),
+            func.coalesce(func.sum(Listen.duration_sec), 0).label("sec"),
+        ),
+        scope,
     ).group_by(month, Listen.artist).subquery()
+    artist_order = (
+        (per_artist.c.sec.desc(), per_artist.c.n.desc(), per_artist.c.artist.asc())
+        if sort == "time"
+        else (per_artist.c.n.desc(), per_artist.c.artist.asc())
+    )
     ranked = select(
         per_artist.c.m, per_artist.c.artist,
         func.row_number().over(
             partition_by=per_artist.c.m,
-            order_by=(per_artist.c.n.desc(), per_artist.c.artist.asc()),
+            order_by=artist_order,
         ).label("rn"),
     ).subquery()
     tops = dict((await session.execute(
@@ -129,7 +140,12 @@ async def _new_artists(session: AsyncSession, scope: Scope) -> dict:
 
 
 async def year_in_review(
-    session: AsyncSession, scope: Scope, year: int, *, compare: bool
+    session: AsyncSession,
+    scope: Scope,
+    year: int,
+    *,
+    compare: bool,
+    sort: queries.SortBy = "listens",
 ) -> dict:
     previous = None
     if compare:
@@ -139,15 +155,15 @@ async def year_in_review(
         "year": year,
         "summary": await queries.summary_stats(session, scope),
         "previous": previous,
-        "top_artists": await queries.top_artists(session, scope, limit=TOP),
-        "top_tracks": await queries.top_tracks(session, scope, limit=TOP),
-        "top_albums": await queries.top_albums(session, scope, limit=TOP),
-        "months": await _months(session, scope),
+        "top_artists": await queries.top_artists(session, scope, limit=TOP, sort=sort),
+        "top_tracks": await queries.top_tracks(session, scope, limit=TOP, sort=sort),
+        "top_albums": await queries.top_albums(session, scope, limit=TOP, sort=sort),
+        "months": await _months(session, scope, sort=sort),
         "busiest_day": await _busiest_day(session, scope),
         "first_listen": await _edge_listen(session, scope, last=False),
         "last_listen": await _edge_listen(session, scope, last=True),
         "new_artists": await _new_artists(session, scope),
-        "genres": await genres.genres(session, scope, limit=GENRES),
+        "genres": await genres.genres(session, scope, limit=GENRES, sort=sort),
         "decades": await decades.decades(session, scope),
         "longest_streak": await insights._longest_streak(session, scope),
         "album_runs": await album_runs.album_runs(session, scope, limit=RUNS),

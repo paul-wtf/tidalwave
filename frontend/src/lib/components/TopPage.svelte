@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { statsApi, ApiError, type AlbumCount, type MetricPoint } from '#lib/api/client.ts';
+  import { statsApi, ApiError, type AlbumCount, type Bucket, type MetricPoint, type SortBy } from '#lib/api/client.ts';
   import { loadMe } from '#lib/stores/auth.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { formatDuration } from '#lib/format.ts';
   import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import TopList from './TopList.svelte';
   import AreaTrend from './AreaTrend.svelte';
@@ -22,25 +23,35 @@
   let albums = $state<AlbumCount[]>([]);
   let collageOpen = $state(false);
   let view = $state<'list' | 'race'>('list');
+  let sort = $state<SortBy>('listens');
+  let bucketOverride = $state<Bucket | null>(null);
   const racing = $derived(kind === 'artists' && view === 'race');
+  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+
+  $effect(() => {
+    void $rangeQuery;
+    bucketOverride = null;
+  });
 
   $effect(() => {
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
-    const params = q?.params;
-    const bucket = q?.bucket ?? 'day';
+    const baseParams = q?.params;
+    const s = sort;
+    const listParams = s === 'time' ? { ...baseParams, sort: s } : baseParams;
+    const bucket = activeBucket;
     const k = kind;
     (async () => {
       try {
-        const metricsPromise = client.metricsOverTime(bucket, params);
+        const metricsPromise = client.metricsOverTime(bucket, baseParams);
         if (k === 'artists') {
-          items = artistItems(await client.topArtists(100, params), base);
+          items = artistItems(await client.topArtists(100, listParams), base, s);
         } else if (k === 'tracks') {
-          items = trackItems(await client.topTracks(100, params), base);
+          items = trackItems(await client.topTracks(100, listParams), base, s);
         } else {
-          albums = await client.topAlbums(100, params);
-          items = albumItems(albums, base);
+          albums = await client.topAlbums(100, listParams);
+          items = albumItems(albums, base, s);
         }
         metrics = await metricsPromise;
         error = false;
@@ -63,20 +74,40 @@
   <p class="error">{errorMessage}</p>
 {:else}
   <div class="dashboard">
-    {#if kind === 'artists'}
-      <div class="views" role="group" aria-label="View">
-        {#each ['list', 'race'] as const as v (v)}
-          <button type="button" class="view" aria-pressed={view === v} onclick={() => (view = v)}>
-            {v === 'list' ? 'List' : 'Race'}
+    <div class="toolbar">
+      {#if kind === 'artists'}
+        <div class="views" role="group" aria-label="View">
+          {#each ['list', 'race'] as const as v (v)}
+            <button type="button" class="view" aria-pressed={view === v} onclick={() => (view = v)}>
+              {v === 'list' ? 'List' : 'Race'}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      <div class="views" role="group" aria-label="Sort by">
+        {#each ['listens', 'time'] as const as s (s)}
+          <button type="button" class="view" aria-pressed={sort === s} onclick={() => (sort = s)}>
+            {s === 'listens' ? 'Listens' : 'Time'}
           </button>
         {/each}
       </div>
-    {/if}
+    </div>
     {#if racing}
-      <ArtistRace {token} />
+      <ArtistRace {token} {sort} />
     {:else}
-      <AreaTrend title={TRENDS[kind]} points={trend} />
-      <TopList title={TITLES[kind]} items={items} initial={1000} covers={kind !== 'tracks'}>
+      <AreaTrend
+        title={TRENDS[kind]}
+        points={trend}
+        bucket={activeBucket}
+        onBucketChange={(b) => (bucketOverride = b)}
+      />
+      <TopList
+        title={TITLES[kind]}
+        items={items}
+        initial={1000}
+        covers={kind !== 'tracks'}
+        formatValue={sort === 'time' ? formatDuration : undefined}
+      >
         {#snippet actions()}
           {#if kind === 'albums'}
             <button
@@ -96,6 +127,13 @@
 {/if}
 
 <style>
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+  }
   .views {
     display: flex;
     gap: 0.4rem;

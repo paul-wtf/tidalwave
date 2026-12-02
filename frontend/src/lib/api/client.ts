@@ -44,13 +44,22 @@ export interface Comparison extends ComparePair {
   only_you: { artist: string; count: number }[];
   only_partner: { artist: string; count: number }[];
 }
-export interface ArtistCount { artist: string; count: number; image_url?: string | null; }
-export interface TrackCount { track: string; artist: string; count: number; image_url?: string | null; }
-export interface AlbumCount { album: string | null; artist: string; count: number; image_url?: string | null; }
+export type SortBy = 'listens' | 'time';
+export type ListenSource = 'lastfm' | 'spotify' | 'listenbrainz';
+export interface ArtistCount { artist: string; count: number; seconds?: number; image_url?: string | null; }
+export interface TrackCount { track: string; artist: string; count: number; seconds?: number; image_url?: string | null; }
+export interface AlbumCount { album: string | null; artist: string; count: number; seconds?: number; image_url?: string | null; }
 export interface HistoryPoint { period: string; count: number; }
 export interface MetricPoint { period: string; listens: number; artists: number; albums: number; seconds: number; }
 export interface RecentItem {
-  track: string; artist: string; album: string | null; played_at: string; image_url?: string | null;
+  id?: number;
+  track: string;
+  artist: string;
+  album: string | null;
+  played_at: string;
+  duration_sec?: number | null;
+  source?: string;
+  image_url?: string | null;
 }
 export interface Summary {
   total_listens: number;
@@ -145,6 +154,7 @@ export interface Discoveries {
 }
 export interface OnThisDayYear {
   year: number;
+  date?: string;
   listens: number;
   top_tracks: { track: string; artist: string; count: number }[];
 }
@@ -165,12 +175,12 @@ export interface Milestones {
   next: { count: number; remaining: number } | null;
 }
 export interface Genres {
-  genres: { genre: string; listens: number; artists: number }[];
+  genres: { genre: string; listens: number; seconds?: number; artists: number }[];
   artists: number;
   tagged_artists: number;
 }
 export interface RaceArtist { artist: string; image_url: string | null; totals: number[]; }
-export interface ArtistRace { bucket: Bucket; periods: string[]; artists: RaceArtist[]; }
+export interface ArtistRace { bucket: Bucket; sort?: SortBy; periods: string[]; artists: RaceArtist[]; }
 export interface AlbumRuns {
   total: number;
   runs: {
@@ -249,6 +259,9 @@ export type StatsParams = {
   since?: string; until?: string; start?: string; end?: string;
   calendar?: 'week' | 'month' | 'year';
   artist?: string; album?: string; track?: string; genre?: string;
+  sort?: SortBy;
+  before_played_at?: string; before_id?: number;
+  source?: ListenSource; q?: string;
 };
 
 function qs(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -288,7 +301,7 @@ export interface StatsApi {
   habits(p?: StatsParams): Promise<Habits>;
   search(q: string, p?: StatsParams): Promise<SearchResults>;
   sources(p?: StatsParams): Promise<Sources>;
-  year(year: number): Promise<YearReview>;
+  year(year: number, sort?: SortBy): Promise<YearReview>;
   years(): Promise<YearCount[]>;
   nowPlaying(): Promise<NowPlaying | null>;
 }
@@ -325,7 +338,7 @@ export function statsApi(token?: string): StatsApi {
     habits: (p) => get('/habits', { ...p }),
     search: (q, p) => get('/search', { q, ...p }),
     sources: (p) => get('/sources', { ...p }),
-    year: (year) => get(`/year/${year}`, {}),
+    year: (year, sort) => get(`/year/${year}`, { sort: sort === 'time' ? 'time' : undefined }),
     years: () => get('/years', {}),
     nowPlaying: () => get('/now-playing', {})
   };

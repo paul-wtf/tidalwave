@@ -51,7 +51,7 @@ describe('Nav on a phone', () => {
     expect(toggle()).toHaveAttribute('aria-expanded', 'false');
     expect(list()).not.toHaveClass('open');
     expect(within(list()).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual([
-      'Overview', 'Artists', 'Tracks', 'Albums', 'Insights', 'Year', 'Compare', 'Admin'
+      'Overview', 'Artists', 'Tracks', 'Albums', 'Insights', 'Year', 'Compare', 'History', 'Admin'
     ]);
   });
 

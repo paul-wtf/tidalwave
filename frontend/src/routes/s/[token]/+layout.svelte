@@ -23,6 +23,7 @@
     { href: `/s/${data.token}/tracks`, label: 'Tracks' },
     { href: `/s/${data.token}/albums`, label: 'Albums' },
     { href: `/s/${data.token}/insights`, label: 'Insights' },
+    { href: `/s/${data.token}/history`, label: 'History' },
     ...(latestYear != null
       ? [{ href: `/s/${data.token}/year/${latestYear}`, label: String(latestYear), section: true }]
       : [])

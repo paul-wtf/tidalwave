@@ -10,6 +10,7 @@
     type Milestones as MilestonesData,
     type OnThisDayYear,
     type Records as RecordsData,
+    type SortBy,
     type TasteEvolution as TasteEvolutionData
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
@@ -40,6 +41,7 @@
   let hourWeekday = $state<number[][]>([]);
   let discoveries = $state<DiscoveriesData | null>(null);
   let genres = $state<GenresData | null>(null);
+  let genreSort = $state<SortBy>('listens');
   let decades = $state<DecadesData | null>(null);
   let albumRuns = $state<AlbumRunsData | null>(null);
   let evolution = $state<TasteEvolutionData | null>(null);
@@ -52,6 +54,8 @@
     const client = statsApi(token);
     const params = shared ? undefined : $rangeQuery.params;
     const skipDiscoveries = allTime;
+    const gSort = genreSort;
+    const genreParams = gSort === 'time' ? { ...params, sort: gSort } : params;
     const bucket = evoBucket;
     return loadDetail(
       shared,
@@ -62,7 +66,7 @@
         client.heatmap(params),
         client.hourWeekday(params),
         skipDiscoveries ? Promise.resolve(null) : client.discoveries(params),
-        client.genres(10, params),
+        client.genres(10, genreParams),
         client.decades(params),
         client.albumRuns(10, params),
         client.tasteEvolution(bucket, params),
@@ -82,13 +86,13 @@
 {:else if records && heatmap}
   <div class="dashboard">
     <OnThisDay years={onThisDay} {base} />
-    <Records {records} {tz} />
+    <Records {records} {tz} {base} />
     {#if milestones}<Milestones {milestones} {base} {tz} />{/if}
-    <Heatmap {heatmap} />
+    <Heatmap {heatmap} {base} />
     <HourWeekdayGrid grid={hourWeekday} {tz} />
     {#if genres && decades}
       <div class="row charts">
-        <Genres {genres} {base} />
+        <Genres {genres} {base} sort={genreSort} onSortChange={(s) => (genreSort = s)} />
         <Decades {decades} />
       </div>
     {/if}

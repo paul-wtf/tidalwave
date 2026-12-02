@@ -4,9 +4,23 @@
   import type { Snippet } from 'svelte';
 
   type Item = { label: string; count: number; query?: string; href?: string; image?: string | null };
-  let { title, items, initial = 5, href, covers = false, actions }:
-    { title: string; items: Item[]; initial?: number; href?: string; covers?: boolean; actions?: Snippet } =
-    $props();
+  let {
+    title,
+    items,
+    initial = 5,
+    href,
+    covers = false,
+    formatValue = (n: number) => String(n),
+    actions
+  }: {
+    title: string;
+    items: Item[];
+    initial?: number;
+    href?: string;
+    covers?: boolean;
+    formatValue?: (n: number) => string;
+    actions?: Snippet;
+  } = $props();
   const max = $derived(items.reduce((m, i) => Math.max(m, i.count), 0) || 1);
 
   let expanded = $state(false);
@@ -50,7 +64,7 @@
           {#if item.query && showLinks(item, i)}
             <span class="links"><PlatformLinks query={item.query} /></span>
           {/if}
-          <span class="count">{item.count}</span>
+          <span class="count">{formatValue(item.count)}</span>
         </li>
       {/each}
     </ol>

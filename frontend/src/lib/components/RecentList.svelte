@@ -3,15 +3,18 @@
   import type { RecentItem } from '#lib/api/client.ts';
   import { artistHref, trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
-  let { items, initial = 6, base = '', tz = 'UTC' }:
-    { items: RecentItem[]; initial?: number; base?: string; tz?: string | null } = $props();
+  let { items, initial = 6, base = '', tz = 'UTC', href }:
+    { items: RecentItem[]; initial?: number; base?: string; tz?: string | null; href?: string } = $props();
 
   let expanded = $state(false);
   const visible = $derived(expanded ? items : items.slice(0, initial));
 </script>
 
 <section class="glass">
-  <h2>Recent</h2>
+  <div class="head">
+    <h2>Recent</h2>
+    {#if href}<a class="all" {href}>View all →</a>{/if}
+  </div>
   {#if items.length === 0}
     <p class="empty">No data yet.</p>
   {:else}
@@ -37,10 +40,28 @@
   section {
     padding: 1.4rem 1.5rem;
   }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0 0 1rem;
+  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
-    margin: 0 0 1rem;
+    margin: 0;
+  }
+  .all {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  .all:hover {
+    color: var(--accent-text);
   }
   ul {
     list-style: none;

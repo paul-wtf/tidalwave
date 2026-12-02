@@ -43,15 +43,15 @@ async def _seed(db_session):
 async def test_top_artists_ranks_by_count(db_session):
     user = await _seed(db_session)
     rows = await top_artists(db_session, _scope(user), limit=10)
-    assert rows[0] == {"artist": "Daft Punk", "count": 2, "image_url": None}
-    assert rows[1] == {"artist": "Kavinsky", "count": 1, "image_url": None}
+    assert rows[0] == {"artist": "Daft Punk", "count": 2, "seconds": 0, "image_url": None}
+    assert rows[1] == {"artist": "Kavinsky", "count": 1, "seconds": 0, "image_url": None}
 
 
 async def test_top_tracks_includes_artist(db_session):
     user = await _seed(db_session)
     rows = await top_tracks(db_session, _scope(user), limit=10)
     # Each track row carries its artist so the UI can build platform links.
-    assert {"track", "artist", "count"} == set(rows[0].keys())
+    assert {"track", "artist", "count", "seconds"} == set(rows[0].keys())
     assert {"Daft Punk"} == {r["artist"] for r in rows if r["track"] in {"a", "b"}}
     assert all(r["count"] == 1 for r in rows)
 
@@ -155,8 +155,8 @@ async def test_top_albums_split_same_name_by_artist(db_session):
     user = await _seed_greatest_hits(db_session)
     rows = await top_albums(db_session, _scope(user), limit=10)
     assert rows == [
-        {"album": "Greatest Hits", "artist": "A", "count": 2, "image_url": None},
-        {"album": "Greatest Hits", "artist": "B", "count": 1, "image_url": None},
+        {"album": "Greatest Hits", "artist": "A", "count": 2, "seconds": 0, "image_url": None},
+        {"album": "Greatest Hits", "artist": "B", "count": 1, "seconds": 0, "image_url": None},
     ]
 
 
@@ -178,8 +178,8 @@ async def test_unknown_album_rows_split_by_artist(db_session):
     ])
     rows = await top_albums(db_session, _scope(user), limit=10)
     assert rows == [
-        {"album": None, "artist": "A", "count": 2, "image_url": None},
-        {"album": None, "artist": "B", "count": 1, "image_url": None},
+        {"album": None, "artist": "A", "count": 2, "seconds": 0, "image_url": None},
+        {"album": None, "artist": "B", "count": 1, "seconds": 0, "image_url": None},
     ]
 
 
@@ -213,11 +213,11 @@ async def test_top_artist_cover_is_most_listened_album_in_scope(db_session):
     ])
     await _covers(db_session, ("A", "X", "https://img/x.jpg"), ("A", "Y", "https://img/y.jpg"))
     overall = await top_artists(db_session, _scope(user), limit=10)
-    assert overall == [{"artist": "A", "count": 5, "image_url": "https://img/x.jpg"}]
+    assert overall == [{"artist": "A", "count": 5, "seconds": 0, "image_url": "https://img/x.jpg"}]
     ranged = await top_artists(
         db_session, _scope_range(user, datetime.fromtimestamp(259200, tz=UTC), None), limit=10
     )
-    assert ranged == [{"artist": "A", "count": 2, "image_url": "https://img/y.jpg"}]
+    assert ranged == [{"artist": "A", "count": 2, "seconds": 0, "image_url": "https://img/y.jpg"}]
 
 
 async def test_top_artist_cover_tie_breaks_by_album_name(db_session):

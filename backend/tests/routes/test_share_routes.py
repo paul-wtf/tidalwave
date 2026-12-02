@@ -29,7 +29,7 @@ async def test_share_create_then_public_view(api, db_session):
 
     view = await client.get(f"/shared/{token}/top-artists")  # public, no cookie
     assert view.status_code == 200
-    assert view.json()[0] == {"artist": "Kavinsky", "count": 1, "image_url": None}
+    assert view.json()[0] == {"artist": "Kavinsky", "count": 1, "seconds": 0, "image_url": None}
 
 
 async def test_revoked_share_returns_404(api, db_session):
@@ -290,13 +290,15 @@ CLAMP_CASES = {
     "summary-since-until": ("summary?since=2025-01-01T00:00:00Z&until=2027-01-01T00:00:00Z",
                             lambda b: b["total_listens"] == 2),
     "genres": ("genres", lambda b: b == {
-        "genres": [{"genre": "pop", "listens": 2, "artists": 1}], "artists": 1, "tagged_artists": 1}),
+        "genres": [{"genre": "pop", "listens": 2, "seconds": 0, "artists": 1}],
+        "artists": 1, "tagged_artists": 1}),
     "genre": ("genre?genre=pop", lambda b: b == {
         "genre": "pop", "listens": 2, "seconds": 0, "artists": 1}),
     "decades": ("decades", lambda b: b == {
         "decades": [{"decade": 1990, "listens": 2}], "known": 2, "unknown": 0, "pending": 0}),
     "artist-race": ("artist-race", lambda b: b == {
-        "bucket": "day", "periods": ["2026-03-10T00:00:00", "2026-04-16T00:00:00"],
+        "bucket": "day", "sort": "listens",
+        "periods": ["2026-03-10T00:00:00", "2026-04-16T00:00:00"],
         "artists": [{"artist": "Ana", "image_url": None, "totals": [1, 2]}]}),
     "artist-race-month": ("artist-race?bucket=month&since=2025-01-01T00:00:00Z",
                           lambda b: [a["totals"] for a in b["artists"]] == [[1, 2]]),

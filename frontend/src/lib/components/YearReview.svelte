@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { api, statsApi, ApiError, type YearCount, type YearReview } from '#lib/api/client.ts';
+  import { api, statsApi, ApiError, type SortBy, type YearCount, type YearReview } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
-  import { formatCount, formatLongDate, formatLongDateTime } from '#lib/format.ts';
-  import { albumHref, artistHref, trackHref } from '#lib/links.ts';
+  import { formatCount, formatDuration, formatLongDate, formatLongDateTime } from '#lib/format.ts';
+  import { albumHref, artistHref, historyHref, trackHref } from '#lib/links.ts';
   import { reveal } from '#lib/reveal.ts';
   import Cover from './Cover.svelte';
   import Genres from './Genres.svelte';
@@ -13,6 +13,7 @@
 
   let data = $state<YearReview | null>(null);
   let years = $state<YearCount[]>([]);
+  let sort = $state<SortBy>('listens');
   let status = $state<'loading' | 'ok' | 'missing' | 'error'>('loading');
   let shareUrl = $state<string | null>(null);
   let sharing = $state(false);
@@ -28,13 +29,14 @@
   $effect(() => {
     const client = statsApi(token);
     const wanted = year;
+    const s = sort;
     status = 'loading';
     shareUrl = null;
     let cancelled = false;
     (async () => {
       try {
         const [review, all] = await Promise.all([
-          client.year(wanted),
+          client.year(wanted, s),
           client.years().catch(() => [] as YearCount[])
         ]);
         if (cancelled) return;
@@ -52,6 +54,11 @@
   });
 
   const listens = (n: number) => `${formatCount(n)} ${n === 1 ? 'listen' : 'listens'}`;
+  const metricText = (count: number, seconds?: number) =>
+    sort === 'time' ? formatDuration(seconds ?? 0) : formatCount(count);
+  const leadMetric = (count: number, seconds?: number) =>
+    sort === 'time' ? formatDuration(seconds ?? 0) : listens(count);
+  const monthValue = (m: YearReview['months'][number]) => (sort === 'time' ? m.seconds : m.listens);
   const total = $derived(data?.summary.total_listens ?? 0);
   const hours = $derived(Math.round((data?.summary.total_seconds ?? 0) / 3600));
   const change = $derived.by(() => {
@@ -60,9 +67,9 @@
     const pct = Math.round(((total - before) / before) * 100);
     return `${pct >= 0 ? '+' : ''}${pct}%`;
   });
-  const maxMonth = $derived(Math.max(1, ...(data?.months ?? []).map((m) => m.listens)));
+  const maxMonth = $derived(Math.max(1, ...(data?.months ?? []).map(monthValue)));
   const biggest = $derived(
-    data ? data.months.reduce((a, b) => (b.listens > a.listens ? b : a), data.months[0]) : null
+    data ? data.months.reduce((a, b) => (monthValue(b) > monthValue(a) ? b : a), data.months[0]) : null
   );
   const lead = $derived(data?.top_artists[0] ?? null);
   const rest = $derived(data?.top_artists.slice(1) ?? []);
@@ -134,13 +141,22 @@
     {:else}
       {#if lead}
         <section class="glass" aria-labelledby="y-artists" use:reveal>
-          <h2 id="y-artists">Top artists</h2>
+          <div class="sec-head">
+            <h2 id="y-artists">Top artists</h2>
+            <div class="sort" role="group" aria-label="Sort by">
+              {#each ['listens', 'time'] as const as s (s)}
+                <button type="button" aria-pressed={sort === s} onclick={() => (sort = s)}>
+                  {s === 'listens' ? 'Listens' : 'Time'}
+                </button>
+              {/each}
+            </div>
+          </div>
           <div class="lead">
             <Cover src={lead.image_url} alt="" size={150} />
             <div>
               <span class="rank">#1</span>
               <h3><a href={artistHref(base, lead.artist)}>{lead.artist}</a></h3>
-              <p class="count">{listens(lead.count)}</p>
+              <p class="count">{leadMetric(lead.count, lead.seconds)}</p>
             </div>
           </div>
           {#if rest.length}
@@ -148,7 +164,7 @@
               {#each rest as a (a.artist)}
                 <li>
                   <a href={artistHref(base, a.artist)}><span class="name">{a.artist}</span></a>
-                  <span class="count">{formatCount(a.count)}</span>
+                  <span class="count">{metricText(a.count, a.seconds)}</span>
                 </li>
               {/each}
             </ol>
@@ -165,7 +181,7 @@
                 <a href={trackHref(base, t.artist, t.track)}>
                   <span class="name">{t.track}</span><span class="by">{t.artist}</span>
                 </a>
-                <span class="count">{formatCount(t.count)}</span>
+                <span class="count">{metricText(t.count, t.seconds)}</span>
               </li>
             {/each}
           </ol>
@@ -181,7 +197,7 @@
                     <span class="name">{a.album}</span><span class="by">{a.artist}</span>
                   </a>
                 {/if}
-                <span class="count">{formatCount(a.count)}</span>
+                <span class="count">{metricText(a.count, a.seconds)}</span>
               </li>
             {/each}
           </ol>
@@ -190,16 +206,16 @@
 
       <section class="glass" aria-labelledby="y-months" use:reveal>
         <h2 id="y-months">Month by month</h2>
-        {#if biggest && biggest.listens > 0}
+        {#if biggest && monthValue(biggest) > 0}
           <p class="caption">
-            Your biggest month was {MONTHS[biggest.month - 1]}, with {listens(biggest.listens)}{#if biggest.top_artist}, most of all {biggest.top_artist}{/if}.
+            Your biggest month was {MONTHS[biggest.month - 1]}, with {sort === 'time' ? formatDuration(biggest.seconds) : listens(biggest.listens)}{#if biggest.top_artist}, most of all {biggest.top_artist}{/if}.
           </p>
         {/if}
         <ol class="months">
           {#each data.months as m (m.month)}
-            <li aria-label="{MONTHS[m.month - 1]}: {listens(m.listens)}" class:top={m === biggest}>
-              <span class="value">{formatCount(m.listens)}</span>
-              <span class="bar" style="--h: {(m.listens / maxMonth) * 100}%"></span>
+            <li aria-label="{MONTHS[m.month - 1]}: {sort === 'time' ? formatDuration(m.seconds) : listens(m.listens)}" class:top={m === biggest}>
+              <span class="value">{sort === 'time' ? formatDuration(m.seconds) : formatCount(m.listens)}</span>
+              <span class="bar" style="--h: {(monthValue(m) / maxMonth) * 100}%"></span>
               <span class="label">{MONTHS[m.month - 1].slice(0, 3)}</span>
               <span class="who">{m.top_artist ?? ''}</span>
             </li>
@@ -211,7 +227,9 @@
         {#if data.busiest_day}
           <section class="glass moment" aria-labelledby="y-day" use:reveal>
             <h2 id="y-day">Busiest day</h2>
-            <p class="when">{weekday(data.busiest_day.date)}, {day(data.busiest_day.date)}</p>
+            <p class="when">
+              <a href={historyHref(base, { date: data.busiest_day.date })}>{weekday(data.busiest_day.date)}, {day(data.busiest_day.date)}</a>
+            </p>
             <p class="big"><strong>{formatCount(data.busiest_day.listens)}</strong> listens</p>
             {#if data.busiest_day.top_artist}
               <p class="note">Mostly <a href={artistHref(base, data.busiest_day.top_artist)}>{data.busiest_day.top_artist}</a>.</p>
@@ -271,7 +289,7 @@
 
       {#if data.genres.artists > 0 || data.decades.known > 0}
         <div class="pair" use:reveal>
-          <Genres genres={data.genres} {base} />
+          <Genres genres={data.genres} {base} {sort} />
           <Decades decades={data.decades} />
         </div>
       {/if}
@@ -317,6 +335,34 @@
   }
   h2 {
     font-size: 1.35rem;
+  }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .sort {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .sort button {
+    padding: 0.25rem 0.65rem;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+  }
+  .sort button[aria-pressed='true'] {
+    background: var(--surface0);
+    color: var(--text);
+  }
+  .moment .when a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .moment .when a:hover {
+    color: var(--accent-text);
   }
   .review :global(.reveal) {
     opacity: 0;

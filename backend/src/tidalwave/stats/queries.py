@@ -1,10 +1,20 @@
 from __future__ import annotations
 
-from sqlalchemy import Integer, and_, cast, distinct, func, select, tuple_
+from datetime import datetime
+from typing import Literal
+
+from sqlalchemy import Integer, and_, cast, distinct, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tidalwave.models.db import AlbumArt, ArtistTags, Listen
-from tidalwave.stats.scope import Scope, iso_in
+from tidalwave.stats.scope import Scope, _aware, iso_in
+
+SortBy = Literal["listens", "time"]
+ListenSource = Literal["lastfm", "spotify", "listenbrainz"]
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _scope(stmt, scope: Scope):
@@ -54,24 +64,46 @@ def _distinct_albums():
     return func.count(distinct(tuple_(Listen.artist, Listen.album))).filter(Listen.album.is_not(None))
 
 
-async def _top(session, scope, column, label, *, limit, extra=None, artist=None, album=None, track=None):
-    """Top-N by listen count. ``extra`` is an optional ``(column, label)`` pair
-    that is added to the GROUP BY and returned alongside each row — used so a
-    track row also carries its artist (lets the UI build a precise search link)."""
-    cols = [column.label(label), func.count().label("count")]
+async def _top(
+    session,
+    scope,
+    column,
+    label,
+    *,
+    limit,
+    sort: SortBy = "listens",
+    extra=None,
+    artist=None,
+    album=None,
+    track=None,
+):
+    """Top-N by listen count or listening time. ``extra`` is an optional
+    ``(column, label)`` pair added to GROUP BY and returned alongside each row."""
+    count_col = func.count().label("count")
+    seconds_col = func.coalesce(func.sum(Listen.duration_sec), 0).label("seconds")
+    cols = [column.label(label), count_col, seconds_col]
     groups = [column]
     if extra is not None:
         extra_col, extra_label = extra
         cols.insert(1, extra_col.label(extra_label))
         groups.insert(0, extra_col)
-    order = [func.count().desc(), column.asc()]
+    primary = [seconds_col.desc(), count_col.desc()] if sort == "time" else [count_col.desc()]
+    order = [*primary, column.asc()]
     if extra is not None:
         order.append(extra[0].asc())
-    stmt = _entity(_scope(select(*cols), scope), artist, album, track).group_by(*groups).order_by(*order).limit(limit)
+    stmt = (
+        _entity(_scope(select(*cols), scope), artist, album, track)
+        .group_by(*groups)
+        .order_by(*order)
+        .limit(limit)
+    )
     rows = (await session.execute(stmt)).all()
     if extra is None:
-        return [{label: row[0], "count": row[1]} for row in rows]
-    return [{label: row[0], extra[1]: row[1], "count": row[2]} for row in rows]
+        return [{label: row[0], "count": int(row[1]), "seconds": int(row[2])} for row in rows]
+    return [
+        {label: row[0], extra[1]: row[1], "count": int(row[2]), "seconds": int(row[3])}
+        for row in rows
+    ]
 
 
 def artist_cover_subquery(scope: Scope, artist: str | None = None):
@@ -99,51 +131,88 @@ def artist_cover_subquery(scope: Scope, artist: str | None = None):
 
 
 async def top_artists(
-    session: AsyncSession, scope: Scope, *, limit: int = 20, genre: str | None = None
+    session: AsyncSession,
+    scope: Scope,
+    *,
+    limit: int = 20,
+    genre: str | None = None,
+    sort: SortBy = "listens",
 ) -> list[dict]:
     cover = artist_cover_subquery(scope)
+    count_col = func.count().label("count")
+    seconds_col = func.coalesce(func.sum(Listen.duration_sec), 0).label("seconds")
+    order = (
+        (seconds_col.desc(), count_col.desc(), Listen.artist.asc())
+        if sort == "time"
+        else (count_col.desc(), Listen.artist.asc())
+    )
     stmt = (
         _entity(
-            _scope(select(Listen.artist, func.count().label("count"), cover.c.image_url), scope),
+            _scope(
+                select(Listen.artist, count_col, seconds_col, cover.c.image_url),
+                scope,
+            ),
             None, None, None, genre,
         )
         .outerjoin(cover, cover.c.artist == Listen.artist)
         .group_by(Listen.artist, cover.c.image_url)
-        .order_by(func.count().desc(), Listen.artist.asc())
+        .order_by(*order)
         .limit(limit)
     )
     return [
-        {"artist": r[0], "count": r[1], "image_url": r[2]}
+        {"artist": r[0], "count": int(r[1]), "seconds": int(r[2]), "image_url": r[3]}
         for r in (await session.execute(stmt)).all()
     ]
 
 
 async def top_tracks(
-    session: AsyncSession, scope: Scope, *, limit: int = 20,
-    artist: str | None = None, album: str | None = None, track: str | None = None,
+    session: AsyncSession,
+    scope: Scope,
+    *,
+    limit: int = 20,
+    artist: str | None = None,
+    album: str | None = None,
+    track: str | None = None,
+    sort: SortBy = "listens",
 ) -> list[dict]:
     # Group by (artist, track_title) so identically-titled songs by different
     # artists stay distinct and each row carries its artist.
-    return await _top(session, scope, Listen.track_title, "track", limit=limit,
-                      extra=(Listen.artist, "artist"), artist=artist, album=album, track=track)
+    return await _top(
+        session, scope, Listen.track_title, "track",
+        limit=limit, sort=sort, extra=(Listen.artist, "artist"),
+        artist=artist, album=album, track=track,
+    )
 
 
 async def top_albums(
-    session: AsyncSession, scope: Scope, *, limit: int = 20,
-    artist: str | None = None, album: str | None = None, track: str | None = None,
+    session: AsyncSession,
+    scope: Scope,
+    *,
+    limit: int = 20,
+    artist: str | None = None,
+    album: str | None = None,
+    track: str | None = None,
+    sort: SortBy = "listens",
 ) -> list[dict]:
+    count_col = func.count().label("count")
+    seconds_col = func.coalesce(func.sum(Listen.duration_sec), 0).label("seconds")
+    order = (
+        (seconds_col.desc(), count_col.desc(), Listen.album.asc(), Listen.artist.asc())
+        if sort == "time"
+        else (count_col.desc(), Listen.album.asc(), Listen.artist.asc())
+    )
     stmt = (
         _entity(_scope(
-            select(Listen.album, Listen.artist, func.count().label("count"), AlbumArt.image_url),
+            select(Listen.album, Listen.artist, count_col, seconds_col, AlbumArt.image_url),
             scope,
         ), artist, album, track)
         .outerjoin(AlbumArt, and_(AlbumArt.artist == Listen.artist, AlbumArt.album == Listen.album))
         .group_by(Listen.album, Listen.artist, AlbumArt.image_url)
-        .order_by(func.count().desc(), Listen.album.asc(), Listen.artist.asc())
+        .order_by(*order)
         .limit(limit)
     )
     return [
-        {"album": r[0], "artist": r[1], "count": r[2], "image_url": r[3]}
+        {"album": r[0], "artist": r[1], "count": int(r[2]), "seconds": int(r[3]), "image_url": r[4]}
         for r in (await session.execute(stmt)).all()
     ]
 
@@ -270,19 +339,65 @@ async def listens_over_time(session: AsyncSession, scope: Scope, *, bucket: str 
 
 
 async def recent_listens(
-    session: AsyncSession, scope: Scope, *, limit: int = 50,
-    artist: str | None = None, album: str | None = None, track: str | None = None,
+    session: AsyncSession,
+    scope: Scope,
+    *,
+    limit: int = 50,
+    artist: str | None = None,
+    album: str | None = None,
+    track: str | None = None,
+    before_played_at: datetime | None = None,
+    before_id: int | None = None,
+    source: ListenSource | None = None,
+    q: str | None = None,
 ) -> list[dict]:
-    stmt = (
-        _entity(_scope(
-            select(Listen.track_title, Listen.artist, Listen.album, Listen.played_at, AlbumArt.image_url),
+    stmt = _entity(
+        _scope(
+            select(
+                Listen.id,
+                Listen.track_title,
+                Listen.artist,
+                Listen.album,
+                Listen.played_at,
+                Listen.duration_sec,
+                Listen.source,
+                AlbumArt.image_url,
+            ),
             scope,
-        ), artist, album, track)
-        .outerjoin(AlbumArt, and_(AlbumArt.artist == Listen.artist, AlbumArt.album == Listen.album))
-        .order_by(Listen.played_at.desc())
-        .limit(limit)
-    )
+        ),
+        artist,
+        album,
+        track,
+    ).outerjoin(AlbumArt, and_(AlbumArt.artist == Listen.artist, AlbumArt.album == Listen.album))
+    if before_played_at is not None:
+        cutoff = _aware(before_played_at)
+        assert cutoff is not None
+        if before_id is not None:
+            stmt = stmt.where(tuple_(Listen.played_at, Listen.id) < (cutoff, before_id))
+        else:
+            stmt = stmt.where(Listen.played_at < cutoff)
+    if source is not None:
+        stmt = stmt.where(Listen.source == source)
+    if q is not None and (needle := q.strip()):
+        pattern = f"%{_escape_like(needle)}%"
+        stmt = stmt.where(
+            or_(
+                Listen.track_title.ilike(pattern, escape="\\"),
+                Listen.artist.ilike(pattern, escape="\\"),
+                Listen.album.ilike(pattern, escape="\\"),
+            )
+        )
+    stmt = stmt.order_by(Listen.played_at.desc(), Listen.id.desc()).limit(limit)
     return [
-        {"track": r[0], "artist": r[1], "album": r[2], "played_at": iso_in(r[3], scope.tz), "image_url": r[4]}
+        {
+            "id": int(r[0]),
+            "track": r[1],
+            "artist": r[2],
+            "album": r[3],
+            "played_at": iso_in(r[4], scope.tz),
+            "duration_sec": int(r[5]) if r[5] is not None else None,
+            "source": r[6],
+            "image_url": r[7],
+        }
         for r in (await session.execute(stmt)).all()
     ]

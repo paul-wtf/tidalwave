@@ -39,6 +39,7 @@ async def test_race_has_the_running_totals_of_every_artist_that_was_ever_in_the_
     result = await artist_race(db_session, _scope(user), bucket="day", limit=2)
     assert result == {
         "bucket": "day",
+        "sort": "listens",
         "periods": ["2024-06-01T00:00:00", "2024-06-02T00:00:00", "2024-06-04T00:00:00"],
         "artists": [
             {"artist": "Late", "image_url": None, "totals": [1, 3, 7]},
@@ -98,5 +99,5 @@ async def test_race_picks_the_bucket_from_the_span_when_none_is_given(db_session
 async def test_race_without_listens(db_session):
     user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
     assert await artist_race(db_session, _scope(user)) == {
-        "bucket": "day", "periods": [], "artists": [],
+        "bucket": "day", "sort": "listens", "periods": [], "artists": [],
     }

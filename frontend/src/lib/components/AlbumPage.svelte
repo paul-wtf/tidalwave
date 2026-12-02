@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import {
-    statsApi, type AlbumDetail, type AlbumRuns as AlbumRunsData, type MetricPoint
+    statsApi, type AlbumDetail, type AlbumRuns as AlbumRunsData, type Bucket, type MetricPoint
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
@@ -29,13 +29,20 @@
   let runs = $state<AlbumRunsData | null>(null);
   let notFound = $state(false);
   let error = $state(false);
+  let bucketOverride = $state<Bucket | null>(null);
+  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+
+  $effect(() => {
+    void $rangeQuery;
+    bucketOverride = null;
+  });
 
   $effect(() => {
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
     const params = q?.params;
-    const bucket = q?.bucket ?? 'day';
+    const bucket = activeBucket;
     const artist = artistName;
     const album = albumName;
     return loadDetail(
@@ -90,7 +97,12 @@
           · <span class="meta-chip">{detail.track_count} tracks</span>
         {/if}
       {/snippet}
-      <AreaTrend title="Listens over time" points={trend} />
+      <AreaTrend
+        title="Listens over time"
+        points={trend}
+        bucket={activeBucket}
+        onBucketChange={(b) => (bucketOverride = b)}
+      />
     </DetailHeader>
     {#if hasTiming && detail.hours && detail.weekdays}
       <div class="row charts">

@@ -25,7 +25,7 @@ async def test_stats_returns_own_data(api, db_session):
         "/stats/top-artists", headers={"Cookie": f"{COOKIE_NAME}={cookie}"}
     )
     assert resp.status_code == 200
-    assert resp.json()[0] == {"artist": "Daft Punk", "count": 1, "image_url": None}
+    assert resp.json()[0] == {"artist": "Daft Punk", "count": 1, "seconds": 0, "image_url": None}
 
 
 async def test_weekday_returns_7_element_list(api, db_session):
@@ -261,12 +261,12 @@ async def test_genres_and_genre_page_endpoints(api, db_session):
     ranking = await client.get("/stats/genres", headers=headers)
     assert ranking.status_code == 200
     assert ranking.json() == {
-        "genres": [{"genre": "electronic", "listens": 2, "artists": 1},
-                   {"genre": "french house", "listens": 2, "artists": 1}],
+        "genres": [{"genre": "electronic", "listens": 2, "seconds": 0, "artists": 1},
+                   {"genre": "french house", "listens": 2, "seconds": 0, "artists": 1}],
         "artists": 2, "tagged_artists": 1,
     }
     assert (await client.get("/stats/genres?limit=1", headers=headers)).json()["genres"] == [
-        {"genre": "electronic", "listens": 2, "artists": 1}
+        {"genre": "electronic", "listens": 2, "seconds": 0, "artists": 1}
     ]
     assert (await client.get("/stats/genres?since=2024-06-02T12:00:00Z", headers=headers)).json() == {
         "genres": [], "artists": 1, "tagged_artists": 0,
@@ -357,6 +357,7 @@ async def test_artist_race_endpoint(api, db_session):
     assert resp.status_code == 200
     assert resp.json() == {
         "bucket": "day",
+        "sort": "listens",
         "periods": ["2024-06-01T00:00:00", "2024-06-02T00:00:00"],
         "artists": [
             {"artist": "B", "image_url": None, "totals": [0, 2]},
@@ -365,7 +366,7 @@ async def test_artist_race_endpoint(api, db_session):
     }
     top = await client.get("/stats/artist-race?bucket=month&limit=1", headers=headers)
     assert top.json() == {
-        "bucket": "month", "periods": ["2024-06-01T00:00:00"],
+        "bucket": "month", "sort": "listens", "periods": ["2024-06-01T00:00:00"],
         "artists": [{"artist": "B", "image_url": None, "totals": [2]}],
     }
     assert (await client.get("/stats/artist-race", headers=headers)).json()["bucket"] == "day"

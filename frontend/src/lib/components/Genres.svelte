@@ -1,17 +1,39 @@
 <script lang="ts">
-  import type { Genres } from '#lib/api/client.ts';
-  import { formatCount } from '#lib/format.ts';
+  import type { Genres, SortBy } from '#lib/api/client.ts';
+  import { formatCount, formatDuration } from '#lib/format.ts';
   import { genreHref } from '#lib/links.ts';
 
-  let { genres, base = '' }: { genres: Genres; base?: string } = $props();
+  let {
+    genres,
+    base = '',
+    sort = 'listens',
+    onSortChange
+  }: {
+    genres: Genres;
+    base?: string;
+    sort?: SortBy;
+    onSortChange?: (s: SortBy) => void;
+  } = $props();
 
+  const val = (g: Genres['genres'][number]) => (sort === 'time' ? (g.seconds ?? 0) : g.listens);
   const top = $derived(genres.genres.slice(0, 10));
-  const max = $derived(Math.max(1, ...top.map((g) => g.listens)));
+  const max = $derived(Math.max(1, ...top.map(val)));
   const pending = $derived(genres.tagged_artists < genres.artists);
 </script>
 
 <section class="glass">
-  <h2>Genres</h2>
+  <div class="head">
+    <h2>Genres</h2>
+    {#if onSortChange}
+      <div class="sort" role="group" aria-label="Sort genres by">
+        {#each ['listens', 'time'] as const as s (s)}
+          <button type="button" aria-pressed={sort === s} onclick={() => onSortChange?.(s)}>
+            {s === 'listens' ? 'Listens' : 'Time'}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
   {#if genres.artists === 0}
     <p class="empty">No data yet.</p>
   {:else if genres.tagged_artists === 0}
@@ -31,9 +53,9 @@
           <li title="{formatCount(g.artists)} {g.artists === 1 ? 'artist' : 'artists'}">
             <a class="name" href={genreHref(base, g.genre)}>{g.genre}</a>
             <span class="track" aria-hidden="true">
-              <span class="fill" style="width: {(g.listens / max) * 100}%"></span>
+              <span class="fill" style="width: {(val(g) / max) * 100}%"></span>
             </span>
-            <span class="count">{formatCount(g.listens)}</span>
+            <span class="count">{sort === 'time' ? formatDuration(val(g)) : formatCount(val(g))}</span>
           </li>
         {/each}
       </ol>
@@ -45,10 +67,38 @@
   section {
     padding: 1.4rem 1.5rem;
   }
+  .head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin: 0 0 1rem;
+  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
-    margin: 0 0 1rem;
+    margin: 0;
+  }
+  .sort {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .sort button {
+    border: 0;
+    border-radius: var(--r-xs);
+    padding: 0.22rem 0.55rem;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    cursor: pointer;
+  }
+  .sort button:hover {
+    color: var(--text);
+  }
+  .sort button[aria-pressed='true'] {
+    background: var(--surface0);
+    color: var(--text);
   }
   ol {
     list-style: none;

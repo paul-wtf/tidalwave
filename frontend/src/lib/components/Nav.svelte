@@ -8,7 +8,8 @@
     { href: '/albums', label: 'Albums' },
     { href: '/insights', label: 'Insights' },
     { href: '/year', label: 'Year', section: true },
-    { href: '/compare', label: 'Compare', section: true }
+    { href: '/compare', label: 'Compare', section: true },
+    { href: '/history', label: 'History' }
   ];
 
   type Link = { href: string; label: string; section?: boolean };
@@ -70,11 +71,11 @@
   nav,
   .links {
     display: flex;
-    gap: 0.25rem;
+    gap: 0.2rem;
     align-items: center;
   }
   a {
-    padding: 0.32rem 0.7rem;
+    padding: 0.32rem 0.55rem;
     border-radius: var(--r-xs);
     font-size: 0.85rem;
     color: var(--text-muted);
