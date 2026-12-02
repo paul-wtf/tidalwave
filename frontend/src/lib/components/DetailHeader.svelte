@@ -1,14 +1,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { coverAccent, extractCoverColor, type CoverColor } from '#lib/coverColor.ts';
+  import type { LinkhopMatchTarget } from '#lib/platforms.ts';
   import { theme } from '#lib/stores/theme.ts';
   import Cover from './Cover.svelte';
   import PlatformLinks from './PlatformLinks.svelte';
   import StatCard from './StatCard.svelte';
 
-  let { title, query, image, stats, links, children }: {
+  let { title, query, match, image, stats, links, children }: {
     title: string;
     query: string;
+    match?: LinkhopMatchTarget;
     image: string | null | undefined;
     stats: {
       label: string; value: string | number; format?: (n: number) => string;
@@ -48,7 +50,7 @@
       <div class="text">
         <h1>{title}</h1>
         {#if links}<p class="links">{@render links()}</p>{/if}
-        <PlatformLinks {query} />
+        <PlatformLinks {query} {match} />
       </div>
     </div>
     <div class="stats">

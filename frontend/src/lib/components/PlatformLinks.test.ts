@@ -42,4 +42,17 @@ describe('PlatformLinks', () => {
     expect(links).toHaveLength(PLATFORMS.length + 1);
     expect(links.at(-1)).toBe(link);
   });
+
+  it('uses linkhop /match when structured metadata is provided', () => {
+    config.set({ linkhopUrl: 'https://linkhop.example' });
+    render(PlatformLinks, {
+      query: 'Kavinsky Nightcall',
+      match: { type: 'track', artist: 'Kavinsky', title: 'Nightcall' }
+    });
+    const link = screen.getByRole('link', { name: 'Find “Kavinsky Nightcall” on every service with linkhop' });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://linkhop.example/match?type=track&artist=Kavinsky&title=Nightcall'
+    );
+  });
 });

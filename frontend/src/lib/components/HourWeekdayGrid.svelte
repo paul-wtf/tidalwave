@@ -21,15 +21,34 @@
     const day = grid.findIndex((hours) => hours.includes(max));
     return `${listens(total)} · busiest ${slot(day, grid[day].indexOf(max))} with ${formatCount(max)}`;
   });
+  let activeTip = $state<string | null>(null);
 </script>
 
 <section class="glass">
-  <h2>By weekday and hour ({tz ?? 'local time'})</h2>
-  <div class="grid" role="img" aria-label="Listens by weekday and hour of day">
+  <div class="head">
+    <h2>By weekday and hour ({tz ?? 'local time'})</h2>
+    {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
+  </div>
+  <div
+    class="grid"
+    role="img"
+    aria-label="Listens by weekday and hour of day"
+    onpointerleave={() => (activeTip = null)}
+  >
     {#each rows as cells, day (day)}
       <span class="day" aria-hidden="true">{weekdayName(day)}</span>
       {#each cells as c, hour (hour)}
-        <span class="cell l{c.level}" data-level={c.level} title={c.title}></span>
+        <button
+          type="button"
+          class="cell l{c.level}"
+          data-level={c.level}
+          title={c.title}
+          aria-label={c.title}
+          onpointerenter={() => (activeTip = c.title)}
+          onfocus={() => (activeTip = c.title)}
+          onblur={() => (activeTip = null)}
+          onclick={() => (activeTip = activeTip === c.title ? null : c.title)}
+        ></button>
       {/each}
     {/each}
     <span></span>
@@ -44,10 +63,26 @@
   section {
     padding: 1.4rem 1.5rem;
   }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
-    margin: 0 0 1rem;
+    margin: 0;
+  }
+  .tip {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent-text);
+    background: var(--surface0);
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
   }
   .grid {
     display: grid;
@@ -71,6 +106,9 @@
   .cell {
     height: 1.35rem;
     border-radius: 3px;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
   }
   .l0 {
     background: var(--surface0);

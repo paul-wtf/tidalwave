@@ -1,0 +1,17 @@
+{
+  "name": "tidalwave",
+  "short_name": "tidalwave",
+  "description": "Personal listening stats and history",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#181825",
+  "theme_color": "#181825",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

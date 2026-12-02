@@ -1,15 +1,19 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { api, ApiError, type Comparison } from '#lib/api/client.ts';
+  import { dialPoint, dialSector } from '#lib/dial.ts';
   import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
   import { formatCount } from '#lib/format.ts';
-  import { artistHref } from '#lib/links.ts';
+  import { albumHref, artistHref, genreHref, trackHref } from '#lib/links.ts';
+  import PlatformLinks from './PlatformLinks.svelte';
+  import StatCardDialog from './StatCardDialog.svelte';
 
   let { id }: { id: number } = $props();
 
   let data = $state<Comparison | null>(null);
   let status = $state<'loading' | 'ok' | 'gone' | 'error'>('loading');
   let ending = $state(false);
+  let cardOpen = $state(false);
   let error = $state<string | null>(null);
 
   $effect(() => {
@@ -47,6 +51,31 @@
   const emptySide = $derived(
     data == null ? null : data.listens.you === 0 ? 'You have' : data.listens.partner === 0 ? `${partner} has` : null
   );
+
+  const CLOCK_INNER = 30;
+  const CLOCK_OUTER = 82;
+  const CLOCK_MARKS = [0, 6, 12, 18].map((h) => {
+    const [x, y] = dialPoint(h, CLOCK_OUTER + 10);
+    return { label: String(h).padStart(2, '0'), x: Math.round(x * 100) / 100 || 0, y: Math.round(y * 100) / 100 || 0 };
+  });
+  const clockSegments = $derived.by(() => {
+    const clk = data?.clock;
+    if (!clk) return null;
+    const maxY = Math.max(0, ...clk.you);
+    const maxP = Math.max(0, ...clk.partner);
+    if (maxY === 0 && maxP === 0) return null;
+    return Array.from({ length: 24 }, (_, h) => {
+      const yReach = maxY > 0 ? clk.you[h] / maxY : 0;
+      const pReach = maxP > 0 ? clk.partner[h] / maxP : 0;
+      return {
+        h,
+        track: dialSector(h, CLOCK_INNER, CLOCK_OUTER),
+        youBar: yReach > 0 ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(yReach * (CLOCK_OUTER - CLOCK_INNER), 2)) : '',
+        partnerBar: pReach > 0 ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(pReach * (CLOCK_OUTER - CLOCK_INNER), 2)) : '',
+        tip: `${String(h).padStart(2, '0')}:00 — you ${clk.you[h]}, ${partner} ${clk.partner[h]}`
+      };
+    });
+  });
 
   async function end() {
     error = null;
@@ -87,6 +116,9 @@
         Overlap adds up, for every artist, the smaller of your two shares of listens in this
         range. 100% means the same mix of artists, 0% means no artist in common.
       </p>
+      <div class="head-actions">
+        <button type="button" onclick={() => (cardOpen = true)}>Share card</button>
+      </div>
     </section>
 
     <section class="glass" aria-labelledby="shared-heading">
@@ -138,13 +170,107 @@
             {#each data.only_partner as a (a.artist)}
               <li>
                 <span class="name">{a.artist}</span>
-                <span class="nums">{formatCount(a.count)}</span>
+                <span class="partner-right">
+                  <PlatformLinks query={a.artist} match={{ type: 'artist', title: a.artist }} />
+                  <span class="nums">{formatCount(a.count)}</span>
+                </span>
               </li>
             {/each}
           </ol>
         {/if}
       </section>
     </div>
+
+    {#if data.shared_tracks?.length || data.shared_albums?.length}
+      <div class="row sides">
+        {#if data.shared_tracks?.length}
+          <section class="glass">
+            <h2>Shared tracks</h2>
+            <ol>
+              {#each data.shared_tracks as t (`${t.artist}::${t.track}`)}
+                <li>
+                  <span class="name">
+                    <a href={trackHref('', t.artist, t.track)}>{t.track}</a>
+                    <span class="sub"> — {t.artist}</span>
+                  </span>
+                  <span class="nums">{formatCount(t.you)} · {formatCount(t.partner)}</span>
+                </li>
+              {/each}
+            </ol>
+          </section>
+        {/if}
+        {#if data.shared_albums?.length}
+          <section class="glass">
+            <h2>Shared albums</h2>
+            <ol>
+              {#each data.shared_albums as al (`${al.artist}::${al.album}`)}
+                <li>
+                  <span class="name">
+                    <a href={albumHref('', al.artist, al.album)}>{al.album}</a>
+                    <span class="sub"> — {al.artist}</span>
+                  </span>
+                  <span class="nums">{formatCount(al.you)} · {formatCount(al.partner)}</span>
+                </li>
+              {/each}
+            </ol>
+          </section>
+        {/if}
+      </div>
+    {/if}
+
+    {#if data.shared_genres?.length || clockSegments}
+      <div class="row sides">
+        {#if data.shared_genres?.length}
+          <section class="glass">
+            <h2>Shared genres</h2>
+            <ol>
+              {#each data.shared_genres as g (g.genre)}
+                <li>
+                  <a class="name" href={genreHref('', g.genre)}>{g.genre}</a>
+                  <span class="nums">{formatCount(g.you)} · {formatCount(g.partner)}</span>
+                </li>
+              {/each}
+            </ol>
+          </section>
+        {/if}
+        {#if clockSegments}
+          <section class="glass">
+            <h2>Listening clock</h2>
+            <p class="legend">
+              <span class="key you"></span> you
+              <span class="key them"></span> {partner}
+            </p>
+            <svg class="cmp-clock" viewBox="-100 -100 200 200" role="img" aria-label="Overlaid 24-hour listening clock">
+              {#each clockSegments as s (s.h)}
+                <path class="clk-track" d={s.track} />
+                {#if s.partnerBar}<path class="clk-partner" d={s.partnerBar}><title>{s.tip}</title></path>{/if}
+                {#if s.youBar}<path class="clk-you" d={s.youBar}><title>{s.tip}</title></path>{/if}
+              {/each}
+              {#each CLOCK_MARKS as m (m.label)}
+                <text class="clk-mark" x={m.x} y={m.y}>{m.label}</text>
+              {/each}
+            </svg>
+          </section>
+        {/if}
+      </div>
+    {/if}
+
+    {#if cardOpen}
+      <StatCardDialog
+        data={{
+          kind: 'compare',
+          title: `You and ${partner}`,
+          subtitle: rangeLabel($range),
+          partner,
+          overlap: data.overlap,
+          yourListens: data.listens.you,
+          partnerListens: data.listens.partner,
+          sharedArtists: data.shared_artists,
+          topShared: data.shared.map((s) => ({ name: s.artist, you: s.you, partner: s.partner }))
+        }}
+        onclose={() => (cardOpen = false)}
+      />
+    {/if}
 
     <div class="end">
       {#if ending}
@@ -368,5 +494,41 @@
       align-items: flex-start;
       text-align: left;
     }
+  }
+  .head-actions {
+    grid-column: 1 / -1;
+  }
+  .partner-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+  }
+  .sub {
+    color: var(--text-dim);
+    font-weight: 400;
+  }
+  .cmp-clock {
+    display: block;
+    width: 100%;
+    height: 220px;
+  }
+  .clk-track {
+    fill: var(--surface0);
+  }
+  .clk-you {
+    fill: var(--accent);
+    fill-opacity: 0.65;
+  }
+  .clk-partner {
+    fill: var(--accent-cyan, #89dceb);
+    fill-opacity: 0.5;
+  }
+  .clk-mark {
+    text-anchor: middle;
+    dominant-baseline: middle;
+    font-family: var(--font-mono);
+    font-size: 7.5px;
+    fill: var(--overlay2);
   }
 </style>

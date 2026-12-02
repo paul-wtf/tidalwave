@@ -13,6 +13,8 @@
   let typed = $state('');
   let webhook = $state('');
   let report = $state<{ text: string; failed: boolean } | null>(null);
+  let syncing = $state(false);
+  let syncNote = $state<string | null>(null);
 
   const user = $derived($auth.user);
   const zones = $derived.by(() => {
@@ -127,6 +129,24 @@
     shareOpen.set(true);
   }
 
+  async function triggerSync() {
+    syncing = true;
+    syncNote = null;
+    error = null;
+    try {
+      const res = await api.syncNow();
+      auth.update((s) => ({ ...s, user: res }));
+      syncNote = res.added > 0 ? `Synced +${res.added} new.` : 'Up to date.';
+    } catch (err) {
+      syncNote =
+        err instanceof ApiError && err.status === 429
+          ? 'Synced recently — try again in a minute.'
+          : 'Could not sync right now.';
+    } finally {
+      syncing = false;
+    }
+  }
+
   async function logout() {
     error = null;
     try {
@@ -159,7 +179,13 @@
     </button>
     {#if open}
       <div class="panel" id="user-menu-panel">
-        <p class="sync">{syncText}</p>
+        <div class="sync-row">
+          <p class="sync">{syncText}</p>
+          <button type="button" class="sync-btn" onclick={triggerSync} disabled={syncing || busy}>
+            {syncing ? 'Syncing…' : 'Sync now'}
+          </button>
+        </div>
+        {#if syncNote}<p class="sync-note" role="status">{syncNote}</p>{/if}
         {#if $compactHeader}
           <div class="row">
             <button type="button" onclick={openShares}>Share links</button>
@@ -252,6 +278,22 @@
 <style>
   .menu {
     position: relative;
+  }
+  .sync-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .sync-btn {
+    padding: 0.2rem 0.55rem;
+    font-size: 0.72rem;
+    flex-shrink: 0;
+  }
+  .sync-note {
+    margin: -0.3rem 0 0;
+    font-size: 0.75rem;
+    color: var(--text-muted);
   }
   .panel {
     position: fixed;

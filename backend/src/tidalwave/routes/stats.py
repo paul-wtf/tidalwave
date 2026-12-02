@@ -333,6 +333,14 @@ def make_stats_router(scope_dep) -> APIRouter:
     ) -> dict:
         return await search_queries.search(session, scope, q)
 
+    @router.get("/scope")
+    async def scope_info(scope: Scope = Depends(scope_dep)) -> dict:
+        return {
+            "floor": scope.floor.isoformat() if scope.floor is not None else None,
+            "ceiling": scope.ceiling.isoformat() if scope.ceiling is not None else None,
+            "tz": scope.tz,
+        }
+
     @router.get("/now-playing")
     async def now_playing(
         request: Request,

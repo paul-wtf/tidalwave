@@ -43,6 +43,8 @@
     return idx.map((i) => formatDate(points[i].period));
   });
 
+  let activeTip = $state<string | null>(null);
+
   function onChange(e: Event) {
     onBucketChange?.((e.currentTarget as HTMLSelectElement).value as Bucket);
   }
@@ -51,6 +53,9 @@
 <figure class="glass">
   <figcaption class="head">
     <span class="title">{title}</span>
+    {#if activeTip}
+      <span class="tip" role="status">{activeTip}</span>
+    {/if}
     {#if bucket && onBucketChange}
       <label>
         <span class="sr-only">Bucket</span>
@@ -84,9 +89,19 @@
               <path class="line" d={linePath} vector-effect="non-scaling-stroke" />
             </svg>
           {/key}
-          <div class="hovers">
+          <div class="hovers" role="group" aria-label="{title} data points" onpointerleave={() => (activeTip = null)}>
             {#each coords as c (c.point.period)}
-              <div class="hcol" title="{formatDate(c.point.period)} — {formatValue(c.point.value)}"></div>
+              {@const label = `${formatDate(c.point.period)} — ${formatValue(c.point.value)}`}
+              <button
+                type="button"
+                class="hcol"
+                title={label}
+                aria-label={label}
+                onpointerenter={() => (activeTip = label)}
+                onfocus={() => (activeTip = label)}
+                onblur={() => (activeTip = null)}
+                onclick={() => (activeTip = activeTip === label ? null : label)}
+              ></button>
             {/each}
           </div>
         </div>
@@ -115,6 +130,20 @@
     font-weight: 700;
     font-size: 1.35rem;
     color: var(--text);
+  }
+  .tip {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent-text);
+    background: var(--surface0);
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+  }
+  button.hcol {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
   }
   select {
     background: var(--surface0);

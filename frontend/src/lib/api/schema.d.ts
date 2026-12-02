@@ -93,6 +93,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Now */
+        post: operations["sync_now_auth_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/me": {
         parameters: {
             query?: never;
@@ -906,6 +923,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/stats/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scope Info */
+        get: operations["scope_info_stats_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats/now-playing": {
         parameters: {
             query?: never;
@@ -1416,6 +1450,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shared/{token}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scope Info */
+        get: operations["scope_info_shared__token__scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared/{token}/now-playing": {
         parameters: {
             query?: never;
@@ -1644,6 +1695,28 @@ export interface operations {
         };
     };
     config_auth_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    sync_now_auth_sync_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2862,7 +2935,7 @@ export interface operations {
                 track?: string | null;
                 before_played_at?: string | null;
                 before_id?: number | null;
-                source?: ("lastfm" | "spotify" | "listenbrainz") | null;
+                source?: ("lastfm" | "spotify" | "listenbrainz" | "apple_music" | "tidal") | null;
                 q?: string | null;
                 since?: string | null;
                 until?: string | null;
@@ -3680,6 +3753,42 @@ export interface operations {
             };
         };
     };
+    scope_info_stats_scope_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     now_playing_stats_now_playing_get: {
         parameters: {
             query?: {
@@ -4005,7 +4114,7 @@ export interface operations {
                 track?: string | null;
                 before_played_at?: string | null;
                 before_id?: number | null;
-                source?: ("lastfm" | "spotify" | "listenbrainz") | null;
+                source?: ("lastfm" | "spotify" | "listenbrainz" | "apple_music" | "tidal") | null;
                 q?: string | null;
                 since?: string | null;
                 until?: string | null;
@@ -4831,6 +4940,44 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
+                since?: string | null;
+                until?: string | null;
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scope_info_shared__token__scope_get: {
+        parameters: {
+            query?: {
                 since?: string | null;
                 until?: string | null;
                 start?: string | null;

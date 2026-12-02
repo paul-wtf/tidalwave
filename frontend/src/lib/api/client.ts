@@ -43,9 +43,22 @@ export interface Comparison extends ComparePair {
   shared: { artist: string; you: number; partner: number }[];
   only_you: { artist: string; count: number }[];
   only_partner: { artist: string; count: number }[];
+  shared_tracks?: { track: string; artist: string; you: number; partner: number }[];
+  shared_albums?: { album: string; artist: string; you: number; partner: number }[];
+  shared_genres?: { genre: string; you: number; partner: number }[];
+  clock?: { you: number[]; partner: number[] };
+}
+export interface ScopeInfo {
+  floor: string | null;
+  ceiling: string | null;
+  tz: string;
+}
+export interface SyncResult extends Me {
+  added: number;
+  sync_status: string;
 }
 export type SortBy = 'listens' | 'time';
-export type ListenSource = 'lastfm' | 'spotify' | 'listenbrainz';
+export type ListenSource = 'lastfm' | 'spotify' | 'listenbrainz' | 'apple_music' | 'tidal';
 export interface ArtistCount { artist: string; count: number; seconds?: number; image_url?: string | null; }
 export interface TrackCount { track: string; artist: string; count: number; seconds?: number; image_url?: string | null; }
 export interface AlbumCount { album: string | null; artist: string; count: number; seconds?: number; image_url?: string | null; }
@@ -303,6 +316,7 @@ export interface StatsApi {
   sources(p?: StatsParams): Promise<Sources>;
   year(year: number, sort?: SortBy): Promise<YearReview>;
   years(): Promise<YearCount[]>;
+  scope(): Promise<ScopeInfo>;
   nowPlaying(): Promise<NowPlaying | null>;
 }
 
@@ -340,6 +354,7 @@ export function statsApi(token?: string): StatsApi {
     sources: (p) => get('/sources', { ...p }),
     year: (year, sort) => get(`/year/${year}`, { sort: sort === 'time' ? 'time' : undefined }),
     years: () => get('/years', {}),
+    scope: () => get('/scope', {}),
     nowPlaying: () => get('/now-playing', {})
   };
 }
@@ -367,6 +382,7 @@ export const api = {
     return (await res.json()) as Me;
   },
   config: () => request<{ linkhop_url: string | null }>('/auth/config'),
+  syncNow: () => request<SyncResult>('/auth/sync', { method: 'POST' }),
   updateMe: (body: { timezone: string }) => request<Me>('/auth/me', json('PATCH', body)),
   exportUrl: (format: 'csv' | 'json', part: 'listens' | 'merges' = 'listens') =>
     `/auth/export?format=${format}${part === 'merges' ? '&part=merges' : ''}`,

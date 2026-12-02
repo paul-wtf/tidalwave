@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import AsyncIterator
 from datetime import UTC
+import time
 from typing import Literal
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -22,7 +23,7 @@ from tidalwave.auth.session import COOKIE_NAME, SessionCodec, current_user
 from tidalwave.models.db import AlbumMerge, ArtistMerge, Listen, TrackMerge, User
 from tidalwave.config import Settings
 from tidalwave.deps import get_lastfm_client, get_session, get_settings
-from tidalwave.ingest.poller import ingest_user_now
+from tidalwave.ingest.poller import ingest_one_user, ingest_user_now
 from tidalwave.ingest.repository import get_sync_state
 from tidalwave.lastfm.client import LastfmClient, LastfmError
 from tidalwave.reports.discord import WebhookFailed, mask, post, valid_webhook
@@ -110,6 +111,35 @@ async def _me_payload(session: AsyncSession, user: User) -> dict:
             mask(user.discord_webhook_url) if user.discord_webhook_url else None
         ),
     }
+
+
+_SYNC_COOLDOWN_SEC = 60.0
+_last_manual_sync: dict[int, float] = {}
+
+
+@router.post("/sync")
+async def sync_now(
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+    client: LastfmClient = Depends(get_lastfm_client),
+) -> dict:
+    if user.disconnected:
+        raise HTTPException(status_code=409, detail="Reconnect Last.fm before syncing")
+    now = time.monotonic()
+    last = _last_manual_sync.get(user.id)
+    if last is not None and now - last < _SYNC_COOLDOWN_SEC:
+        retry_after = max(1, int(_SYNC_COOLDOWN_SEC - (now - last)))
+        raise HTTPException(
+            status_code=429,
+            detail="Please wait before syncing again",
+            headers={"Retry-After": str(retry_after)},
+        )
+    _last_manual_sync[user.id] = now
+    outcome = await ingest_one_user(session, client, user)
+    await session.flush()
+    added = outcome if isinstance(outcome, int) else 0
+    status = "ok" if isinstance(outcome, int) else outcome
+    return {**(await _me_payload(session, user)), "added": added, "sync_status": status}
 
 
 @router.get("/me")
