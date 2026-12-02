@@ -10,7 +10,7 @@ from tidalwave.models.db import AlbumArt, ArtistTags, Listen
 from tidalwave.stats.scope import Scope, _aware, iso_in
 
 SortBy = Literal["listens", "time"]
-ListenSource = Literal["lastfm", "spotify", "listenbrainz"]
+ListenSource = Literal["lastfm", "spotify", "listenbrainz", "apple_music", "tidal"]
 
 
 def _escape_like(value: str) -> str:

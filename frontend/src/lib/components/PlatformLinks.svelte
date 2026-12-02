@@ -1,11 +1,23 @@
 <script lang="ts">
-  import { LINKHOP_BRAND, PLATFORMS, linkhopSearch } from '#lib/platforms.ts';
+  import {
+    LINKHOP_BRAND,
+    PLATFORMS,
+    linkhopMatch,
+    linkhopSearch,
+    type LinkhopMatchTarget
+  } from '#lib/platforms.ts';
   import { config } from '#lib/stores/config.ts';
   import PlatformIcon from './PlatformIcon.svelte';
 
-  // `query` is the search text (e.g. "Daft Punk Around the World"). Each icon
-  // opens that search on the matching platform in a new tab.
-  let { query }: { query: string } = $props();
+  let { query, match }: { query: string; match?: LinkhopMatchTarget } = $props();
+
+  const linkhopHref = $derived(
+    $config.linkhopUrl
+      ? match
+        ? linkhopMatch($config.linkhopUrl, match)
+        : linkhopSearch($config.linkhopUrl, query)
+      : null
+  );
 </script>
 
 <span class="platforms">
@@ -23,11 +35,11 @@
       <PlatformIcon id={p.id} />
     </a>
   {/each}
-  {#if $config.linkhopUrl}
+  {#if linkhopHref}
     <a
       class="platform"
       style="--brand: {LINKHOP_BRAND}"
-      href={linkhopSearch($config.linkhopUrl, query)}
+      href={linkhopHref}
       target="_blank"
       rel="noopener noreferrer"
       title="Find on every service with linkhop"

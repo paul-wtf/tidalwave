@@ -75,6 +75,7 @@
     <DetailHeader
       title={detail.album}
       query={`${detail.artist} ${detail.album}`}
+      match={{ type: 'album', artist: detail.artist, title: detail.album }}
       image={detail.image_url}
       stats={[
         { label: 'Listens', value: detail.listens },

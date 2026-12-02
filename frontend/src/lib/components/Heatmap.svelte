@@ -46,11 +46,15 @@
       `with ${formatCount(busiest.listens)}`
     );
   });
+  let activeTip = $state<string | null>(null);
 </script>
 
 <section class="glass">
-  <h2>Listening heatmap</h2>
-  <div class="scroll">
+  <div class="head">
+    <h2>Listening heatmap</h2>
+    {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
+  </div>
+  <div class="scroll" role="group" aria-label="Heatmap days" onpointerleave={() => (activeTip = null)}>
     <svg
       role="img"
       aria-label="Listens per day, {heatmap.start} to {heatmap.end}"
@@ -60,9 +64,13 @@
       viewBox="0 0 {columns * STEP} {7 * STEP}"
     >
       {#each cells as c (c.date)}
+        {@const label = `${c.date}: ${c.listens} ${c.listens === 1 ? 'listen' : 'listens'}`}
         <a
           href={historyHref(base, { date: c.date })}
-          aria-label={`${c.date}: ${c.listens} ${c.listens === 1 ? 'listen' : 'listens'}`}
+          aria-label={label}
+          onpointerenter={() => (activeTip = label)}
+          onfocus={() => (activeTip = label)}
+          onblur={() => (activeTip = null)}
         >
           <rect
             class="l{c.level}"
@@ -73,7 +81,7 @@
             height={CELL}
             rx="2"
           >
-            <title>{`${c.date}: ${c.listens} ${c.listens === 1 ? 'listen' : 'listens'}`}</title>
+            <title>{label}</title>
           </rect>
         </a>
       {/each}
@@ -86,10 +94,26 @@
   section {
     padding: 1.4rem 1.5rem;
   }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
-    margin: 0 0 1rem;
+    margin: 0;
+  }
+  .tip {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--accent-text);
+    background: var(--surface0);
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
   }
   .scroll {
     overflow-x: auto;

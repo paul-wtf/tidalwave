@@ -52,3 +52,19 @@ export const LINKHOP_BRAND = '#89b4fa';
 /** A linkhop search for `query`: one page that leads to the item on every service. */
 export const linkhopSearch = (base: string, query: string) =>
   `${base}/?q=${encodeURIComponent(query)}`;
+
+export interface LinkhopMatchTarget {
+  type: 'track' | 'album' | 'artist';
+  artist?: string;
+  title?: string;
+  album?: string;
+}
+
+/** Direct linkhop match URL that resolves straight to a universal card. */
+export function linkhopMatch(base: string, target: LinkhopMatchTarget): string {
+  const qs = new URLSearchParams({ type: target.type });
+  if (target.artist) qs.set('artist', target.artist);
+  if (target.title) qs.set('title', target.title);
+  if (target.album) qs.set('album', target.album);
+  return `${base.replace(/\/$/, '')}/match?${qs}`;
+}

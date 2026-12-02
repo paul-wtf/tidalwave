@@ -15,7 +15,12 @@
 
   const tz = $derived($auth.user?.timezone ?? 'UTC');
   const active = $derived(jobs.find((j) => j.status === 'pending' || j.status === 'running'));
-  const SOURCES: Record<string, string> = { spotify: 'Spotify', listenbrainz: 'ListenBrainz' };
+  const SOURCES: Record<string, string> = {
+    spotify: 'Spotify',
+    listenbrainz: 'ListenBrainz',
+    apple_music: 'Apple Music',
+    tidal: 'Tidal'
+  };
   const STATUS: Record<ImportJob['status'], string> = {
     pending: 'Waiting…', running: 'Importing…', done: 'Done', failed: 'Failed', undone: 'Undone'
   };
@@ -122,6 +127,14 @@
           <strong>ListenBrainz</strong>: the export from your ListenBrainz settings, as the zip or
           a single listens file.
         </li>
+        <li>
+          <strong>Apple Music</strong>: the <code>Apple Music Play Activity.csv</code> from your
+          Apple privacy export (standalone or inside a zip).
+        </li>
+        <li>
+          <strong>Tidal</strong>: the listening history JSON or CSV from your Tidal GDPR data
+          request.
+        </li>
       </ul>
       <form class="upload" onsubmit={upload}>
         <label>
@@ -129,7 +142,7 @@
           <input
             bind:this={input}
             type="file"
-            accept=".json,.jsonl,.zip,application/json,application/zip"
+            accept=".json,.jsonl,.csv,.zip,application/json,text/csv,application/zip"
             onchange={pick}
           />
         </label>

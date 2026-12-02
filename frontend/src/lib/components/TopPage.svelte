@@ -2,6 +2,7 @@
   import { statsApi, ApiError, type AlbumCount, type Bucket, type MetricPoint, type SortBy } from '#lib/api/client.ts';
   import { loadMe } from '#lib/stores/auth.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
   import { formatDuration } from '#lib/format.ts';
   import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import TopList from './TopList.svelte';
@@ -37,7 +38,7 @@
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
-    const baseParams = q?.params;
+    const baseParams = shared ? $sharedRangeParams : q?.params;
     const s = sort;
     const listParams = s === 'time' ? { ...baseParams, sort: s } : baseParams;
     const bucket = activeBucket;

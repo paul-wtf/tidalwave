@@ -6,6 +6,7 @@
   } from '#lib/api/client.ts';
   import { auth, loadMe } from '#lib/stores/auth.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
   import { formatCount, formatDuration, formatLongDate, formatTime } from '#lib/format.ts';
   import { albumHref, artistHref, trackHref } from '#lib/links.ts';
   import { groupSessions, matchesSession } from '#lib/sessions.ts';
@@ -20,11 +21,15 @@
     { value: '', label: 'All sources' },
     { value: 'lastfm', label: 'Last.fm' },
     { value: 'spotify', label: 'Spotify' },
-    { value: 'listenbrainz', label: 'ListenBrainz' }
+    { value: 'listenbrainz', label: 'ListenBrainz' },
+    { value: 'apple_music', label: 'Apple Music' },
+    { value: 'tidal', label: 'Tidal' }
   ];
   const SOURCE_LABELS: Record<string, string> = {
     spotify: 'Spotify',
-    listenbrainz: 'ListenBrainz'
+    listenbrainz: 'ListenBrainz',
+    apple_music: 'Apple Music',
+    tidal: 'Tidal'
   };
 
   const base = $derived(token ? `/s/${token}` : '');
@@ -38,7 +43,13 @@
   const urlQuery = $derived(page.url.searchParams.get('q') ?? '');
   const urlSource = $derived.by((): '' | ListenSource => {
     const raw = page.url.searchParams.get('source');
-    return raw === 'lastfm' || raw === 'spotify' || raw === 'listenbrainz' ? raw : '';
+    return raw === 'lastfm' ||
+      raw === 'spotify' ||
+      raw === 'listenbrainz' ||
+      raw === 'apple_music' ||
+      raw === 'tidal'
+      ? raw
+      : '';
   });
   const urlArtist = $derived(page.url.searchParams.get('artist') || undefined);
   const urlAlbum = $derived(page.url.searchParams.get('album') || undefined);
@@ -73,7 +84,7 @@
     const baseRange: StatsParams = dateFilter
       ? { start: dateFilter, end: nextDay(dateFilter) }
       : shared
-        ? {}
+        ? ($sharedRangeParams ?? {})
         : $rangeQuery.params;
     return {
       ...baseRange,

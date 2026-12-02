@@ -243,7 +243,8 @@ async def _store(
 
 _NOTHING_FOUND = (
     "No listens found. Upload Spotify's Extended streaming history "
-    "(Streaming_History_Audio_*.json or the zip) or a ListenBrainz export."
+    "(Streaming_History_Audio_*.json or the zip), a ListenBrainz export, "
+    "Apple Music Play Activity CSV, or a Tidal GDPR export."
 )
 
 

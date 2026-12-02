@@ -8,6 +8,7 @@
   import Genres from './Genres.svelte';
   import Decades from './Decades.svelte';
   import AlbumRuns from './AlbumRuns.svelte';
+  import StatCardDialog from './StatCardDialog.svelte';
 
   let { year, token }: { year: number; token?: string } = $props();
 
@@ -19,6 +20,7 @@
   let sharing = $state(false);
   let shareError = $state(false);
   let copied = $state(false);
+  let cardOpen = $state(false);
 
   const base = $derived(token ? `/s/${token}` : '');
   const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
@@ -133,8 +135,25 @@
           <li><strong>{formatCount(data.summary.distinct_albums)}</strong> albums</li>
           {#if change}<li><strong>{change}</strong> on {year - 1}</li>{/if}
         </ul>
+        <button type="button" class="card-trigger" onclick={() => (cardOpen = true)}>Share stat card</button>
       {/if}
     </section>
+
+    {#if cardOpen}
+      <StatCardDialog
+        data={{
+          kind: 'summary',
+          title: String(year),
+          subtitle: 'Year in review',
+          listens: data.summary.total_listens,
+          seconds: data.summary.total_seconds,
+          artists: data.summary.distinct_artists,
+          tracks: data.summary.distinct_tracks,
+          topArtists: data.top_artists.slice(0, 5).map((a) => ({ name: a.artist, count: a.count }))
+        }}
+        onclose={() => (cardOpen = false)}
+      />
+    {/if}
 
     {#if total === 0}
       <p class="msg">No listens in {year}.</p>
@@ -701,5 +720,8 @@
     padding: 3rem 1.5rem;
     color: var(--text-muted);
     margin: 0;
+  }
+  .card-trigger {
+    margin-top: 1rem;
   }
 </style>

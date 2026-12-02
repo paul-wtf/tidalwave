@@ -5,10 +5,12 @@
     type ArtistCount, type TrackCount, type AlbumCount, type Sources
   } from '#lib/api/client.ts';
   import { auth, loadMe } from '#lib/stores/auth.ts';
-  import { rangeQuery } from '#lib/stores/range.ts';
+  import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
+  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
   import { formatCount, formatDuration, formatLongDate } from '#lib/format.ts';
   import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import StatCard from './StatCard.svelte';
+  import StatCardDialog from './StatCardDialog.svelte';
   import AreaTrend from './AreaTrend.svelte';
   import TopList from './TopList.svelte';
   import ListeningClock from './ListeningClock.svelte';
@@ -28,6 +30,7 @@
 
   let summary = $state<Summary>(EMPTY);
   let metrics = $state<MetricPoint[]>([]);
+  let rawArtists = $state<ArtistCount[]>([]);
   let artists = $state<ListItem[]>([]);
   let tracks = $state<ListItem[]>([]);
   let albums = $state<ListItem[]>([]);
@@ -37,6 +40,7 @@
   let error = $state(false);
   let sources = $state<Sources | null>(null);
   let bucketOverride = $state<Bucket | null>(null);
+  let cardOpen = $state(false);
 
   const base = $derived(token ? `/s/${token}` : '');
   const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
@@ -53,6 +57,7 @@
   ) {
     summary = s;
     metrics = m;
+    rawArtists = ar;
     artists = artistItems(ar, base);
     tracks = trackItems(tr, base);
     albums = albumItems(al, base);
@@ -63,7 +68,7 @@
     const shared = token != null;
     const client = statsApi(token);
     const q = shared ? undefined : $rangeQuery;
-    const params = q?.params;
+    const params = shared ? $sharedRangeParams : q?.params;
     const bucket = activeBucket;
     (async () => {
       try {
@@ -88,7 +93,12 @@
   function change(cur: number, prev: number | undefined): number | null {
     return token != null || !prev ? null : (cur - prev) / prev;
   }
-  const SOURCE_NAMES: Record<string, string> = { spotify: 'Spotify', listenbrainz: 'ListenBrainz' };
+  const SOURCE_NAMES: Record<string, string> = {
+    spotify: 'Spotify',
+    listenbrainz: 'ListenBrainz',
+    apple_music: 'Apple Music',
+    tidal: 'Tidal'
+  };
   const importNote = $derived.by(() => {
     if (!sources || sources.imported === 0) return null;
     const names = sources.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
@@ -161,7 +171,27 @@
       <TopList title="Top Albums" items={albums} href="{base}/albums" covers={true} />
     </div>
     <RecentList items={recent} {base} {tz} href="{base}/history" />
+    {#if summary.total_listens > 0}
+      <div class="card-bar">
+        <button type="button" class="card-btn" onclick={() => (cardOpen = true)}>Share stat card</button>
+      </div>
+    {/if}
   </div>
+  {#if cardOpen}
+    <StatCardDialog
+      data={{
+        kind: 'summary',
+        title: token ? 'Shared listening' : rangeLabel($range),
+        subtitle: 'Listening summary',
+        listens: summary.total_listens,
+        seconds: summary.total_seconds,
+        artists: summary.distinct_artists,
+        tracks: summary.distinct_tracks,
+        topArtists: rawArtists.map((a) => ({ name: a.artist, count: a.count }))
+      }}
+      onclose={() => (cardOpen = false)}
+    />
+  {/if}
 {/if}
 
 <style>
@@ -173,6 +203,23 @@
   .source-note a {
     color: var(--text-muted);
     margin-left: 0.3rem;
+  }
+  .card-bar {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .card-btn {
+    font: inherit;
+    font-size: 0.82rem;
+    padding: 0.45rem 0.9rem;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: var(--surface0);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .card-btn:hover {
+    background: var(--surface1);
   }
   .error {
     max-width: 1180px;

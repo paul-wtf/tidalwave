@@ -10,7 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tidalwave.auth.session import current_user
 from tidalwave.deps import get_session
 from tidalwave.models.db import CompareInvite, ComparePair, User
-from tidalwave.stats.compare import artist_counts, compare
+from tidalwave.stats.compare import (
+    album_counts,
+    artist_counts,
+    compare,
+    compare_albums,
+    compare_genres,
+    compare_tracks,
+    genre_counts,
+    track_counts,
+)
+from tidalwave.stats.queries import listening_clock
 from tidalwave.stats.scope import Scope, own_scope
 
 router = APIRouter(prefix="/comparisons", tags=["comparisons"])
@@ -157,11 +167,36 @@ async def comparison(
 ) -> dict:
     pair = await _own_pair(session, pair_id, user)
     payload = await _pair_payload(session, pair, user.id)
+    partner_scope = replace(scope, user_id=_partner_id(pair, user.id))
     you = await artist_counts(session, scope)
-    partner = await artist_counts(
-        session, replace(scope, user_id=_partner_id(pair, user.id))
+    partner = await artist_counts(session, partner_scope)
+    shared_tracks = compare_tracks(
+        await track_counts(session, scope),
+        await track_counts(session, partner_scope),
+        limit=limit,
     )
-    return {**payload, **compare(you, partner, limit=limit)}
+    shared_albums = compare_albums(
+        await album_counts(session, scope),
+        await album_counts(session, partner_scope),
+        limit=limit,
+    )
+    shared_genres = compare_genres(
+        await genre_counts(session, scope),
+        await genre_counts(session, partner_scope),
+        limit=limit,
+    )
+    clock = {
+        "you": await listening_clock(session, scope),
+        "partner": await listening_clock(session, partner_scope),
+    }
+    return {
+        **payload,
+        **compare(you, partner, limit=limit),
+        "shared_tracks": shared_tracks,
+        "shared_albums": shared_albums,
+        "shared_genres": shared_genres,
+        "clock": clock,
+    }
 
 
 @router.delete("/{pair_id}", status_code=204)

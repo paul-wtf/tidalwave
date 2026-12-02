@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import io
 import json
 import zipfile
@@ -116,7 +117,7 @@ def _wanted(name: str) -> bool:
     member = PurePosixPath(name)
     if member.name in _IGNORED_MEMBERS or member.name.startswith("."):
         return False
-    if member.suffix not in {".json", ".jsonl"}:
+    if member.suffix.lower() not in {".json", ".jsonl", ".csv"}:
         return False
     return "Video" not in member.name and "__MACOSX" not in member.parts
 
@@ -125,10 +126,34 @@ def _text(raw: IO[bytes]) -> IO[str]:
     return io.TextIOWrapper(raw, encoding="utf-8-sig")
 
 
+def _iter_csv(stream: IO[str]) -> Iterator[dict[str, Any]]:
+    reader = csv.DictReader(stream)
+    if not reader.fieldnames:
+        return
+    for row in reader:
+        if any(v is not None and str(v).strip() for v in row.values()):
+            yield dict(row)
+
+
+def _is_csv_path(name: str) -> bool:
+    return PurePosixPath(name).suffix.lower() == ".csv"
+
+
+def _looks_like_csv(file: IO[bytes]) -> bool:
+    pos = file.tell()
+    head = file.read(256).lstrip()
+    file.seek(pos)
+    if not head:
+        return False
+    if head.startswith((b"{", b"[")):
+        return False
+    return b"," in head.splitlines()[0]
+
+
 def read_records(path: Any, *, max_bytes: int) -> Iterator[dict[str, Any]]:
-    """Every record of an uploaded file: a JSON or JSONL file, or a zip of them
-    as Spotify and ListenBrainz send it. ``max_bytes`` bounds what a zip may
-    unpack to."""
+    """Every record of an uploaded file: a JSON, JSONL, or CSV file, or a zip of them
+    as Spotify, ListenBrainz, Apple Music, and Tidal send it. ``max_bytes`` bounds
+    what a zip may unpack to."""
     if zipfile.is_zipfile(path):
         budget = [max_bytes]
         with zipfile.ZipFile(path) as archive:
@@ -138,13 +163,19 @@ def read_records(path: Any, *, max_bytes: int) -> Iterator[dict[str, Any]]:
             for name in members:
                 with archive.open(name) as member:
                     counted = io.BufferedReader(_Counted(member, budget))
-                    yield from iter_json(_text(counted))
+                    if _is_csv_path(name):
+                        yield from _iter_csv(_text(counted))
+                    else:
+                        yield from iter_json(_text(counted))
         return
     with open(path, "rb") as file:
         try:
-            yield from iter_json(_text(file))
+            if _is_csv_path(str(path)) or _looks_like_csv(file):
+                yield from _iter_csv(_text(file))
+            else:
+                yield from iter_json(_text(file))
         except UnicodeDecodeError as e:
-            raise ImportFileError("The file is neither JSON nor a zip archive") from e
+            raise ImportFileError("The file is neither JSON, CSV, nor a zip archive") from e
 
 
 def _text_or_none(value: Any) -> str | None:
@@ -240,11 +271,113 @@ def _listenbrainz(record: dict[str, Any]) -> Play | Skip:
     )
 
 
+def _int_from_str(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        return int(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(float(value.strip()))
+        except ValueError:
+            return None
+    return None
+
+
+def _apple_music(record: dict[str, Any]) -> Play | Skip:
+    media_type = (_text_or_none(record.get("Media Type")) or "").upper()
+    if media_type and media_type not in {"AUDIO", "SONG", "MUSIC"}:
+        return Skip.NOT_MUSIC
+    artist = _text_or_none(record.get("Artist Name"))
+    track = _text_or_none(
+        record.get("Song Name") or record.get("Content Name") or record.get("Track Description")
+    )
+    if artist is None or track is None:
+        return Skip.NOT_MUSIC
+    ts_raw = _text_or_none(
+        record.get("Event Start Timestamp") or record.get("Event End Timestamp")
+    )
+    played_at = _listened_at(ts_raw) if ts_raw is not None else None
+    if played_at is None:
+        return Skip.UNKNOWN
+    played_ms = _int_from_str(record.get("Play Duration Milliseconds"))
+    duration_ms = _int_from_str(record.get("Media Duration In Milliseconds"))
+    return Play(
+        source="apple_music",
+        artist=artist,
+        track=track,
+        album=_text_or_none(record.get("Album Name") or record.get("Container Name")),
+        played_at=played_at.replace(microsecond=0),
+        played_ms=played_ms,
+        duration_ms=duration_ms,
+    )
+
+
+def _tidal(record: dict[str, Any]) -> Play | Skip:
+    artist = _text_or_none(
+        record.get("artistName") or record.get("artist") or record.get("Artist")
+    )
+    track = _text_or_none(
+        record.get("trackName")
+        or record.get("track")
+        or record.get("title")
+        or record.get("Title")
+    )
+    if artist is None or track is None:
+        return Skip.NOT_MUSIC
+    ts_raw = (
+        record.get("playedAt")
+        or record.get("timestamp")
+        or record.get("eventTimestamp")
+        or record.get("date")
+        or record.get("Date")
+    )
+    played_at = _listened_at(ts_raw)
+    if played_at is None:
+        return Skip.UNKNOWN
+    played_ms = _int_from_str(record.get("playDurationMs") or record.get("msPlayed"))
+    if played_ms is None:
+        played_sec = _int_from_str(record.get("playDuration") or record.get("durationPlayed"))
+        if played_sec is not None:
+            played_ms = played_sec * 1000
+    dur_ms = _int_from_str(record.get("durationMs"))
+    if dur_ms is None:
+        dur_sec = _int_from_str(record.get("duration") or record.get("Duration"))
+        if dur_sec is not None:
+            dur_ms = dur_sec * 1000
+    return Play(
+        source="tidal",
+        artist=artist,
+        track=track,
+        album=_text_or_none(
+            record.get("albumName") or record.get("album") or record.get("Album")
+        ),
+        played_at=played_at.replace(microsecond=0),
+        played_ms=played_ms,
+        duration_ms=dur_ms,
+    )
+
+
 def parse_record(record: dict[str, Any]) -> Play | Skip:
     if "ts" in record and "ms_played" in record:
         return _spotify(record)
     if "listened_at" in record and "track_metadata" in record:
         return _listenbrainz(record)
+    if (
+        "Artist Name" in record
+        and (
+            "Event Start Timestamp" in record
+            or "Event End Timestamp" in record
+            or "Play Duration Milliseconds" in record
+        )
+    ):
+        return _apple_music(record)
+    if any(k in record for k in ("artistName", "artist", "Artist")) and any(
+        k in record for k in ("trackName", "track", "title", "Title")
+    ) and any(
+        k in record for k in ("playedAt", "timestamp", "eventTimestamp", "date", "Date")
+    ):
+        return _tidal(record)
     return Skip.UNKNOWN
 
 

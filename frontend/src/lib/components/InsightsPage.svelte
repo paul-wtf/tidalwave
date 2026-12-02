@@ -9,6 +9,7 @@
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { range, rangeQuery } from '#lib/stores/range.ts';
+  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
   import OnThisDay from './OnThisDay.svelte';
   import Records from './Records.svelte';
   import Milestones from './Milestones.svelte';
@@ -40,7 +41,7 @@
   $effect(() => {
     const shared = token != null;
     const client = statsApi(token);
-    const params = shared ? undefined : $rangeQuery.params;
+    const params = shared ? $sharedRangeParams : $rangeQuery.params;
     const skipDiscoveries = allTime;
     const gSort = genreSort;
     const genreParams = gSort === 'time' ? { ...params, sort: gSort } : params;
