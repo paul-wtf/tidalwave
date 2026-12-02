@@ -41,6 +41,7 @@ async def upsert_listens(
             "track_mbid": s.track_mbid,
             "artist_mbid": s.artist_mbid,
             "album_mbid": s.album_mbid,
+            "loved": s.loved,
         }
         for s in scrobbles
         if s.played_at is not None
@@ -103,23 +104,28 @@ async def upsert_album_art(
     """Record (artist, album) pairs, under the original spelling and under the
     name it is merged into; a known URL is never overwritten by a missing one."""
     aliases = aliases or {}
-    pairs: dict[tuple[str, str], str | None] = {}
+    pairs: dict[tuple[str, str], tuple[str | None, str | None]] = {}
     for s in scrobbles:
         if s.album is None:
             continue
         for artist in {s.artist, aliases.get(s.artist, s.artist)}:
             key = (artist, s.album)
-            pairs[key] = s.image_url or pairs.get(key)
+            prev_url, prev_mbid = pairs.get(key, (None, None))
+            pairs[key] = (s.image_url or prev_url, s.album_mbid or prev_mbid)
     if not pairs:
         return
-    rows = [{"artist": a, "album": b, "image_url": url} for (a, b), url in pairs.items()]
-    chunk_size = _PG_MAX_BIND_PARAMS // 3
+    rows = [
+        {"artist": a, "album": b, "image_url": url, "mbid": mbid}
+        for (a, b), (url, mbid) in pairs.items()
+    ]
+    chunk_size = _PG_MAX_BIND_PARAMS // 4
     for start in range(0, len(rows), chunk_size):
         stmt = pg_insert(AlbumArt).values(rows[start : start + chunk_size])
         stmt = stmt.on_conflict_do_update(
             constraint="uq_album_art",
             set_={
                 "image_url": func.coalesce(stmt.excluded.image_url, AlbumArt.image_url),
+                "mbid": func.coalesce(stmt.excluded.mbid, AlbumArt.mbid),
                 "fetched_at": func.now(),
             },
         )

@@ -138,3 +138,15 @@ async def test_known_unknown_tracks_do_not_use_up_the_budget(db_session, monkeyp
     client = FlakyInfoClient({("Zed", "song"): 180})
     assert await fill_missing_durations(db_session, client, max_tracks=3) == 1
     assert client.calls == [("Zed", "song")]
+
+
+async def test_fill_missing_durations_prioritizes_most_listened(db_session, monkeypatch):
+    monkeypatch.setattr("tidalwave.ingest.durations.asyncio.sleep", _no_sleep)
+    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    await upsert_listens(db_session, user.id, [
+        *[_sc("Top", "Hit", i * 10) for i in range(5)],
+        _sc("Rare", "Once", 1000),
+    ])
+    client = FlakyInfoClient({("Top", "Hit"): 240, ("Rare", "Once"): 180})
+    assert await fill_missing_durations(db_session, client, max_tracks=1) == 5
+    assert client.calls == [("Top", "Hit")]

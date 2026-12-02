@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tidalwave.ingest.service import RecentTracksSource
 from tidalwave.lastfm.client import LastfmError
 from tidalwave.models.db import AlbumArt, User
+from tidalwave.spellings.service import alias_map
 
 log = logging.getLogger(__name__)
 
@@ -35,16 +36,18 @@ async def _ask(session: AsyncSession, client: RecentTracksSource, user: User) ->
     playing = next((s for s in page.scrobbles if s.now_playing), None)
     if playing is None:
         return None
+    aliases = await alias_map(session, user.id)
+    artist = aliases.get(playing.artist, playing.artist)
     image_url = playing.image_url
     if image_url is None and playing.album is not None:
         image_url = await session.scalar(
             select(AlbumArt.image_url).where(
-                AlbumArt.artist == playing.artist, AlbumArt.album == playing.album
+                AlbumArt.artist == artist, AlbumArt.album == playing.album
             )
         )
     return {
         "track": playing.track_title,
-        "artist": playing.artist,
+        "artist": artist,
         "album": playing.album,
         "image_url": image_url,
     }

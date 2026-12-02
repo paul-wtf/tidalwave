@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import httpx
 
 from tidalwave.lastfm.signing import sign
-from tidalwave.models.domain import Scrobble
+from tidalwave.models.domain import AlbumInfo, Scrobble
 
 _API = "https://ws.audioscrobbler.com/2.0/"
 _PLACEHOLDER_HASH = "2a96cbd8b46e442fc41c2b86b821562f"
@@ -80,7 +80,7 @@ class LastfmClient:
             "user": username,
             "limit": str(limit),
             "page": str(page),
-            "extended": "0",
+            "extended": "1",
         }
         if from_ts is not None:
             params["from"] = str(from_ts)
@@ -110,8 +110,8 @@ class LastfmClient:
             return None
         return ms // 1000 if ms > 0 else None
 
-    async def get_album_info(self, artist: str, album: str) -> str | None:
-        """Return the extralarge cover URL, or None if Last.fm has no usable one."""
+    async def get_album_info(self, artist: str, album: str) -> AlbumInfo:
+        """Return cover URL, album MBID, and track count from Last.fm."""
         try:
             data = await self._call(
                 {"method": "album.getInfo", "artist": artist, "album": album},
@@ -119,9 +119,23 @@ class LastfmClient:
             )
         except LastfmError as e:
             if e.code == _NOT_FOUND:
-                return None
+                return AlbumInfo()
             raise
-        return _extralarge(data.get("album", {}).get("image"))
+        body = data.get("album") or {}
+        raw_mbid = str(body.get("mbid") or "").strip()
+        mbid = raw_mbid if 0 < len(raw_mbid) <= 36 else None
+        tracks = (body.get("tracks") or {}).get("track")
+        if isinstance(tracks, list):
+            track_count: int | None = len(tracks) or None
+        elif isinstance(tracks, dict):
+            track_count = 1
+        else:
+            track_count = None
+        return AlbumInfo(
+            image_url=_extralarge(body.get("image")),
+            mbid=mbid,
+            track_count=track_count,
+        )
 
     async def get_artist_top_tags(self, artist: str) -> list[tuple[str, int]]:
         """Return the artist's tags as (name, weight), strongest first.
@@ -180,14 +194,18 @@ def _parse_track(t: dict) -> Scrobble:
     if not now_playing and "date" in t:
         played_at = datetime.fromtimestamp(int(t["date"]["uts"]), tz=UTC)
     album = t.get("album", {}).get("#text") or None
+    artist_obj = t["artist"]
+    # extended=1 returns artist.name; extended=0 (and older fixtures) use artist["#text"].
+    artist = artist_obj.get("name") or artist_obj["#text"]
     return Scrobble(
-        artist=t["artist"]["#text"],
+        artist=artist,
         track_title=t["name"],
         album=album,
         played_at=played_at,
         track_mbid=t.get("mbid") or None,
-        artist_mbid=t.get("artist", {}).get("mbid") or None,
+        artist_mbid=artist_obj.get("mbid") or None,
         album_mbid=t.get("album", {}).get("mbid") or None,
         now_playing=now_playing,
         image_url=_extralarge(t.get("image")),
+        loved=str(t.get("loved", "0")) == "1",
     )

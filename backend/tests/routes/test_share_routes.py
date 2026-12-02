@@ -216,7 +216,8 @@ async def test_list_shares_excludes_revoked_and_other_users(api, db_session):
         second["share_token"], first["share_token"],
     ]
     assert set(resp.json()[0]) == {
-        "share_token", "label", "range_from", "range_to", "range_key", "created_at",
+        "share_token", "label", "range_from", "range_to", "range_key",
+        "include_now_playing", "created_at",
     }
 
 

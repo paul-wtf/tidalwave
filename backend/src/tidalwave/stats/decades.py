@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tidalwave.models.db import AlbumYear, Listen
+from tidalwave.models.db import AlbumArt, AlbumYear, Listen
 from tidalwave.stats.queries import _scope
 from tidalwave.stats.scope import Scope
 
@@ -16,13 +16,20 @@ async def decades(session: AsyncSession, scope: Scope) -> dict:
     waiting = and_(
         AlbumYear.id.is_(None),
         Listen.album.is_not(None),
-        or_(Listen.album_mbid.is_not(None), Listen.track_mbid.is_not(None)),
+        or_(
+            Listen.album_mbid.is_not(None),
+            Listen.track_mbid.is_not(None),
+            AlbumArt.mbid.is_not(None),
+        ),
     )
     rows = (await session.execute(
         _scope(select(decade, func.count(), func.count().filter(waiting)), scope)
         .select_from(Listen)
         .outerjoin(
             AlbumYear, and_(AlbumYear.artist == Listen.artist, AlbumYear.album == Listen.album)
+        )
+        .outerjoin(
+            AlbumArt, and_(AlbumArt.artist == Listen.artist, AlbumArt.album == Listen.album)
         )
         .group_by(decade)
     )).all()

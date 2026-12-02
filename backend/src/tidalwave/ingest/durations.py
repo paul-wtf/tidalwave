@@ -56,11 +56,12 @@ async def fill_missing_durations(
         select(Listen.artist, Listen.track_title)
         .where(Listen.duration_sec.is_(None), ~known_unknown.exists())
         .group_by(Listen.artist, Listen.track_title)
+        .order_by(func.count().desc(), func.random())
     )
     if user_id is not None:
         stmt = stmt.where(Listen.user_id == user_id)
     if max_tracks is not None:
-        stmt = stmt.order_by(func.random()).limit(max_tracks)
+        stmt = stmt.limit(max_tracks)
 
     pairs = [(row[0], row[1]) for row in (await session.execute(stmt)).all()]
     updated = 0

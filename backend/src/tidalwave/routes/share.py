@@ -23,6 +23,7 @@ class ShareCreate(BaseModel):
     start: date | None = None
     end: date | None = None
     range_key: MovingRange | None = None
+    include_now_playing: bool = False
 
     @field_validator("label")
     @classmethod
@@ -37,6 +38,7 @@ def _serialize(share: Share) -> dict:
         "range_from": share.range_from,
         "range_to": share.range_to,
         "range_key": share.range_key,
+        "include_now_playing": share.include_now_playing,
         "created_at": share.created_at,
     }
 
@@ -68,6 +70,7 @@ async def create_share(
         range_from=lo,
         range_to=hi,
         range_key=body.range_key,
+        include_now_playing=body.include_now_playing,
     )
     session.add(share)
     await session.flush()

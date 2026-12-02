@@ -24,6 +24,7 @@ class Scope:
     floor: datetime | None = None
     ceiling: datetime | None = None
     shared: bool = False
+    include_now_playing: bool = False
 
 
 def _aware(value: datetime | None) -> datetime | None:
@@ -169,4 +170,5 @@ async def shared_scope(
     return Scope(
         user_id=share.user_id, tz=tz, since=lo, until=hi,
         floor=floor, ceiling=ceiling, shared=True,
+        include_now_playing=share.include_now_playing,
     )

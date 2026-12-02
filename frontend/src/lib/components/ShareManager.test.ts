@@ -219,6 +219,21 @@ describe('ShareManager', () => {
     await openPopover();
     expect(await screen.findByText('This month, keeps moving')).toBeInTheDocument();
   });
+
+  it('opts into now playing when checked and labels enabled shares', async () => {
+    const m = mockApi({
+      '/shares': [share('AAA', { label: 'Live', include_now_playing: true })],
+      'POST /shares': share('NEW', { include_now_playing: true })
+    });
+    render(ShareManager);
+    await openPopover();
+    expect(await screen.findByText('All time · now playing')).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText('Include now playing'));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/\/s\/NEW$/);
+    expect(JSON.parse(m.bodies['POST /shares'])).toEqual({ include_now_playing: true });
+    expect(screen.getByLabelText('Include now playing')).not.toBeChecked();
+  });
 });
 
 describe('ShareManager in the compact header', () => {

@@ -196,7 +196,7 @@ async def delete_me(
 EXPORT_BATCH = 5000
 _EXPORT_FIELDS = (
     "played_at", "artist", "track", "album", "track_mbid", "artist_mbid", "album_mbid",
-    "duration_sec", "artist_raw", "source",
+    "duration_sec", "artist_raw", "source", "loved",
 )
 _MERGE_FIELDS = ("variant", "canonical", "merged_at")
 
@@ -208,7 +208,7 @@ async def _export_batches(session: AsyncSession, user_id: int) -> AsyncIterator[
             select(
                 Listen.played_at, Listen.artist, Listen.track_title, Listen.album,
                 Listen.track_mbid, Listen.artist_mbid, Listen.album_mbid, Listen.duration_sec,
-                Listen.artist_raw, Listen.source, Listen.id,
+                Listen.artist_raw, Listen.source, Listen.loved, Listen.id,
             )
             .where(Listen.user_id == user_id)
             .order_by(Listen.played_at, Listen.id)

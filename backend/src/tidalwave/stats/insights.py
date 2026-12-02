@@ -15,6 +15,19 @@ ON_THIS_DAY_TRACKS = 3
 SESSION_GAP = timedelta(minutes=30)
 HEATMAP_DAYS = 365
 MILESTONES = (1_000, 5_000, 10_000, 25_000, 50_000, 100_000)
+MILESTONE_STEP = 50_000
+
+
+def milestone_thresholds(total: int) -> tuple[int, ...]:
+    if total < MILESTONES[-1]:
+        return MILESTONES
+    marks = list(MILESTONES)
+    next_mark = MILESTONES[-1] + MILESTONE_STEP
+    while next_mark <= total:
+        marks.append(next_mark)
+        next_mark += MILESTONE_STEP
+    marks.append(next_mark)
+    return tuple(marks)
 
 
 def _first_seen(scope: Scope, *columns):
@@ -262,11 +275,12 @@ async def heatmap(
 
 
 async def milestones(
-    session: AsyncSession, scope: Scope, *, thresholds: tuple[int, ...] = MILESTONES
+    session: AsyncSession, scope: Scope, *, thresholds: tuple[int, ...] | None = None
 ) -> dict:
     total = (await session.execute(
         bounded(select(func.count()).select_from(Listen), scope)
     )).scalar_one()
+    marks = thresholds if thresholds is not None else milestone_thresholds(total)
     numbered = bounded(
         select(
             Listen.played_at, Listen.track_title, Listen.artist, Listen.album,
@@ -275,9 +289,9 @@ async def milestones(
         scope,
     ).subquery()
     rows = (await session.execute(
-        select(numbered).where(numbered.c.n.in_(thresholds)).order_by(numbered.c.n)
+        select(numbered).where(numbered.c.n.in_(marks)).order_by(numbered.c.n)
     )).all()
-    upcoming = next((count for count in thresholds if count > total), None)
+    upcoming = next((count for count in marks if count > total), None)
     return {
         "total": total,
         "reached": [

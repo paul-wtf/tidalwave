@@ -1402,6 +1402,11 @@ export interface components {
             end?: string | null;
             /** Range Key */
             range_key?: ("rolling_7d" | "rolling_30d" | "rolling_365d" | "this_week" | "this_month" | "this_year") | null;
+            /**
+             * Include Now Playing
+             * @default false
+             */
+            include_now_playing: boolean;
         };
         /** ValidationError */
         ValidationError: {
