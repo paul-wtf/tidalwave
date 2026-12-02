@@ -29,6 +29,19 @@ export const insights: Record<string, unknown> = {
   discoveries: { new_artists: [], new_tracks_count: 0, new_tracks: [], rediscoveries: [] },
   genres: { genres: [{ genre: 'post-rock', listens: 120, artists: 3 }], artists: 10, tagged_artists: 8 },
   decades: { decades: [{ decade: 1990, listens: 40 }, { decade: 2010, listens: 120 }], known: 160, unknown: 12 },
+  'taste-evolution': {
+    bucket: 'month',
+    genres: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: 'post-rock', values: [40, 80] }] },
+    decades: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: '2010s', values: [40, 80] }] }
+  },
+  habits: {
+    session_count: 12,
+    avg_session_minutes: 34.5,
+    avg_session_tracks: 8.2,
+    top_openers: [{ track: 'Storm', artist: 'Godspeed You! Black Emperor', count: 4 }],
+    repeat_streaks: [{ track: 'Nightcall', artist: 'Kavinsky', count: 3, started_at: ago(5) }],
+    monthly_discovery: [{ month: '2026-10', new_listens: 20, total_listens: 100, rate: 0.2 }]
+  },
   'album-runs': {
     total: 3,
     runs: [
