@@ -4,7 +4,7 @@ import hashlib
 import uuid
 from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,6 +55,12 @@ async def delete_token(session: AsyncSession, user_id: int, token_id: int) -> bo
         ),
     )
     return bool(result.rowcount)
+
+
+async def mark_used(session: AsyncSession, token_id: int) -> None:
+    await session.execute(
+        update(ScrobbleToken).where(ScrobbleToken.id == token_id).values(last_used_at=func.now())
+    )
 
 
 async def authenticate(

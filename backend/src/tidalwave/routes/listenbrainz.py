@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tidalwave.deps import get_session
 from tidalwave.scrobble.now_playing import clear_if_playing, set_playing
 from tidalwave.scrobble.submissions import SubmissionError, parse_submission, store_listens
-from tidalwave.scrobble.tokens import authenticate, token_from_request
+from tidalwave.scrobble.tokens import authenticate, mark_used, token_from_request
 
 router = APIRouter(prefix="/listenbrainz/1", tags=["listenbrainz"])
 
@@ -38,12 +38,13 @@ async def validate_token(
 async def submit_listens(
     request: Request,
     authorization: str | None = Header(default=None),
+    token: str | None = Query(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> dict | JSONResponse:
-    found = await authenticate(session, token_from_request(authorization, None))
+    found = await authenticate(session, token_from_request(authorization, token))
     if found is None:
         return _error(401, "Invalid authorization token.")
-    user, token = found
+    user, scrobble_token = found
     try:
         submission = parse_submission(json.loads(await request.body()))
     except (ValueError, UnicodeDecodeError) as e:
@@ -51,7 +52,8 @@ async def submit_listens(
         return _error(400, message)
     if submission.listen_type == "playing_now":
         await set_playing(session, user.id, submission.listens[0])
+        await mark_used(session, scrobble_token.id)
     else:
-        await store_listens(session, user.id, token.id, submission.listens)
+        await store_listens(session, user.id, scrobble_token.id, submission.listens)
         await clear_if_playing(session, user.id, submission.listens)
     return {"status": "ok"}

@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
-from sqlalchemy import func, update
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tidalwave.models.db import Listen, ScrobbleToken, TrackDuration
+from tidalwave.models.db import Listen, TrackDuration
 from tidalwave.scrobble.dedup import PlayKey, covered
+from tidalwave.scrobble.tokens import mark_used
 from tidalwave.spellings.service import album_alias_map, alias_map, track_alias_map
 
 MAX_IMPORT = 1000
@@ -177,9 +178,7 @@ async def store_listens(
     for listen, artist, _, track in named:
         if listen.duration_sec is not None:
             await _remember_length(session, artist, track, listen.duration_sec)
-    await session.execute(
-        update(ScrobbleToken).where(ScrobbleToken.id == token_id).values(last_used_at=func.now())
-    )
+    await mark_used(session, token_id)
     return inserted
 
 

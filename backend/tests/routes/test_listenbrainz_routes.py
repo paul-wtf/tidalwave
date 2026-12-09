@@ -6,7 +6,7 @@ from sqlalchemy import select
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.deps import get_lastfm_client
-from tidalwave.models.db import AlbumArt, ArtistMerge, Listen
+from tidalwave.models.db import AlbumArt, ArtistMerge, Listen, ScrobbleToken
 from tidalwave.scrobble import now_playing as stored_now_playing
 from tidalwave.scrobble.tokens import create_token
 
@@ -114,6 +114,20 @@ async def test_submit_rejects_bad_payload_with_message(api, token):
                                         "Content-Type": "application/json"})
     assert broken.status_code == 400
     assert broken.json() == {"code": 400, "error": "Invalid JSON document submitted."}
+
+
+async def test_playing_now_marks_the_token_as_used(api, token, db_session):
+    client, _ = api
+    await _play_now(client, token)
+    used = (await db_session.execute(select(ScrobbleToken.last_used_at))).scalar_one()
+    assert used is not None
+
+
+async def test_submit_accepts_the_token_as_query_parameter(api, token):
+    client, _ = api
+    resp = await client.post(f"{SUBMIT}?token={token}",
+                             json={"listen_type": "single", "payload": [_listen()]})
+    assert resp.json() == {"status": "ok"}
 
 
 async def test_disconnected_user_can_still_submit(api, token, alice, db_session):
