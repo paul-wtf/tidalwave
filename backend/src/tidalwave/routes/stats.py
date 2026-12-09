@@ -351,7 +351,11 @@ def make_stats_router(scope_dep) -> APIRouter:
         if scope.shared and not scope.include_now_playing:
             return None
         return await fetch_now_playing(
-            request.app.state.now_playing, session, client, scope.user_id
+            request.app.state.now_playing,
+            session,
+            client,
+            scope.user_id,
+            request.app.state.lastfm_availability,
         )
 
     return router

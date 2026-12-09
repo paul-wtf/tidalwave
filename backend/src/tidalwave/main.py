@@ -16,6 +16,7 @@ from tidalwave.routes import (
     compare,
     health,
     imports,
+    listenbrainz,
     scrobble_tokens,
     share,
     share_page,
@@ -25,17 +26,41 @@ from tidalwave.routes.stats import make_stats_router
 from tidalwave.stats.scope import own_scope, shared_scope
 
 
-class SharedCors:
-    """CORS for /shared/ only: a share is public by its token, so any origin may
-    read it. Everything else is tied to the session cookie and stays same-origin."""
+_LISTENBRAINZ = "/listenbrainz/"
+
+
+class ApiCors:
+    """CORS for the token-authenticated paths only. A share is public by its
+    token, so any origin may read /shared/; scrobblers such as TidaLuna run
+    inside another app's page and post to /listenbrainz/ with a token header.
+    Everything else is tied to the session cookie and stays same-origin.
+
+    A ListenBrainz root entered with a trailing slash into a client that adds
+    "/1/..." itself arrives as /listenbrainz//1/..., which is folded here."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
-        self.cors = CORSMiddleware(app, allow_origins=["*"], allow_methods=["GET"])
+        self.shared = CORSMiddleware(app, allow_origins=["*"], allow_methods=["GET"])
+        self.listenbrainz = CORSMiddleware(
+            app,
+            allow_origins=["*"],
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        shared = scope["type"] == "http" and scope["path"].startswith("/shared/")
-        await (self.cors if shared else self.app)(scope, receive, send)
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope["path"]
+        if path.startswith(_LISTENBRAINZ):
+            rest = path[len(_LISTENBRAINZ):].lstrip("/")
+            scope = {**scope, "path": _LISTENBRAINZ + rest}
+            await self.listenbrainz(scope, receive, send)
+        elif path.startswith("/shared/"):
+            await self.shared(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 def create_app() -> FastAPI:
@@ -56,8 +81,9 @@ def create_app() -> FastAPI:
     app.state.http = httpx.AsyncClient(timeout=15.0)
     app.state.now_playing = {}
     app.state.lastfm_availability = LastfmAvailability()
-    app.add_middleware(SharedCors)
+    app.add_middleware(ApiCors)
     app.include_router(health.router)
+    app.include_router(listenbrainz.router)
     app.include_router(scrobble_tokens.router)
     app.include_router(auth.router)
     app.include_router(admin.router)

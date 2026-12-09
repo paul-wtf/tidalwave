@@ -3,7 +3,10 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vitest/config';
 
-const API_PREFIXES = ['/health', '/auth', '/stats', '/shares', '/shared', '/comparisons', '/merges', '/imports'];
+const API_PREFIXES = [
+  '/health', '/auth', '/stats', '/shares', '/shared', '/comparisons', '/merges', '/imports',
+  '/listenbrainz'
+];
 
 export default defineConfig({
   plugins: [
