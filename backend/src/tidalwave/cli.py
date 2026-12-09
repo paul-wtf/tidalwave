@@ -11,7 +11,7 @@ from sqlalchemy import select
 from tidalwave.config import Settings
 from tidalwave.db import make_engine, make_session_factory, session_scope
 from tidalwave.ingest.covers import fill_missing_covers
-from tidalwave.enrich.sources import LastfmLengths
+from tidalwave.enrich.sources import LastfmCovers, LastfmLengths
 from tidalwave.ingest.durations import fill_missing_durations
 from tidalwave.ingest.poller import poll_all_users
 from tidalwave.ingest.service import backfill_user
@@ -51,7 +51,9 @@ async def _poll() -> None:
         filled = await fill_missing_durations(
             session, [LastfmLengths(client)], budgets={"lastfm": _POLL_DURATION_BUDGET}
         )
-        covers = await fill_missing_covers(session, client, max_albums=_POLL_COVER_BUDGET)
+        covers = await fill_missing_covers(
+            session, [LastfmCovers(client)], budgets={"lastfm": _POLL_COVER_BUDGET}
+        )
         tagged = await fill_missing_artist_tags(session, client, max_artists=_POLL_TAG_BUDGET)
         # MusicBrainz takes a second per request. What Last.fm delivered is
         # saved first, so that a run cut short there loses no listens.
@@ -110,7 +112,7 @@ async def _backfill_covers() -> None:
     _setup_logging(settings)
     factory = make_session_factory(make_engine(settings))
     async with httpx.AsyncClient(timeout=15.0) as http, session_scope(factory) as session:
-        written = await fill_missing_covers(session, _client(http, settings))
+        written = await fill_missing_covers(session, [LastfmCovers(_client(http, settings))])
         await session.commit()
         logging.getLogger("tidalwave").info("looked up covers for %s albums", written)
 

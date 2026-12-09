@@ -15,10 +15,18 @@ from typing import Protocol, TypeVar
 
 import httpx
 
-from tidalwave.deezer.client import DeezerRateLimited
-from tidalwave.enrich.matching import TrackCandidate, Wanted, pick_length
+from tidalwave.deezer.client import AlbumHit, DeezerRateLimited
+from tidalwave.enrich.matching import (
+    MAX_CANDIDATES,
+    TrackCandidate,
+    Wanted,
+    accepts_album,
+    pick_length,
+    wanted_for,
+)
 from tidalwave.lastfm.client import PRO_REQUIRED, LastfmError
-from tidalwave.musicbrainz.client import MusicBrainzRateLimited
+from tidalwave.models.domain import AlbumInfo
+from tidalwave.musicbrainz.client import MusicBrainzRateLimited, ReleaseGroupHit
 
 log = logging.getLogger(__name__)
 
@@ -107,6 +115,97 @@ class MusicBrainzLengths:
         except MusicBrainzRateLimited as e:
             raise LookupUnavailable("MusicBrainz is rate limiting") from e
         return pick_length(wanted, found)
+
+
+CAA = "https://coverartarchive.org"
+
+
+class CoverSource(Protocol):
+    name: str
+
+    async def album_cover(
+        self, artist: str, artist_raw: str | None, album: str
+    ) -> AlbumInfo | None: ...
+
+
+class AlbumInfoClient(Protocol):
+    async def get_album_info(self, artist: str, album: str) -> AlbumInfo: ...
+
+
+class ReleaseGroupSearch(Protocol):
+    async def search_release_groups(self, artist: str, album: str) -> list[ReleaseGroupHit]: ...
+
+
+class AlbumSearch(Protocol):
+    async def search_albums(self, artist: str, album: str) -> list[AlbumHit]: ...
+
+
+class LastfmCovers:
+    name = "lastfm"
+
+    def __init__(self, client: AlbumInfoClient) -> None:
+        self._client = client
+
+    async def album_cover(self, artist: str, artist_raw: str | None, album: str) -> AlbumInfo:
+        try:
+            return await self._client.get_album_info(artist, album)
+        except LastfmError as e:
+            if lastfm_unavailable(e):
+                raise LookupUnavailable(str(e)) from e
+            raise
+
+
+class MusicBrainzCovers:
+    name = "musicbrainz"
+
+    def __init__(self, client: ReleaseGroupSearch, http: httpx.AsyncClient) -> None:
+        self._client = client
+        self._http = http
+
+    async def album_cover(
+        self, artist: str, artist_raw: str | None, album: str
+    ) -> AlbumInfo | None:
+        try:
+            groups = await self._client.search_release_groups(artist, album)
+        except MusicBrainzRateLimited as e:
+            raise LookupUnavailable("MusicBrainz is rate limiting") from e
+        ours = wanted_for(artist, artist_raw, album, album).artists
+        group = next(
+            (g for g in groups[:MAX_CANDIDATES] if accepts_album(ours, album, g.title, g.artists)),
+            None,
+        )
+        if group is None:
+            return None
+        url = f"{CAA}/release-group/{group.id}/front-250"
+        resp = await self._http.head(url, follow_redirects=True)
+        if resp.status_code == 404:
+            return AlbumInfo(image_url=None, mbid=group.release_id)
+        resp.raise_for_status()
+        return AlbumInfo(image_url=url, mbid=group.release_id)
+
+
+class DeezerCovers:
+    name = "deezer"
+
+    def __init__(self, client: AlbumSearch) -> None:
+        self._client = client
+
+    async def album_cover(
+        self, artist: str, artist_raw: str | None, album: str
+    ) -> AlbumInfo | None:
+        try:
+            hits = await self._client.search_albums(artist, album)
+        except DeezerRateLimited as e:
+            raise LookupUnavailable("Deezer quota exceeded") from e
+        ours = wanted_for(artist, artist_raw, album, album).artists
+        hit = next(
+            (
+                h for h in hits[:MAX_CANDIDATES]
+                if h.cover_url and accepts_album(ours, album, h.title, (h.artist,))
+            ),
+            None,
+        )
+        return AlbumInfo(image_url=hit.cover_url) if hit is not None else None
 
 
 class DeezerLengths:

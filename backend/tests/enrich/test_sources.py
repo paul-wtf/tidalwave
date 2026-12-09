@@ -1,15 +1,22 @@
+import httpx
 import pytest
+import respx
 
-from tidalwave.deezer.client import DeezerRateLimited
+from tidalwave.deezer.client import AlbumHit, DeezerRateLimited
 from tidalwave.enrich.matching import TrackCandidate, wanted_for
 from tidalwave.enrich.sources import (
+    CAA,
+    DeezerCovers,
     DeezerLengths,
+    LastfmCovers,
     LastfmLengths,
     LookupUnavailable,
+    MusicBrainzCovers,
     MusicBrainzLengths,
 )
 from tidalwave.lastfm.client import LastfmError
-from tidalwave.musicbrainz.client import MusicBrainzRateLimited
+from tidalwave.models.domain import AlbumInfo
+from tidalwave.musicbrainz.client import MusicBrainzRateLimited, ReleaseGroupHit
 
 W = wanted_for("Nova Rail", "Nova Rail", "Glass Hour", "Glass Hour")
 
@@ -79,6 +86,70 @@ async def test_musicbrainz_adapter_uses_pick_length():
 async def test_musicbrainz_adapter_rate_limit_is_unavailable():
     with pytest.raises(LookupUnavailable):
         await MusicBrainzLengths(FakeSearch(error=MusicBrainzRateLimited())).track_length(W)
+
+
+class FakeAlbums:
+    def __init__(self, groups=None, albums=None, error=None):
+        self.groups, self.albums, self.error = groups or [], albums or [], error
+
+    async def search_release_groups(self, artist, album):
+        if self.error:
+            raise self.error
+        return self.groups
+
+    async def search_albums(self, artist, album):
+        if self.error:
+            raise self.error
+        return self.albums
+
+
+@respx.mock
+async def test_musicbrainz_covers_take_the_caa_front_of_the_matching_group():
+    respx.head(f"{CAA}/release-group/rg-good/front-250").respond(307, headers={
+        "Location": "https://archive.test/front.jpg"})
+    respx.head("https://archive.test/front.jpg").respond(200)
+    groups = [
+        ReleaseGroupHit(id="rg-bad", title="One", artists=("Somebody Else",), release_id="r0"),
+        ReleaseGroupHit(id="rg-good", title="One (Deluxe)", artists=("B",), release_id="r1"),
+    ]
+    async with httpx.AsyncClient() as http:
+        found = await MusicBrainzCovers(FakeAlbums(groups), http).album_cover("A", "A, B", "One")
+    assert found == AlbumInfo(image_url=f"{CAA}/release-group/rg-good/front-250", mbid="r1")
+
+
+@respx.mock
+async def test_musicbrainz_covers_without_caa_image_still_give_the_release():
+    respx.head(f"{CAA}/release-group/rg/front-250").respond(404)
+    groups = [ReleaseGroupHit(id="rg", title="One", artists=("A",), release_id="r1")]
+    async with httpx.AsyncClient() as http:
+        found = await MusicBrainzCovers(FakeAlbums(groups), http).album_cover("A", None, "One")
+    assert found == AlbumInfo(image_url=None, mbid="r1")
+
+
+async def test_musicbrainz_covers_none_without_match_and_rate_limit_unavailable():
+    async with httpx.AsyncClient() as http:
+        assert await MusicBrainzCovers(FakeAlbums([]), http).album_cover("A", None, "One") is None
+        with pytest.raises(LookupUnavailable):
+            await MusicBrainzCovers(
+                FakeAlbums(error=MusicBrainzRateLimited()), http
+            ).album_cover("A", None, "One")
+
+
+async def test_deezer_covers_take_the_first_matching_album():
+    albums = [AlbumHit(title="One", artist="Somebody Else", cover_url="https://dz/x.jpg"),
+              AlbumHit(title="One", artist="A", cover_url="https://dz/one.jpg")]
+    assert await DeezerCovers(FakeAlbums(albums=albums)).album_cover("A", None, "One") == AlbumInfo(
+        image_url="https://dz/one.jpg")
+    assert await DeezerCovers(FakeAlbums(albums=albums[:1])).album_cover("A", None, "One") is None
+
+
+async def test_lastfm_covers_map_unavailable():
+    class Client:
+        async def get_album_info(self, artist, album):
+            raise LastfmError(33, "Pro Required")
+
+    with pytest.raises(LookupUnavailable):
+        await LastfmCovers(Client()).album_cover("A", None, "One")
 
 
 async def test_deezer_adapter_uses_pick_length_and_rate_limit():
