@@ -112,7 +112,8 @@ export interface ShareCreate {
   include_now_playing?: boolean;
 }
 export interface ArtistDetail {
-  artist: string; listens: number; seconds: number; rank: number | null;
+  artist: string; listens: number; seconds: number; unknown_duration_listens?: number;
+  rank: number | null;
   first_listen: string; last_listen: string; image_url: string | null;
   tags?: string[];
   hours?: number[];
@@ -120,6 +121,7 @@ export interface ArtistDetail {
 }
 export interface AlbumDetail {
   artist: string; album: string; listens: number; seconds: number;
+  unknown_duration_listens?: number;
   first_listen: string; last_listen: string; image_url: string | null;
   year?: number | null;
   track_count?: number | null;
@@ -131,6 +133,7 @@ export interface TrackAlbumAppearance {
 }
 export interface TrackDetail {
   artist: string; track: string; album: string | null; listens: number; seconds: number;
+  unknown_duration_listens?: number;
   first_listen: string; last_listen: string; image_url: string | null;
   duration_sec?: number | null;
   loved?: boolean;
@@ -218,7 +221,10 @@ export interface Decades {
   unknown: number;
   pending: number;
 }
-export interface GenreDetail { genre: string; listens: number; seconds: number; artists: number; }
+export interface GenreDetail {
+  genre: string; listens: number; seconds: number; artists: number;
+  unknown_duration_listens?: number;
+}
 export interface NowPlaying {
   track: string; artist: string; album: string | null; image_url: string | null;
 }

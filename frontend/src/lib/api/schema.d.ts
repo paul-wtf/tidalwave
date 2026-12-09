@@ -1734,7 +1734,9 @@ export interface operations {
     };
     submit_listens_listenbrainz_1_submit_listens_post: {
         parameters: {
-            query?: never;
+            query?: {
+                token?: string | null;
+            };
             header?: {
                 authorization?: string | null;
             };

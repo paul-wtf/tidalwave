@@ -273,7 +273,8 @@ async def test_genres_and_genre_page_endpoints(api, db_session):
     }
 
     detail = await client.get("/stats/genre", params={"genre": " French House "}, headers=headers)
-    assert detail.json() == {"genre": "french house", "listens": 2, "seconds": 0, "artists": 1}
+    assert detail.json() == {"genre": "french house", "listens": 2, "seconds": 0, "artists": 1,
+                             "unknown_duration_listens": 2}
     assert (await client.get("/stats/genre", params={"genre": "polka"}, headers=headers)).status_code == 404
     assert (await client.get("/stats/genre", headers=headers)).status_code == 422
 

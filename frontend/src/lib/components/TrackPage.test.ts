@@ -50,6 +50,14 @@ describe('TrackPage', () => {
       'href', '/album?artist=Daft+Punk&album=Discovery');
   });
 
+  it('says how many listens have no known length', async () => {
+    mockApi({
+      ...routes('/stats'), '/stats/track': { ...detail('Aerodynamic'), unknown_duration_listens: 2 }
+    });
+    render(TrackPage);
+    expect(await screen.findByText('2 without a known length')).toBeInTheDocument();
+  });
+
   it('shows a dash while durations resolve', async () => {
     mockApi({ ...routes('/stats'), '/stats/track': { ...detail('Aerodynamic'), seconds: 0 } });
     render(TrackPage);

@@ -54,7 +54,9 @@
   });
 
   const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
-  const time = $derived(detail ? durationStat(detail.listens, detail.seconds) : null);
+  const time = $derived(
+    detail ? durationStat(detail.listens, detail.seconds, detail.unknown_duration_listens) : null
+  );
 </script>
 
 {#if notFound}

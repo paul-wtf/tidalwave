@@ -74,6 +74,14 @@ describe('AlbumPage', () => {
     expect(screen.queryByRole('heading', { name: /Played through/ })).toBeNull();
   });
 
+  it('says how many listens have no known length', async () => {
+    mockApi({
+      ...routes('/stats'), '/stats/album': { ...detail('Discovery'), unknown_duration_listens: 3 }
+    });
+    render(AlbumPage);
+    expect(await screen.findByText('3 without a known length')).toBeInTheDocument();
+  });
+
   it('shows a dash while durations resolve', async () => {
     mockApi({ ...routes('/stats'), '/stats/album': { ...detail('Discovery'), seconds: 0 } });
     render(AlbumPage);

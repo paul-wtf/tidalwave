@@ -83,9 +83,11 @@ async def test_genre_detail_totals_follow_the_range(db_session):
     user = await _seed(db_session)
     assert await genre_detail(db_session, _scope(user, **JUNE), "House") == {
         "genre": "house", "listens": 5, "seconds": 0, "artists": 2,
+        "unknown_duration_listens": 5,
     }
     assert await genre_detail(db_session, _scope(user), "house") == {
         "genre": "house", "listens": 6, "seconds": 0, "artists": 2,
+        "unknown_duration_listens": 6,
     }
 
 

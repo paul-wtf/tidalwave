@@ -293,7 +293,8 @@ CLAMP_CASES = {
         "genres": [{"genre": "pop", "listens": 2, "seconds": 0, "artists": 1}],
         "artists": 1, "tagged_artists": 1}),
     "genre": ("genre?genre=pop", lambda b: b == {
-        "genre": "pop", "listens": 2, "seconds": 0, "artists": 1}),
+        "genre": "pop", "listens": 2, "seconds": 0, "artists": 1,
+        "unknown_duration_listens": 2}),
     "decades": ("decades", lambda b: b == {
         "decades": [{"decade": 1990, "listens": 2}], "known": 2, "unknown": 0, "pending": 0}),
     "artist-race": ("artist-race", lambda b: b == {

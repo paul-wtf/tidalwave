@@ -68,7 +68,11 @@ async def genre_detail(session: AsyncSession, scope: Scope, genre: str) -> dict 
             func.count(),
             func.coalesce(func.sum(Listen.duration_sec), 0),
             func.count(distinct(Listen.artist)),
+            func.count().filter(Listen.duration_sec.is_(None)),
         ), scope),
         None, None, None, genre,
     ))).one()
-    return {"genre": genre, "listens": int(row[0]), "seconds": int(row[1]), "artists": int(row[2])}
+    return {
+        "genre": genre, "listens": int(row[0]), "seconds": int(row[1]), "artists": int(row[2]),
+        "unknown_duration_listens": int(row[3]),
+    }

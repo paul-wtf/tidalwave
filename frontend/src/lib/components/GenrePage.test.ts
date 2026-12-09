@@ -36,6 +36,17 @@ describe('GenrePage', () => {
     expect(screen.getByText('Listens over time').closest('figure')).toBeInTheDocument();
   });
 
+  it('says how many listens have no known length', async () => {
+    mockApi({
+      ...routes('/stats'),
+      '/stats/genre': {
+        genre: 'french house', listens: 1234, seconds: 7200, artists: 2, unknown_duration_listens: 9
+      }
+    });
+    render(GenrePage);
+    expect(await screen.findByText('9 without a known length')).toBeInTheDocument();
+  });
+
   it('asks every endpoint for the genre inside the selected range', async () => {
     const { calls } = mockApi(routes('/stats'));
     render(GenrePage);
