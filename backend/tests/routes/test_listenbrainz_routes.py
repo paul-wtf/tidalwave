@@ -160,13 +160,44 @@ async def test_now_playing_uses_merge_aliases(api, token, alice, db_session):
     assert resp.json()["artist"] == "Nova Rail"
 
 
-async def test_single_clears_playing_now(api, token, alice, db_session):
+async def test_single_without_length_clears_playing_now(api, token, alice, db_session):
     client, app = api
     app.dependency_overrides[get_lastfm_client] = lambda: NoLastfm()
     app.state.lastfm_availability.mark_unavailable()
     await _play_now(client, token)
     await client.post(SUBMIT, json={"listen_type": "single", "payload": [_listen()]},
                       headers={"Authorization": f"Token {token}"})
+    assert (await client.get("/stats/now-playing", headers=_cookie(alice.id))).json() is None
+
+
+async def test_single_scrobbled_mid_track_keeps_playing_until_the_track_ends(
+    api, token, alice, monkeypatch
+):
+    client, app = api
+    app.state.lastfm_availability.mark_unavailable()
+    started = int(datetime.now(UTC).timestamp()) - 100
+    await _play_now(client, token)
+    await client.post(
+        SUBMIT,
+        json={"listen_type": "single",
+              "payload": [_listen(started, additional_info={"duration": 200})]},
+        headers={"Authorization": f"Token {token}"},
+    )
+    assert (await client.get("/stats/now-playing", headers=_cookie(alice.id))).json() is not None
+    ended = datetime.fromtimestamp(started + 201, tz=UTC)
+    monkeypatch.setattr(stored_now_playing, "_now", lambda: ended)
+    assert (await client.get("/stats/now-playing", headers=_cookie(alice.id))).json() is None
+
+
+async def test_single_for_a_track_already_over_clears_playing_now(api, token, alice):
+    client, app = api
+    app.state.lastfm_availability.mark_unavailable()
+    await _play_now(client, token)
+    await client.post(
+        SUBMIT,
+        json={"listen_type": "single", "payload": [_listen(T0, additional_info={"duration": 200})]},
+        headers={"Authorization": f"Token {token}"},
+    )
     assert (await client.get("/stats/now-playing", headers=_cookie(alice.id))).json() is None
 
 

@@ -53,9 +53,17 @@ async def clear_if_playing(
         return
     for listen in listens:
         artist, track, _ = await _canonical(session, user_id, listen)
-        if (artist, track) == (playing.artist, playing.track):
-            await session.execute(delete(NowPlaying).where(NowPlaying.user_id == user_id))
-            return
+        if (artist, track) != (playing.artist, playing.track):
+            continue
+        # Scrobblers send a play once it counts, often halfway through the track.
+        if listen.listened_at is not None and listen.duration_sec:
+            ends = listen.listened_at + timedelta(seconds=listen.duration_sec)
+            if ends > _now():
+                playing.expires_at = ends
+                await session.flush()
+                return
+        await session.execute(delete(NowPlaying).where(NowPlaying.user_id == user_id))
+        return
 
 
 async def current(session: AsyncSession, user_id: int) -> NowPlaying | None:
