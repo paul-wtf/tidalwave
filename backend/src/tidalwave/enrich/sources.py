@@ -9,6 +9,7 @@ failed request: nothing is recorded and the item is retried on a later run.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol, TypeVar
@@ -22,8 +23,10 @@ from tidalwave.enrich.matching import (
     Wanted,
     accepts_album,
     pick_length,
+    split_artists,
     wanted_for,
 )
+from tidalwave.enrich.genres import pick_genres
 from tidalwave.lastfm.client import PRO_REQUIRED, LastfmError
 from tidalwave.models.domain import AlbumInfo
 from tidalwave.musicbrainz.client import MusicBrainzRateLimited, ReleaseGroupHit
@@ -32,6 +35,7 @@ log = logging.getLogger(__name__)
 
 _LASTFM_NOT_FOUND = 6
 _LASTFM_RATE_LIMITED = 29
+LASTFM_PAUSE = 0.1
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -43,6 +47,17 @@ class LookupUnavailable(Exception):
 
 def lastfm_unavailable(e: LastfmError) -> bool:
     return e.code in (_LASTFM_RATE_LIMITED, PRO_REQUIRED)
+
+
+async def _ask_lastfm(call: Awaitable[R]) -> R:
+    try:
+        return await call
+    except LastfmError as e:
+        if lastfm_unavailable(e):
+            raise LookupUnavailable(str(e)) from e
+        raise
+    finally:
+        await asyncio.sleep(LASTFM_PAUSE)
 
 
 async def ask_each(
@@ -94,10 +109,8 @@ class LastfmLengths:
 
     async def track_length(self, wanted: Wanted) -> int | None:
         try:
-            return await self._client.get_track_info(wanted.artist, wanted.title)
+            return await _ask_lastfm(self._client.get_track_info(wanted.artist, wanted.title))
         except LastfmError as e:
-            if lastfm_unavailable(e):
-                raise LookupUnavailable(str(e)) from e
             if e.code == _LASTFM_NOT_FOUND:
                 return None
             raise
@@ -147,12 +160,7 @@ class LastfmCovers:
         self._client = client
 
     async def album_cover(self, artist: str, artist_raw: str | None, album: str) -> AlbumInfo:
-        try:
-            return await self._client.get_album_info(artist, album)
-        except LastfmError as e:
-            if lastfm_unavailable(e):
-                raise LookupUnavailable(str(e)) from e
-            raise
+        return await _ask_lastfm(self._client.get_album_info(artist, album))
 
 
 class MusicBrainzCovers:
@@ -206,6 +214,45 @@ class DeezerCovers:
             None,
         )
         return AlbumInfo(image_url=hit.cover_url) if hit is not None else None
+
+
+class GenreSource(Protocol):
+    name: str
+
+    async def artist_genres(self, artist: str) -> list[str] | None: ...
+
+
+class TopTagsClient(Protocol):
+    async def get_artist_top_tags(self, artist: str) -> list[tuple[str, int]]: ...
+
+
+class ArtistGenresClient(Protocol):
+    async def artist_genres(self, name: str) -> list[tuple[str, int]] | None: ...
+
+
+class LastfmGenres:
+    name = "lastfm"
+
+    def __init__(self, client: TopTagsClient) -> None:
+        self._client = client
+
+    async def artist_genres(self, artist: str) -> list[str]:
+        return pick_genres(artist, await _ask_lastfm(self._client.get_artist_top_tags(artist)))
+
+
+class MusicBrainzGenres:
+    name = "musicbrainz"
+
+    def __init__(self, client: ArtistGenresClient) -> None:
+        self._client = client
+
+    async def artist_genres(self, artist: str) -> list[str] | None:
+        first = next(iter(split_artists(artist)), artist)
+        try:
+            votes = await self._client.artist_genres(first)
+        except MusicBrainzRateLimited as e:
+            raise LookupUnavailable("MusicBrainz is rate limiting") from e
+        return pick_genres(first, votes) if votes is not None else None
 
 
 class DeezerLengths:

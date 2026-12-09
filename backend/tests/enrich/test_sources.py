@@ -9,9 +9,11 @@ from tidalwave.enrich.sources import (
     DeezerCovers,
     DeezerLengths,
     LastfmCovers,
+    LastfmGenres,
     LastfmLengths,
     LookupUnavailable,
     MusicBrainzCovers,
+    MusicBrainzGenres,
     MusicBrainzLengths,
 )
 from tidalwave.lastfm.client import LastfmError
@@ -150,6 +152,53 @@ async def test_lastfm_covers_map_unavailable():
 
     with pytest.raises(LookupUnavailable):
         await LastfmCovers(Client()).album_cover("A", None, "One")
+
+
+async def test_lastfm_adapters_pause_between_requests(monkeypatch):
+    slept: list[float] = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr("tidalwave.enrich.sources.asyncio.sleep", fake_sleep)
+
+    class Client:
+        async def get_track_info(self, artist, track):
+            raise LastfmError(6, "not found")
+
+        async def get_album_info(self, artist, album):
+            return AlbumInfo()
+
+        async def get_artist_top_tags(self, artist):
+            return []
+
+    await LastfmLengths(Client()).track_length(W)
+    await LastfmCovers(Client()).album_cover("A", None, "One")
+    await LastfmGenres(Client()).artist_genres("A")
+    assert slept == [0.1, 0.1, 0.1]
+
+
+async def test_lastfm_genres_go_through_pick_genres():
+    class Client:
+        async def get_artist_top_tags(self, artist):
+            return [("Electronic", 100), ("seen live", 80), ("House", 50)]
+
+    assert await LastfmGenres(Client()).artist_genres("Daft Punk") == ["electronic", "house"]
+
+
+async def test_musicbrainz_genres_use_the_first_of_joined_artists():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        async def artist_genres(self, name):
+            self.calls.append(name)
+            return {"Nova Rail": [("Hardstyle", 100), ("edm", 10)]}.get(name)
+
+    client = Client()
+    assert await MusicBrainzGenres(client).artist_genres("Nova Rail, Kite Sun") == ["hardstyle"]
+    assert client.calls == ["Nova Rail"]
+    assert await MusicBrainzGenres(client).artist_genres("Unknown") is None
 
 
 async def test_deezer_adapter_uses_pick_length_and_rate_limit():
