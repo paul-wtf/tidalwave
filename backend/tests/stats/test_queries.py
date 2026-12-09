@@ -1,8 +1,10 @@
 from datetime import UTC, datetime
 
+from sqlalchemy import select
+
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.ingest.repository import upsert_listens
-from tidalwave.models.db import AlbumArt
+from tidalwave.models.db import AlbumArt, Listen
 from tidalwave.models.domain import Scrobble
 from tidalwave.stats.queries import (
     listening_clock,
@@ -69,6 +71,16 @@ async def test_summary_stats_counts_distinct(db_session):
     assert stats["distinct_tracks"] == 3
     assert stats["distinct_albums"] == 0  # all albums NULL
     assert stats["total_seconds"] == 0  # no durations resolved
+    assert stats["unknown_duration_listens"] == 3
+
+
+async def test_summary_counts_listens_without_length(db_session):
+    user = await _seed(db_session)
+    first = (await db_session.execute(select(Listen).where(Listen.user_id == user.id))).scalars().first()
+    first.duration_sec = 200
+    await db_session.flush()
+    stats = await summary_stats(db_session, _scope(user))
+    assert (stats["total_seconds"], stats["unknown_duration_listens"]) == (200, 2)
 
 
 async def test_metrics_over_time_per_day(db_session):

@@ -36,6 +36,7 @@ ACTIVE = ("pending", "running")
 # plays of one song in a row stay apart: each existing listen can absorb at
 # most one imported play.
 DEDUP_WINDOW = timedelta(minutes=10)
+LIVE_SOURCES = ("lastfm", "scrobble")
 BATCH_SIZE = 2000
 STALE_AFTER = timedelta(minutes=10)
 # Zips of JSON shrink to about a tenth; this leaves room for that.
@@ -319,11 +320,12 @@ async def run_import(
 
 async def source_summary(session: AsyncSession, scope: Scope) -> dict:
     """Where the listens in range come from: the imported ones per source, and
-    how many of them are older than the first listen from Last.fm."""
+    how many of them are older than the first live listen (Last.fm or a
+    scrobbler). The keys keep their Last.fm names for the frontend."""
     lastfm_first = (await session.execute(
-        bounded(select(func.min(Listen.played_at)), scope).where(Listen.source == "lastfm")
+        bounded(select(func.min(Listen.played_at)), scope).where(Listen.source.in_(LIVE_SOURCES))
     )).scalar_one()
-    imported = Listen.source != "lastfm"
+    imported = Listen.source.not_in(LIVE_SOURCES)
     before = (
         and_(imported, Listen.played_at < lastfm_first)
         if lastfm_first is not None else imported
