@@ -52,6 +52,7 @@ class MusicBrainzClient:
             f"{self._base}/{path}",
             params={**params, "fmt": "json", "inc": "release-groups"},
             headers={"User-Agent": USER_AGENT},
+            follow_redirects=True,
         )
         if resp.status_code == 503:
             raise MusicBrainzRateLimited

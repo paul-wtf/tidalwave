@@ -104,3 +104,13 @@ async def test_requests_keep_the_minimum_interval(monkeypatch):
         clock["now"] += 0.4
         await client.release_year(RELEASE)
     assert slept == [pytest.approx(0.7)]
+
+
+@respx.mock
+async def test_requests_follow_redirects_of_merged_ids(client):
+    old = "11111111-1111-1111-1111-111111111111"
+    respx.get(f"{BASE}/release/{old}").respond(
+        301, headers={"Location": f"{BASE}/release/{RELEASE}?fmt=json&inc=release-groups"}
+    )
+    respx.get(f"{BASE}/release/{RELEASE}").respond(json={"date": "2004"})
+    assert await client.release_year(old) == 2004
