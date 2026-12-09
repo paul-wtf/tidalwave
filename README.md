@@ -1,12 +1,15 @@
 # tidalwave
 
-**Self-hosted, multi-user listening tracker for Tidal users.** Because Tidal
-exposes no listening-history API, tidalwave works through Last.fm: users connect
-their Last.fm account (which they already use to scrobble from the Tidal app),
-and tidalwave polls `user.getRecentTracks` on a schedule to ingest their history
-into Postgres. A FastAPI backend aggregates the data into per-user stats and
-a SvelteKit dashboard shows them. Access is gated and multi-user from day one:
-each user sees only their own data. See the
+**Self-hosted, multi-user listening tracker for Tidal users.** Tidal has no
+listening-history API, so tidalwave collects plays in two ways. Scrobblers send
+them directly: the ListenBrainz plugin of the TidaLuna client on the desktop and
+Pano Scrobbler on Android post each play to tidalwave with a personal token.
+Users who scrobble from the Tidal app to Last.fm can also connect that account,
+and tidalwave polls `user.getRecentTracks` for as long as Last.fm lets the API
+key read (since 2026-12-01 that needs Last.fm Pro on the key owner's account).
+Sign-in goes through Last.fm either way. A FastAPI backend aggregates the plays
+into per-user stats in Postgres and a SvelteKit dashboard shows them. Access is
+gated and multi-user from day one: each user sees only their own data. See the
 [design spec](docs/superpowers/specs/2026-06-17-tidalwave-listening-tracker-design.md)
 for full background and the
 [stats extensions spec](docs/superpowers/specs/2026-11-06-stats-extensions-design.md)
@@ -24,9 +27,12 @@ for the detail pages and Insights.
 - Insights: on this day, streaks and records, milestones, a listening
   heatmap, a weekday by hour grid, genres, listens by release decade,
   albums played through and discoveries.
-- Genres from Last.fm's artist tags, with a page per genre, and release
-  years from MusicBrainz. Both are fetched a few at a time with every
-  poll.
+- Direct scrobbling: each user creates tokens on the Scrobbling page, one per
+  device, and enters tidalwave's address in TidaLuna or Pano Scrobbler. Plays
+  arrive with their length, and the overview shows the track that is playing.
+- Genres from Last.fm's artist tags or MusicBrainz, with a page per genre,
+  and release years from MusicBrainz. Missing track lengths and album covers
+  come from MusicBrainz and Deezer. The poller fetches a few of each per run.
 - A race of the top ten artists on the Artists page, stepping through the
   selected range.
 - Rolling, calendar and custom ranges, resolved in each user's timezone.
@@ -61,18 +67,19 @@ for the detail pages and Insights.
 ## Architecture
 
 ```
-Tidal app ──scrobbles──► Last.fm ◄──polls──  poller (CronJob)
-                                                   │ upsert
-                                                   ▼
-                                           Postgres (listens)
-                                                   │ aggregates
-                                                   ▼
-                                       FastAPI /stats  ◄──  SvelteKit
+TidaLuna / Pano Scrobbler ──POST /listenbrainz──► FastAPI ──┐
+Tidal app ──scrobbles──► Last.fm ◄──polls── poller (CronJob) ┤ upsert
+                MusicBrainz, Deezer ◄──lookups──┘            ▼
+                                                   Postgres (listens)
+                                                             │ aggregates
+                                                             ▼
+                                          FastAPI /stats ◄── SvelteKit
 ```
 
-Last.fm is the only external dependency the app needs. The poller also asks
-MusicBrainz for album release years, which can be turned off. There is no
-Redis — stats are queried directly from Postgres.
+Scrobblers post to `/listenbrainz` with a token. The poller reads Last.fm while
+it answers, then fills in lengths, covers, genres and release years from
+Last.fm, MusicBrainz and Deezer; each source can be turned off. There is no
+Redis: stats are queried directly from Postgres.
 
 ## Stack
 
