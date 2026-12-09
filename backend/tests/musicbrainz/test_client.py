@@ -2,7 +2,12 @@ import httpx
 import pytest
 import respx
 
-from tidalwave.musicbrainz.client import MusicBrainzClient, MusicBrainzRateLimited
+from tidalwave.enrich.matching import TrackCandidate
+from tidalwave.musicbrainz.client import (
+    MusicBrainzClient,
+    MusicBrainzRateLimited,
+    ReleaseGroupHit,
+)
 
 BASE = "https://mb.test/ws/2"
 RELEASE = "0c0f9ff9-0b07-4d12-8978-6522601eca9d"
@@ -104,3 +109,106 @@ async def test_requests_keep_the_minimum_interval(monkeypatch):
         clock["now"] += 0.4
         await client.release_year(RELEASE)
     assert slept == [pytest.approx(0.7)]
+
+
+@respx.mock
+async def test_requests_follow_redirects_of_merged_ids(client):
+    old = "11111111-1111-1111-1111-111111111111"
+    respx.get(f"{BASE}/release/{old}").respond(
+        301, headers={"Location": f"{BASE}/release/{RELEASE}?fmt=json&inc=release-groups"}
+    )
+    respx.get(f"{BASE}/release/{RELEASE}").respond(json={"date": "2004"})
+    assert await client.release_year(old) == 2004
+
+
+@respx.mock
+async def test_search_recordings_maps_candidates_and_builds_query(client):
+    route = respx.get(f"{BASE}/recording").respond(json={"recordings": [{
+        "title": "Glass Hour", "score": 97, "length": 201480,
+        "artist-credit": [{"name": "Nova Rail", "joinphrase": " & "}, {"name": "Kite Sun"}],
+        "releases": [{"title": "Glass Hour"}, {"title": "Night Drives"}],
+    }, {"title": "Glass Hour", "score": 60, "artist-credit": [{"name": "Nova Rail"}]}]})
+
+    found = await client.search_recordings("Nova Rail, Kite Sun", "Glass Hour (feat. Kite Sun)")
+
+    params = dict(route.calls.last.request.url.params)
+    assert params == {
+        "query": 'recording:"Glass Hour" AND artist:"Nova Rail"', "limit": "5", "fmt": "json",
+    }
+    assert found == [
+        TrackCandidate(
+            title="Glass Hour", artists=("Nova Rail", "Kite Sun"),
+            albums=("Glass Hour", "Night Drives"), length_sec=201, score=97, full_credits=True,
+        ),
+        TrackCandidate(
+            title="Glass Hour", artists=("Nova Rail",), albums=(), length_sec=None, score=60,
+            full_credits=True,
+        ),
+    ]
+
+
+@respx.mock
+async def test_search_escapes_lucene_syntax(client):
+    route = respx.get(f"{BASE}/recording").respond(json={"recordings": []})
+    await client.search_recordings('AC/DC', 'Who? "Me": (Live)!')
+    assert route.calls.last.request.url.params["query"] == (
+        'recording:"Who\\? \\"Me\\"\\: \\(Live\\)\\!" AND artist:"AC\\/DC"'
+    )
+
+
+@respx.mock
+async def test_search_release_groups_maps_hits(client):
+    route = respx.get(f"{BASE}/release-group").respond(json={"release-groups": [{
+        "id": "rg-1", "title": "Glass Hour", "score": 100,
+        "artist-credit": [{"name": "Nova Rail"}],
+        "releases": [{"id": "rel-1"}, {"id": "rel-2"}],
+    }]})
+
+    hits = await client.search_release_groups("Nova Rail, Kite Sun", "Glass Hour (Deluxe)")
+
+    assert route.calls.last.request.url.params["query"] == (
+        'releasegroup:"Glass Hour \\(Deluxe\\)" AND artist:"Nova Rail"'
+    )
+    assert hits == [ReleaseGroupHit(
+        id="rg-1", title="Glass Hour", artists=("Nova Rail",), release_id="rel-1",
+    )]
+
+
+@respx.mock
+async def test_artist_genres_scales_counts(client):
+    respx.get(f"{BASE}/artist").respond(json={"artists": [
+        {"id": "a-2", "name": "Nova Rails", "score": 100},
+        {"id": "a-1", "name": "Nova Rail", "score": 90},
+    ]})
+    lookup = respx.get(f"{BASE}/artist/a-1").respond(json={
+        "genres": [{"name": "hardstyle", "count": 4}, {"name": "edm", "count": 2},
+                   {"name": "rawstyle", "count": 1}],
+        "tags": [{"name": "ignored", "count": 9}],
+    })
+
+    assert await client.artist_genres("Nova Rail") == [
+        ("hardstyle", 100), ("edm", 50), ("rawstyle", 25),
+    ]
+    assert lookup.calls.last.request.url.params["inc"] == "genres tags"
+
+
+@respx.mock
+async def test_artist_genres_falls_back_to_tags(client):
+    respx.get(f"{BASE}/artist").respond(json={"artists": [{"id": "a-1", "name": "Nova Rail"}]})
+    respx.get(f"{BASE}/artist/a-1").respond(json={
+        "genres": [], "tags": [{"name": "synthwave", "count": 3}],
+    })
+    assert await client.artist_genres("Nova Rail") == [("synthwave", 100)]
+
+
+@respx.mock
+async def test_artist_genres_none_without_exact_name(client):
+    respx.get(f"{BASE}/artist").respond(json={"artists": [{"id": "a-2", "name": "Nova Rails"}]})
+    assert await client.artist_genres("Nova Rail") is None
+
+
+@respx.mock
+async def test_search_503_raises_rate_limited(client):
+    respx.get(f"{BASE}/recording").respond(503)
+    with pytest.raises(MusicBrainzRateLimited):
+        await client.search_recordings("Nova Rail", "Glass Hour")

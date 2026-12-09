@@ -9,7 +9,7 @@ def test_tables_registered():
     assert names == {
         "users", "listens", "sync_state", "shares", "track_durations", "album_art", "artist_tags",
         "album_years", "allowlist_entries", "compare_invites", "compare_pairs", "artist_merges",
-        "album_merges", "track_merges", "imports",
+        "album_merges", "track_merges", "imports", "scrobble_tokens", "now_playing",
     }
 
 

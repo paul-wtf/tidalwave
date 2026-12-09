@@ -32,11 +32,17 @@ class Settings(BaseSettings):
     # searches an item on every streaming service at once.
     linkhop_url: str = ""
 
-    # Release years are looked up here, at most this many albums per poll run.
-    # MusicBrainz allows one request per second, so the budget bounds how long
-    # a run takes. 0 turns the lookups off.
+    # Track lengths, covers, genres and release years are looked up here. The
+    # budget is the number of requests per kind of lookup in one poll run (for
+    # release years: albums). MusicBrainz allows one request per second, so the
+    # budget bounds how long a run takes. 0 turns the lookups off.
     musicbrainz_url: str = "https://musicbrainz.org/ws/2"
-    musicbrainz_budget: int = Field(default=30, ge=0)
+    musicbrainz_budget: int = Field(default=20, ge=0)
+
+    # Fallback for track lengths and covers that MusicBrainz does not know:
+    # at most this many items per kind of lookup in one poll run. 0 turns it off.
+    deezer_url: str = "https://api.deezer.com"
+    deezer_budget: int = Field(default=50, ge=0)
 
     # Largest history file a user may upload. The Ingress in front of the
     # backend has to let bodies of this size through.

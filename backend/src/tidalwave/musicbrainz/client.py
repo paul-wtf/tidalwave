@@ -3,9 +3,12 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from dataclasses import dataclass
 from importlib.metadata import version
 
 import httpx
+
+from tidalwave.enrich.matching import TrackCandidate, bare_title, name_key, split_artists
 
 # MusicBrainz blocks clients that do not say who they are and how to reach them.
 USER_AGENT = f"tidalwave/{version('tidalwave')} (https://github.com/paul-wtf/tidalwave)"
@@ -50,8 +53,9 @@ class MusicBrainzClient:
         self._last_request = time.monotonic()
         resp = await self._http.get(
             f"{self._base}/{path}",
-            params={**params, "fmt": "json", "inc": "release-groups"},
+            params={**params, "fmt": "json"},
             headers={"User-Agent": USER_AGENT},
+            follow_redirects=True,
         )
         if resp.status_code == 503:
             raise MusicBrainzRateLimited
@@ -62,13 +66,109 @@ class MusicBrainzClient:
 
     async def release_year(self, release_mbid: str) -> int | None:
         """Year the album of this release first came out, or None if unknown."""
-        data = await self._get(f"release/{release_mbid}", {})
+        data = await self._get(f"release/{release_mbid}", {"inc": "release-groups"})
         return _release_year(data) if data is not None else None
 
     async def track_release_year(self, track_mbid: str) -> int | None:
         """Earliest year among the releases that hold this track id."""
-        data = await self._get("release", {"track": track_mbid})
+        data = await self._get("release", {"track": track_mbid, "inc": "release-groups"})
         if data is None:
             return None
         years = [y for r in data.get("releases", []) if (y := _release_year(r)) is not None]
         return min(years) if years else None
+
+    async def _search(self, entity: str, query: str) -> list[dict]:
+        data = await self._get(entity, {"query": query, "limit": str(SEARCH_LIMIT)})
+        if data is None:
+            return []
+        key = "release-groups" if entity == "release-group" else f"{entity}s"
+        return list(data.get(key) or [])
+
+    async def search_recordings(self, artist: str, title: str) -> list[TrackCandidate]:
+        hits = await self._search(
+            "recording",
+            f'recording:"{_escape(bare_title(title))}" AND artist:"{_escape(_first(artist))}"',
+        )
+        return [
+            TrackCandidate(
+                title=str(hit.get("title") or ""),
+                artists=_credited(hit),
+                albums=tuple(str(r.get("title") or "") for r in hit.get("releases") or []),
+                length_sec=int(hit["length"]) // 1000 if hit.get("length") else None,
+                score=int(hit.get("score") or 0),
+                full_credits=True,
+            )
+            for hit in hits
+        ]
+
+    async def search_release_groups(self, artist: str, album: str) -> list[ReleaseGroupHit]:
+        hits = await self._search(
+            "release-group",
+            f'releasegroup:"{_escape(album)}" AND artist:"{_escape(_first(artist))}"',
+        )
+        return [
+            ReleaseGroupHit(
+                id=str(hit["id"]),
+                title=str(hit.get("title") or ""),
+                artists=_credited(hit),
+                release_id=next((str(r["id"]) for r in hit.get("releases") or []), None),
+            )
+            for hit in hits
+            if hit.get("id")
+        ]
+
+    async def artist_genres(self, name: str) -> list[tuple[str, int]] | None:
+        """Genres of the artist with exactly this name, counts scaled so the
+        strongest is 100. None when MusicBrainz has no artist of that name."""
+        hits = await self._search("artist", f'artist:"{_escape(name)}"')
+        wanted = name_key(name)
+        match = next(
+            (
+                h for h in sorted(hits, key=lambda h: int(h.get("score") or 0), reverse=True)
+                if h.get("id") and name_key(str(h.get("name") or "")) == wanted
+            ),
+            None,
+        )
+        if match is None:
+            return None
+        data = await self._get(f"artist/{match['id']}", {"inc": "genres tags"})
+        if data is None:
+            return None
+        votes = [
+            (str(g["name"]), int(g.get("count") or 0))
+            for g in (data.get("genres") or data.get("tags") or [])
+            if g.get("name")
+        ]
+        top = max((count for _, count in votes), default=0)
+        if top <= 0:
+            return []
+        votes.sort(key=lambda v: v[1], reverse=True)
+        return [(genre, round(100 * count / top)) for genre, count in votes]
+
+
+SEARCH_LIMIT = 5
+_LUCENE_SPECIAL = set('+-&|!(){}[]^"~*?:\\/')
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseGroupHit:
+    id: str
+    title: str
+    artists: tuple[str, ...]
+    release_id: str | None
+
+
+def _escape(text: str) -> str:
+    return "".join(f"\\{ch}" if ch in _LUCENE_SPECIAL else ch for ch in text)
+
+
+def _first(artist: str) -> str:
+    return next(iter(split_artists(artist)), artist)
+
+
+def _credited(hit: dict) -> tuple[str, ...]:
+    return tuple(
+        str(credit.get("name") or "")
+        for credit in hit.get("artist-credit") or []
+        if isinstance(credit, dict) and credit.get("name")
+    )

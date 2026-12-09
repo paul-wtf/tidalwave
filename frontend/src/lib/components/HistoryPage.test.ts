@@ -93,4 +93,19 @@ describe('HistoryPage', () => {
       expect(seen.some((u) => u.startsWith('GET /shared/TOK/recent') && u.includes('source=spotify'))).toBe(true)
     );
   });
+
+  it('offers listens from scrobblers as a source', async () => {
+    const seen = stubFetch((_, url) => {
+      if (url.startsWith('/shared/TOK/recent')) {
+        return Response.json([row(1, '2026-12-05T10:00:00Z', { track: 'Glass Hour', source: 'scrobble' })]);
+      }
+    });
+
+    render(HistoryPage, { token: 'TOK' });
+    await screen.findByText('Glass Hour');
+    await userEvent.selectOptions(screen.getByLabelText('Source'), 'Scrobbler');
+    await waitFor(() =>
+      expect(seen.some((u) => u.includes('source=scrobble'))).toBe(true)
+    );
+  });
 });

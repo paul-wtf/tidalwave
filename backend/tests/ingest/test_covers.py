@@ -1,24 +1,27 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.lastfm.client import LastfmError
+from tidalwave.enrich.sources import LookupUnavailable
 from tidalwave.ingest.covers import fill_missing_covers
 from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumArt
 from tidalwave.models.domain import AlbumInfo, Scrobble
 
 
-class FakeAlbumClient:
-    def __init__(self, covers):
-        self.covers = covers
-        self.calls: list[tuple[str, str]] = []
+class FakeCovers:
+    def __init__(self, name, covers=None, *, fail=None):
+        self.name = name
+        self.covers = covers or {}
+        self.fail = fail or {}
+        self.asked: list[tuple[str, str | None, str]] = []
 
-    async def get_album_info(self, artist, album):
-        self.calls.append((artist, album))
-        val = self.covers.get((artist, album))
-        return val if isinstance(val, AlbumInfo) else AlbumInfo(image_url=val)
+    async def album_cover(self, artist, artist_raw, album):
+        self.asked.append((artist, artist_raw, album))
+        if (artist, album) in self.fail:
+            raise self.fail[(artist, album)]
+        return self.covers.get((artist, album))
 
 
 def _sc(artist, album, ts):
@@ -26,147 +29,99 @@ def _sc(artist, album, ts):
                     played_at=datetime.fromtimestamp(ts, tz=UTC))
 
 
-async def test_fill_missing_covers_writes_null_rows_and_respects_budget(db_session):
+async def _setup(db_session, *scrobbles):
     user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(db_session, user.id, [
-        _sc("A", "One", 0),
-        _sc("A", "One", 10),
-        _sc("B", "Two", 20),
-        _sc("C", None, 30),
-    ])
-    client = FakeAlbumClient({("A", "One"): "https://img/one.jpg"})
+    await upsert_listens(db_session, user.id, list(scrobbles))
+    return user
 
-    written = await fill_missing_covers(db_session, client)
 
-    assert written == 2
-    assert sorted(client.calls) == [("A", "One"), ("B", "Two")]
+async def _art(db_session):
     rows = (await db_session.execute(select(AlbumArt))).scalars().all()
-    assert {(r.artist, r.album): r.image_url for r in rows} == {
-        ("A", "One"): "https://img/one.jpg",
-        ("B", "Two"): None,
+    return {
+        (r.artist, r.album): (r.image_url, r.mbid, r.track_count, sorted(r.sources_asked))
+        for r in rows
     }
 
-    again = await fill_missing_covers(db_session, client)
-    assert again == 0
-    assert len(client.calls) == 2
 
-    await upsert_listens(db_session, user.id, [_sc("D", "Three", 40), _sc("E", "Four", 50)])
-    limited = await fill_missing_covers(db_session, client, max_albums=1)
-    assert limited == 1
-    assert len(client.calls) == 3
+async def test_cover_from_second_source_fills_missing_image(db_session):
+    await _setup(db_session, _sc("A", "One", 0), _sc("B", "Two", 10), _sc("C", None, 20))
+    lastfm = FakeCovers("lastfm", {("A", "One"): AlbumInfo(image_url="https://lfm/one.jpg"),
+                                   ("B", "Two"): AlbumInfo(mbid="rel-2", track_count=9)})
+    deezer = FakeCovers("deezer", {("B", "Two"): AlbumInfo(image_url="https://dz/two.jpg")})
 
+    written = await fill_missing_covers(db_session, [lastfm, deezer])
 
-class FlakyClient:
-    def __init__(self, errors):
-        self.errors = errors
-        self.calls: list[tuple[str, str]] = []
-
-    async def get_album_info(self, artist, album):
-        self.calls.append((artist, album))
-        err = self.errors.get((artist, album))
-        if err is not None:
-            raise err
-        return AlbumInfo(image_url="https://img/ok.jpg")
+    assert written == 3
+    assert await _art(db_session) == {
+        ("A", "One"): ("https://lfm/one.jpg", None, None, ["lastfm"]),
+        ("B", "Two"): ("https://dz/two.jpg", "rel-2", 9, ["deezer", "lastfm"]),
+    }
+    assert [a for _, _, a in deezer.asked] == ["Two"]
 
 
-async def _seed(db_session, pairs):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(
-        db_session, user.id, [_sc(a, b, i * 10) for i, (a, b) in enumerate(pairs)]
-    )
-
-
-async def test_transient_error_writes_no_row_and_is_retried(db_session):
-    await _seed(db_session, [("A", "One"), ("B", "Two")])
-    client = FlakyClient({("A", "One"): RuntimeError("boom")})
-
-    assert await fill_missing_covers(db_session, client) == 1
-    rows = (await db_session.execute(select(AlbumArt))).scalars().all()
-    assert [(r.artist, r.album) for r in rows] == [("B", "Two")]
-
-    client.errors.clear()
-    client.calls.clear()
-    assert await fill_missing_covers(db_session, client) == 1
-    assert client.calls == [("A", "One")]
-
-
-async def test_lastfm_error_other_than_rate_limit_is_skipped(db_session):
-    await _seed(db_session, [("A", "One"), ("B", "Two")])
-    client = FlakyClient({("A", "One"): LastfmError(11, "Service offline")})
-    client.errors[("A", "One")] = LastfmError(11, "Service offline")
-
-    assert await fill_missing_covers(db_session, client) == 1
-    assert len(client.calls) == 2
-
-
-async def test_rate_limit_stops_the_run(db_session):
-    await _seed(db_session, [("A", "One"), ("B", "Two"), ("C", "Three")])
-    client = FlakyClient({})
-    first = None
-
-    async def limited(artist, album):
-        nonlocal first
-        client.calls.append((artist, album))
-        if first is None:
-            first = (artist, album)
-            return AlbumInfo(image_url="https://img/ok.jpg")
-        raise LastfmError(29, "Rate limit exceeded")
-
-    client.get_album_info = limited  # type: ignore[method-assign]
-    assert await fill_missing_covers(db_session, client) == 1
-    assert len(client.calls) == 2
-    assert len((await db_session.execute(select(AlbumArt))).scalars().all()) == 1
-
-
-async def test_budgeted_pick_rotates_past_albums_that_keep_failing(db_session, monkeypatch):
-    async def no_sleep(_):
-        return None
-
-    monkeypatch.setattr("tidalwave.ingest.covers.asyncio.sleep", no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(db_session, user.id, [
-        *[_sc("Bad", f"Broken {i}", i) for i in range(30)],
-        _sc("Good", "Fine", 100),
-    ])
-
-    class Client:
-        async def get_album_info(self, artist, album):
-            if artist == "Bad":
-                raise LastfmError(7, "boom")
-            return AlbumInfo(image_url="https://img/fine.jpg")
-
-    await db_session.execute(text("SELECT setseed(0.42)"))
-    for _ in range(300):
-        if await fill_missing_covers(db_session, Client(), max_albums=3):
-            break
-    else:
-        raise AssertionError("the good album was never picked")
-
-
-async def test_fill_missing_covers_prioritizes_most_listened_and_saves_album_meta(
-    db_session, monkeypatch
-):
-    async def no_sleep(_):
-        return None
-
-    monkeypatch.setattr("tidalwave.ingest.covers.asyncio.sleep", no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(db_session, user.id, [
-        *[_sc("Top", "Favorite", i * 10) for i in range(5)],
-        _sc("Rare", "Once", 1000),
-    ])
-    client = FakeAlbumClient({
-        ("Top", "Favorite"): AlbumInfo(
-            image_url="https://img/fav.jpg",
-            mbid="11111111-1111-1111-1111-111111111111",
-            track_count=12,
-        ),
-        ("Rare", "Once"): AlbumInfo(image_url="https://img/rare.jpg"),
+async def test_existing_mbid_is_kept(db_session):
+    await _setup(db_session, _sc("A", "One", 0))
+    db_session.add(AlbumArt(artist="A", album="One", image_url=None, mbid="keep",
+                            sources_asked=["lastfm"]))
+    await db_session.flush()
+    musicbrainz = FakeCovers("musicbrainz", {
+        ("A", "One"): AlbumInfo(image_url="https://caa/rg/front-250", mbid="other"),
     })
 
-    assert await fill_missing_covers(db_session, client, max_albums=1) == 1
-    assert client.calls == [("Top", "Favorite")]
-    row = (await db_session.execute(select(AlbumArt))).scalar_one()
-    assert (row.image_url, row.mbid, row.track_count) == (
-        "https://img/fav.jpg", "11111111-1111-1111-1111-111111111111", 12
-    )
+    await fill_missing_covers(db_session, [musicbrainz])
+
+    assert await _art(db_session) == {
+        ("A", "One"): ("https://caa/rg/front-250", "keep", None, ["lastfm", "musicbrainz"]),
+    }
+
+
+async def test_albums_with_a_cover_are_not_asked(db_session):
+    await _setup(db_session, _sc("A", "One", 0))
+    db_session.add(AlbumArt(artist="A", album="One", image_url="https://have.jpg"))
+    await db_session.flush()
+    source = FakeCovers("deezer")
+
+    assert await fill_missing_covers(db_session, [source]) == 0
+    assert source.asked == []
+
+
+async def test_unknown_album_is_recorded_and_not_asked_again(db_session):
+    await _setup(db_session, _sc("A", "One", 0))
+    source = FakeCovers("deezer")
+
+    await fill_missing_covers(db_session, [source])
+    await fill_missing_covers(db_session, [source])
+
+    assert len(source.asked) == 1
+    assert await _art(db_session) == {("A", "One"): (None, None, None, ["deezer"])}
+
+
+async def test_unavailable_stops_only_that_source(db_session):
+    await _setup(db_session, _sc("A", "One", 0), _sc("B", "Two", 10))
+    broken = FakeCovers("lastfm", fail={("A", "One"): LookupUnavailable("Pro Required"),
+                                        ("B", "Two"): LookupUnavailable("Pro Required")})
+    fallback = FakeCovers("deezer")
+
+    await fill_missing_covers(db_session, [broken, fallback])
+
+    assert len(broken.asked) == 1
+    assert len(fallback.asked) == 2
+
+
+async def test_budget_limits_items_per_source(db_session):
+    await _setup(db_session, *[_sc("A", f"Album {i}", i) for i in range(4)])
+    capped = FakeCovers("musicbrainz")
+
+    await fill_missing_covers(db_session, [capped], budgets={"musicbrainz": 3})
+
+    assert len(capped.asked) == 3
+
+
+async def test_raw_artist_is_passed_along(db_session):
+    user = await upsert_user_from_session(db_session, "bob", "sk", mode="open", allowlist=[])
+    await upsert_listens(db_session, user.id, [_sc("A, B", "One", 0)], aliases={"A, B": "A"})
+    source = FakeCovers("deezer")
+
+    await fill_missing_covers(db_session, [source])
+
+    assert source.asked == [("A", "A, B", "One")]

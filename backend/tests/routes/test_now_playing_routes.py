@@ -119,6 +119,20 @@ async def test_now_playing_is_null_when_last_fm_fails(api, alice, error):
     assert len(fake.calls) == 1
 
 
+async def test_now_playing_skips_lastfm_after_error_33(api, alice, monkeypatch):
+    client, app = api
+    fake = _use(app, FakeLastfm(error=LastfmError(33, "Pro Required")))
+    clock = [1000.0]
+    monkeypatch.setattr(now_playing_module, "_clock", lambda: clock[0])
+
+    assert (await client.get("/stats/now-playing", headers=_auth(alice.id))).json() is None
+    clock[0] += now_playing_module.NOW_PLAYING_TTL + 1
+    assert (await client.get("/stats/now-playing", headers=_auth(alice.id))).json() is None
+
+    assert len(fake.calls) == 1
+    assert not app.state.lastfm_availability.available()
+
+
 async def test_now_playing_skips_disconnected_users(api, alice, db_session):
     client, app = api
     alice.disconnected = True

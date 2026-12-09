@@ -91,3 +91,28 @@ async def test_ingest_stores_merged_spellings_under_their_canonical_name(db_sess
         select(AlbumArt.artist).where(AlbumArt.album == "Boxer").order_by(AlbumArt.artist)
     )).scalars().all()
     assert covers == ["National", "The National"]
+
+
+async def test_lastfm_scrobble_covered_by_direct_scrobble_is_skipped(db_session):
+    from tidalwave.scrobble.submissions import SubmittedListen, store_listens
+    from tidalwave.scrobble.tokens import create_token
+
+    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    token, _ = await create_token(db_session, user.id, None)
+    await store_listens(db_session, user.id, token.id, [SubmittedListen(
+        artist="Nova Rail", track="Glass Hour", album=None,
+        listened_at=datetime.fromtimestamp(1000, tz=UTC), duration_sec=201,
+        track_mbid=None, album_mbid=None, artist_mbid=None,
+    )])
+    page = RecentTracksPage((
+        Scrobble(artist="Nova Rail, Kite Sun", track_title="Glass Hour (feat. Kite Sun)",
+                 album=None, played_at=datetime.fromtimestamp(1030, tz=UTC)),
+        Scrobble(artist="Nova Rail", track_title="Paper Crown", album=None,
+                 played_at=datetime.fromtimestamp(1300, tz=UTC)),
+    ), page=1, total_pages=1)
+
+    assert await ingest_user(db_session, FakeClient({1: page}), user) == 1
+    titles = (await db_session.execute(
+        select(Listen.track_title, Listen.source).order_by(Listen.played_at)
+    )).all()
+    assert [tuple(t) for t in titles] == [("Glass Hour", "scrobble"), ("Paper Crown", "lastfm")]

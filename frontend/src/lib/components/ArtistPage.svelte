@@ -86,7 +86,7 @@
       image={detail.image_url}
       stats={[
         { label: 'Listens', value: detail.listens },
-        { label: 'Time listened', ...durationStat(detail.listens, detail.seconds) },
+        { label: 'Time listened', ...durationStat(detail.listens, detail.seconds, detail.unknown_duration_listens) },
         { label: 'Rank', value: detail.rank == null ? '–' : `#${formatCount(detail.rank)}` },
         { label: 'First listen', value: formatLongDate(detail.first_listen, tz), compact: true },
         { label: 'Last listen', value: formatLongDate(detail.last_listen, tz), compact: true }

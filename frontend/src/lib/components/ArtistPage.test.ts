@@ -51,6 +51,15 @@ describe('ArtistPage', () => {
       'href', '/track?artist=Daft+Punk&track=Aerodynamic');
   });
 
+  it('says how many listens have no known length', async () => {
+    mockApi({
+      ...routes('/stats'),
+      '/stats/artist': { ...detail('Daft Punk'), unknown_duration_listens: 34 }
+    });
+    render(ArtistPage);
+    expect(await screen.findByText('34 without a known length')).toBeInTheDocument();
+  });
+
   it('shows a dash while durations resolve', async () => {
     mockApi({ ...routes('/stats'), '/stats/artist': { ...detail('Daft Punk'), seconds: 0 } });
     render(ArtistPage);

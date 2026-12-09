@@ -1,8 +1,10 @@
 from datetime import UTC, datetime
 
+from sqlalchemy import select
+
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.ingest.repository import upsert_listens
-from tidalwave.models.db import AlbumArt
+from tidalwave.models.db import AlbumArt, Listen
 from tidalwave.models.domain import Scrobble
 from tidalwave.stats.details import album_detail, artist_detail, track_detail
 from tidalwave.stats.queries import top_artists, top_tracks
@@ -35,6 +37,25 @@ async def test_artist_detail_counts_range_but_first_listen_all_time(db_session):
     assert d["rank"] == 1
     assert d["first_listen"] == datetime(2024, 1, 1, tzinfo=UTC).isoformat()
     assert d["last_listen"] == datetime(2024, 9, 1, tzinfo=UTC).isoformat()
+
+
+async def test_details_count_listens_without_a_length(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [
+        _s("A", "t", datetime(2024, 1, 1, tzinfo=UTC), album="R"),
+        _s("A", "t", datetime(2024, 2, 1, tzinfo=UTC), album="R"),
+    ])
+    first = (await db_session.execute(select(Listen).order_by(Listen.played_at))).scalars().first()
+    first.duration_sec = 200
+    await db_session.flush()
+    scope = _scope(user)
+
+    for detail in (
+        await artist_detail(db_session, scope, "A"),
+        await album_detail(db_session, scope, "A", "R"),
+        await track_detail(db_session, scope, "A", "t"),
+    ):
+        assert (detail["seconds"], detail["unknown_duration_listens"]) == (200, 1)
 
 
 async def test_artist_detail_rank_matches_top_list(db_session):

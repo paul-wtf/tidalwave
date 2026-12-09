@@ -37,9 +37,19 @@ spec:
                 - name: TIDALWAVE_LOG_LEVEL
                   value: {{ .Values.config.logLevel | quote }}
                 - name: TIDALWAVE_MUSICBRAINZ_BUDGET
+                  {{- if hasKey .Values.poller "releaseYearBudget" }}
                   value: {{ .Values.poller.releaseYearBudget | quote }}
+                  {{- else }}
+                  value: {{ .Values.poller.musicbrainzBudget | quote }}
+                  {{- end }}
                 {{- with .Values.poller.musicbrainzUrl }}
                 - name: TIDALWAVE_MUSICBRAINZ_URL
+                  value: {{ . | quote }}
+                {{- end }}
+                - name: TIDALWAVE_DEEZER_BUDGET
+                  value: {{ .Values.poller.deezerBudget | quote }}
+                {{- with .Values.poller.deezerUrl }}
+                - name: TIDALWAVE_DEEZER_URL
                   value: {{ . | quote }}
                 {{- end }}
 {{- end }}

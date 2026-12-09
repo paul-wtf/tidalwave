@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
@@ -31,6 +31,28 @@ describe('UserMenu', () => {
     render(UserMenu);
     await userEvent.click(screen.getByRole('button', { name: /paul/ }));
     expect(screen.getByText('Synced 3 min ago')).toBeInTheDocument();
+  });
+
+  it('links to the scrobbling page', async () => {
+    auth.set({ user: me(), loading: false });
+    render(UserMenu);
+    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    expect(screen.getByRole('link', { name: 'Scrobbling' })).toHaveAttribute('href', '/scrobbling');
+  });
+
+  it('points to scrobbling when Last.fm no longer lets tidalwave read', async () => {
+    auth.set({ user: me(), loading: false });
+    mockApi({ 'POST /auth/sync': { ...me(), added: 0, sync_status: 'unavailable' } });
+    render(UserMenu);
+    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent(
+      'Last.fm no longer lets tidalwave read your listens. Set up scrobbling instead.'
+    );
+    expect(within(note).getByRole('link', { name: 'Set up scrobbling' })).toHaveAttribute(
+      'href', '/scrobbling'
+    );
   });
 
   it('closes on Escape', async () => {

@@ -7,6 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tidalwave.config import Settings
+from tidalwave.lastfm.availability import LastfmAvailability
 from tidalwave.lastfm.client import LastfmClient
 
 
@@ -24,6 +25,10 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     return request.app.state.session_factory
+
+
+def get_lastfm_availability(request: Request) -> LastfmAvailability:
+    return request.app.state.lastfm_availability
 
 
 def get_lastfm_client(

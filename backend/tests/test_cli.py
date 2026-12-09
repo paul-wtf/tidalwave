@@ -39,44 +39,104 @@ def test_weekly_report_cli_registered():
     assert _scripts()["tidalwave-weekly-report"] == "tidalwave.cli:weekly_report"
 
 
-async def test_poll_saves_the_lastfm_work_before_it_asks_musicbrainz(monkeypatch):
-    events: list[object] = []
+def test_backfill_enrichment_cli_registered():
+    assert callable(cli.backfill_enrichment)
+    assert _scripts()["tidalwave-backfill-enrichment"] == "tidalwave.cli:backfill_enrichment"
 
-    class Session:
-        async def commit(self):
-            events.append("commit")
 
-        async def __aenter__(self):
-            return self
+class _Session:
+    def __init__(self, events):
+        self.events = events
 
-        async def __aexit__(self, *exc):
-            return None
+    async def commit(self):
+        self.events.append("commit")
 
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return None
+
+
+def _record_steps(monkeypatch, events, report=None):
     def step(name, result=0):
-        async def run(session, client, **kwargs):
-            events.append((name, kwargs) if name == "years" else name)
+        async def run(session, sources, **kwargs):
+            if name == "poll":
+                events.append("poll")
+                return report or {}
             if name == "years":
-                events.append(client._base)
+                events.append(("years", sources._base, kwargs))
+            else:
+                events.append((name, [s.name for s in sources], kwargs))
             return result
 
         return run
 
+    monkeypatch.setattr(cli, "make_engine", lambda settings: None)
+    monkeypatch.setattr(cli, "make_session_factory", lambda engine: lambda: _Session(events))
+    monkeypatch.setattr(cli, "poll_all_users", step("poll"))
+    monkeypatch.setattr(cli, "fill_missing_durations", step("lengths"))
+    monkeypatch.setattr(cli, "fill_missing_covers", step("covers"))
+    monkeypatch.setattr(cli, "fill_missing_artist_tags", step("genres"))
+    monkeypatch.setattr(cli, "fill_missing_album_years", step("years"))
+
+
+async def test_poll_runs_the_chains_in_order_and_commits_after_each(monkeypatch):
+    events: list[object] = []
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_URL", "http://mirror.test/ws/2")
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_BUDGET", "7")
-    monkeypatch.setattr(cli, "make_engine", lambda settings: None)
-    monkeypatch.setattr(cli, "make_session_factory", lambda engine: Session)
-    monkeypatch.setattr(cli, "poll_all_users", step("poll", {}))
-    monkeypatch.setattr(cli, "fill_missing_durations", step("durations"))
-    monkeypatch.setattr(cli, "fill_missing_covers", step("covers"))
-    monkeypatch.setattr(cli, "fill_missing_artist_tags", step("tags"))
-    monkeypatch.setattr(cli, "fill_missing_album_years", step("years"))
+    _record_steps(monkeypatch, events)
 
     await cli._poll()
 
+    chain = ["lastfm", "musicbrainz", "deezer"]
+    budgets = {"budgets": {"lastfm": 50, "musicbrainz": 7, "deezer": 50}}
     assert events == [
-        "poll", "durations", "covers", "tags", "commit",
-        ("years", {"max_albums": 7}), "http://mirror.test/ws/2", "commit",
+        "poll", "commit",
+        ("lengths", chain, {**budgets, "user_id": None}), "commit",
+        ("covers", chain, budgets), "commit",
+        ("genres", ["lastfm", "musicbrainz"],
+         {"budgets": {"lastfm": 50, "musicbrainz": 3, "deezer": 50}}), "commit",
+        ("years", "http://mirror.test/ws/2", {"max_albums": 7}), "commit",
     ]
+
+
+async def test_zero_budget_leaves_source_out(monkeypatch):
+    events: list[object] = []
+    monkeypatch.setenv("TIDALWAVE_DEEZER_BUDGET", "0")
+    monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_BUDGET", "0")
+    _record_steps(monkeypatch, events)
+
+    await cli._poll()
+
+    assert [e[1] for e in events if isinstance(e, tuple) and e[0] != "years"] == [
+        ["lastfm"], ["lastfm"], ["lastfm"],
+    ]
+    assert not any(isinstance(e, tuple) and e[0] == "years" for e in events)
+
+
+async def test_unavailable_lastfm_is_left_out_of_enrichment(monkeypatch):
+    events: list[object] = []
+    _record_steps(monkeypatch, events, report={"a": "unavailable", "b": "unavailable"})
+
+    await cli._poll()
+
+    assert events[2] == (
+        "lengths", ["musicbrainz", "deezer"],
+        {"budgets": {"lastfm": 50, "musicbrainz": 20, "deezer": 50}, "user_id": None},
+    )
+
+
+async def test_backfill_enrichment_runs_without_budgets(monkeypatch):
+    events: list[object] = []
+    _record_steps(monkeypatch, events)
+
+    await cli._backfill_enrichment()
+
+    assert events[0] == (
+        "lengths", ["lastfm", "musicbrainz", "deezer"], {"budgets": None, "user_id": None}
+    )
+    assert ("years", "https://musicbrainz.org/ws/2", {"max_albums": None}) in events
 
 
 @respx.mock

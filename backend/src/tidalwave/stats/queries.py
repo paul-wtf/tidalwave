@@ -10,7 +10,7 @@ from tidalwave.models.db import AlbumArt, ArtistTags, Listen
 from tidalwave.stats.scope import Scope, _aware, iso_in
 
 SortBy = Literal["listens", "time"]
-ListenSource = Literal["lastfm", "spotify", "listenbrainz", "apple_music", "tidal"]
+ListenSource = Literal["lastfm", "scrobble", "spotify", "listenbrainz", "apple_music", "tidal"]
 
 
 def _escape_like(value: str) -> str:
@@ -232,6 +232,9 @@ async def summary_stats(session: AsyncSession, scope: Scope) -> dict:
             func.count(distinct(tuple_(Listen.artist, Listen.track_title))).label("distinct_tracks"),
             _distinct_albums().label("distinct_albums"),
             func.coalesce(func.sum(Listen.duration_sec), 0).label("total_seconds"),
+            func.count()
+            .filter(Listen.duration_sec.is_(None))
+            .label("unknown_duration_listens"),
         ),
         scope,
     )
@@ -242,6 +245,7 @@ async def summary_stats(session: AsyncSession, scope: Scope) -> dict:
         "distinct_tracks": int(row.distinct_tracks),
         "distinct_albums": int(row.distinct_albums),
         "total_seconds": int(row.total_seconds),
+        "unknown_duration_listens": int(row.unknown_duration_listens),
     }
 
 

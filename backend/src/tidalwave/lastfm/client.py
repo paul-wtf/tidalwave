@@ -11,6 +11,9 @@ from tidalwave.models.domain import AlbumInfo, Scrobble
 _API = "https://ws.audioscrobbler.com/2.0/"
 _PLACEHOLDER_HASH = "2a96cbd8b46e442fc41c2b86b821562f"
 _NOT_FOUND = 6
+# Since 2026-12-01 Last.fm answers every read except auth.* with this code
+# unless the owner of the API key has Last.fm Pro.
+PRO_REQUIRED = 33
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +23,10 @@ class LastfmError(Exception):
 
     def __str__(self) -> str:
         return f"Last.fm error {self.code}: {self.message}"
+
+    @property
+    def unavailable(self) -> bool:
+        return self.code == PRO_REQUIRED
 
 
 def _raise_for_status(resp: httpx.Response) -> None:

@@ -7,7 +7,7 @@
   import { auth, loadMe } from '#lib/stores/auth.ts';
   import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
   import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
-  import { formatCount, formatDuration, formatLongDate } from '#lib/format.ts';
+  import { durationStat, formatCount, formatDuration, formatLongDate } from '#lib/format.ts';
   import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import StatCard from './StatCard.svelte';
   import StatCardDialog from './StatCardDialog.svelte';
@@ -25,7 +25,8 @@
     { token?: string; errorMessage?: string } = $props();
 
   const EMPTY: Summary = {
-    total_listens: 0, distinct_artists: 0, distinct_tracks: 0, distinct_albums: 0, total_seconds: 0
+    total_listens: 0, distinct_artists: 0, distinct_tracks: 0, distinct_albums: 0, total_seconds: 0,
+    unknown_duration_listens: 0
   };
 
   let summary = $state<Summary>(EMPTY);
@@ -110,7 +111,6 @@
     return `${formatCount(sources.imported)} of these listens come from ${from}.`;
   });
   const prev = $derived(summary.previous);
-  const timePending = $derived(summary.total_listens > 0 && summary.total_seconds === 0);
 </script>
 
 {#if error}
@@ -127,7 +127,9 @@
         value={summary.total_seconds}
         format={formatDuration}
         delta={change(summary.total_seconds, prev?.total_seconds)}
-        sub={timePending ? 'resolving durations…' : undefined}
+        sub={durationStat(
+          summary.total_listens, summary.total_seconds, summary.unknown_duration_listens
+        ).sub}
       />
       <StatCard label="Artists" value={summary.distinct_artists}
         delta={change(summary.distinct_artists, prev?.distinct_artists)} />

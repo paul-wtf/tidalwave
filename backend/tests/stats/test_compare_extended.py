@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.deps import get_lastfm_client
-from tidalwave.lastfm.client import RecentTracksPage
+from tidalwave.lastfm.client import LastfmError, RecentTracksPage
 from tidalwave.models.db import ArtistTags, ComparePair, Listen
 from tidalwave.models.domain import Scrobble
 from tidalwave.routes import auth as auth_routes
@@ -42,6 +42,31 @@ async def test_compare_returns_shared_tracks_albums_genres_and_clock(api, db_ses
     assert {g["genre"] for g in body["shared_genres"]} == {"electronic", "french house"}
     assert body["clock"]["you"][9] == 1
     assert body["clock"]["partner"][21] == 1
+
+
+async def test_sync_reports_unavailable_and_skips_lastfm_afterwards(api, db_session, monkeypatch):
+    client, app = api
+    auth_routes._last_manual_sync.clear()
+    user = await upsert_user_from_session(db_session, "syncer", "sk", mode="open", allowlist=[])
+    calls: list[str] = []
+
+    class _ProRequired:
+        async def get_recent_tracks(self, username, **kwargs):
+            calls.append(username)
+            raise LastfmError(33, "Pro Required")
+
+    app.dependency_overrides[get_lastfm_client] = lambda: _ProRequired()
+
+    first = await client.post("/auth/sync", headers=_auth(user.id))
+    assert first.status_code == 200
+    assert first.json()["sync_status"] == "unavailable"
+    assert first.json()["added"] == 0
+    assert user.disconnected is False
+
+    auth_routes._last_manual_sync.clear()
+    second = await client.post("/auth/sync", headers=_auth(user.id))
+    assert second.json()["sync_status"] == "unavailable"
+    assert calls == ["syncer"]
 
 
 async def test_manual_sync_endpoint_ingests_and_enforces_cooldown(api, db_session):
