@@ -1,152 +1,178 @@
 from datetime import UTC, datetime
 
+import httpx
 from sqlalchemy import select
 
 from tidalwave.auth.service import upsert_user_from_session
+from tidalwave.enrich.matching import Wanted
+from tidalwave.enrich.sources import LookupUnavailable
 from tidalwave.ingest.durations import fill_missing_durations
-from tidalwave.lastfm.client import LastfmError
 from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Listen, TrackDuration
 from tidalwave.models.domain import Scrobble
 
 
-class FakeInfoClient:
-    """Returns durations (in seconds) per (artist, track); counts lookups."""
+class FakeLengths:
+    """A length source answering from a dict keyed by (artist, title)."""
 
-    def __init__(self, durations):
-        self.durations = durations
-        self.calls = 0
+    def __init__(self, name, lengths=None, *, fail=None):
+        self.name = name
+        self.lengths = lengths or {}
+        self.fail = fail or {}
+        self.asked: list[Wanted] = []
 
-    async def get_track_info(self, artist, track):
-        self.calls += 1
-        return self.durations.get((artist, track))
+    async def track_length(self, wanted):
+        self.asked.append(wanted)
+        key = (wanted.artist, wanted.title)
+        if key in self.fail:
+            raise self.fail[key]
+        return self.lengths.get(key)
 
 
-def _sc(artist, title, ts):
-    return Scrobble(artist=artist, track_title=title, album=None,
+def _sc(artist, title, ts, album=None):
+    return Scrobble(artist=artist, track_title=title, album=album,
                     played_at=datetime.fromtimestamp(ts, tz=UTC))
 
 
-async def test_fills_durations_and_caches(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+async def _user(db_session, name="alice"):
+    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+
+
+async def _lengths(db_session):
+    rows = await db_session.execute(
+        select(Listen.artist, Listen.track_title, Listen.duration_sec).order_by(Listen.played_at)
+    )
+    return [tuple(r) for r in rows.all()]
+
+
+async def _cache(db_session):
+    rows = (await db_session.execute(select(TrackDuration))).scalars().all()
+    return {(r.artist, r.track_title): (r.duration_sec, sorted(r.sources_asked)) for r in rows}
+
+
+async def test_first_source_wins_and_later_sources_skip_resolved_tracks(db_session):
+    user = await _user(db_session)
     await upsert_listens(db_session, user.id, [
-        _sc("A", "song", 0),
-        _sc("A", "song", 86400),   # same track, played twice → both get the duration
-        _sc("B", "other", 172800),  # Last.fm has no duration → stays NULL
+        _sc("A", "song", 0), _sc("A", "song", 100), _sc("B", "other", 200),
     ])
+    first = FakeLengths("lastfm", {("A", "song"): 215})
+    second = FakeLengths("musicbrainz", {("A", "song"): 999, ("B", "other"): 180})
 
-    client = FakeInfoClient({("A", "song"): 215})
-    updated = await fill_missing_durations(db_session, client, user_id=user.id)
+    updated = await fill_missing_durations(db_session, [first, second])
 
-    assert updated == 2  # both "A — song" rows
-    durations = (
-        await db_session.execute(select(Listen.duration_sec).order_by(Listen.played_at))
-    ).scalars().all()
-    assert durations == [215, 215, None]
-
-    # Every unique (artist, track) is cached — including the unknown one (None).
-    cached = (await db_session.execute(select(TrackDuration))).scalars().all()
-    assert {(c.artist, c.track_title): c.duration_sec for c in cached} == {
-        ("A", "song"): 215,
-        ("B", "other"): None,
-    }
+    assert updated == 3
+    assert await _lengths(db_session) == [("A", "song", 215), ("A", "song", 215), ("B", "other", 180)]
+    assert [w.title for w in second.asked] == ["other"]
 
 
-async def test_cache_prevents_refetch(db_session):
-    user = await upsert_user_from_session(db_session, "bob", "sk", mode="open", allowlist=[])
+async def test_wanted_carries_album_and_raw_artist(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [_sc("A, B", "song", 0, album="Record")],
+                         aliases={"A, B": "A"})
+    source = FakeLengths("musicbrainz")
+
+    await fill_missing_durations(db_session, [source])
+
+    assert source.asked == [Wanted(artist="A", artists=("A", "B"), title="song", album="Record")]
+
+
+async def test_none_is_recorded_and_not_asked_again(db_session):
+    user = await _user(db_session)
     await upsert_listens(db_session, user.id, [_sc("A", "song", 0)])
+    source = FakeLengths("musicbrainz")
 
-    client = FakeInfoClient({("A", "song"): 200})
-    await fill_missing_durations(db_session, client, user_id=user.id)
-    assert client.calls == 1
+    await fill_missing_durations(db_session, [source])
+    await fill_missing_durations(db_session, [source])
 
-    # A new listen of the same track must reuse the cache, not call the API again.
-    await upsert_listens(db_session, user.id, [_sc("A", "song", 86400)])
-    await fill_missing_durations(db_session, client, user_id=user.id)
-    assert client.calls == 1  # no extra lookup
+    assert len(source.asked) == 1
+    assert await _cache(db_session) == {("A", "song"): (None, ["musicbrainz"])}
 
 
-class FlakyInfoClient:
-    def __init__(self, outcomes):
-        self.outcomes = outcomes
-        self.calls: list[tuple[str, str]] = []
+async def test_unavailable_stops_only_that_source(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [_sc("A", "song", 0), _sc("B", "other", 100)])
+    broken = FakeLengths("lastfm", fail={("A", "song"): LookupUnavailable("Pro Required"),
+                                          ("B", "other"): LookupUnavailable("Pro Required")})
+    fallback = FakeLengths("deezer", {("A", "song"): 200, ("B", "other"): 210})
 
-    async def get_track_info(self, artist, track):
-        self.calls.append((artist, track))
-        outcome = self.outcomes[(artist, track)]
-        if isinstance(outcome, list):
-            outcome = outcome.pop(0)
-        if isinstance(outcome, Exception):
-            raise outcome
-        return outcome
+    await fill_missing_durations(db_session, [broken, fallback])
 
-
-async def _no_sleep(_):
-    return None
+    assert len(broken.asked) == 1
+    assert await _lengths(db_session) == [("A", "song", 200), ("B", "other", 210)]
+    assert all("lastfm" not in asked for _, asked in (await _cache(db_session)).values())
 
 
-async def test_transient_error_is_not_cached_and_retried(db_session, monkeypatch):
-    monkeypatch.setattr("tidalwave.ingest.durations.asyncio.sleep", _no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+async def test_transient_error_records_nothing(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [_sc("A", "song", 0), _sc("B", "other", 100)])
+    flaky = FakeLengths("musicbrainz", {("B", "other"): 190},
+                        fail={("A", "song"): httpx.ConnectError("down")})
+
+    await fill_missing_durations(db_session, [flaky])
+
+    assert await _cache(db_session) == {("B", "other"): (190, ["musicbrainz"])}
+    flaky.asked.clear()
+    await fill_missing_durations(db_session, [flaky])
+    assert [w.title for w in flaky.asked] == ["song"]
+
+
+async def test_existing_lastfm_unknown_row_is_eligible_for_musicbrainz(db_session):
+    user = await _user(db_session)
     await upsert_listens(db_session, user.id, [_sc("A", "song", 0)])
-
-    client = FlakyInfoClient({("A", "song"): [RuntimeError("timeout"), 215]})
-    assert await fill_missing_durations(db_session, client) == 0
-    assert (await db_session.execute(select(TrackDuration))).scalars().all() == []
-
-    assert await fill_missing_durations(db_session, client) == 1
-    assert client.calls == [("A", "song"), ("A", "song")]
-
-
-async def test_track_not_found_is_cached_as_unknown(db_session, monkeypatch):
-    monkeypatch.setattr("tidalwave.ingest.durations.asyncio.sleep", _no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(db_session, user.id, [_sc("A", "gone", 0)])
-
-    client = FlakyInfoClient({("A", "gone"): LastfmError(6, "Track not found")})
-    await fill_missing_durations(db_session, client)
-    await fill_missing_durations(db_session, client)
-
-    assert client.calls == [("A", "gone")]
-    cached = (await db_session.execute(select(TrackDuration))).scalars().all()
-    assert [(c.artist, c.track_title, c.duration_sec) for c in cached] == [("A", "gone", None)]
-
-
-async def test_rate_limit_stops_the_run(db_session, monkeypatch):
-    monkeypatch.setattr("tidalwave.ingest.durations.asyncio.sleep", _no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(db_session, user.id, [_sc("A", "one", 0), _sc("B", "two", 1)])
-
-    limited = LastfmError(29, "Rate limit exceeded")
-    client = FlakyInfoClient({("A", "one"): limited, ("B", "two"): limited})
-    assert await fill_missing_durations(db_session, client) == 0
-    assert len(client.calls) == 1
-    assert (await db_session.execute(select(TrackDuration))).scalars().all() == []
-
-
-async def test_known_unknown_tracks_do_not_use_up_the_budget(db_session, monkeypatch):
-    monkeypatch.setattr("tidalwave.ingest.durations.asyncio.sleep", _no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    await upsert_listens(db_session, user.id, [
-        *[_sc("Old", f"unknown {i}", i) for i in range(5)],
-        _sc("Zed", "song", 100),
-    ])
-    db_session.add_all([TrackDuration(artist="Old", track_title=f"unknown {i}", duration_sec=None)
-                        for i in range(5)])
+    db_session.add(TrackDuration(artist="A", track_title="song", duration_sec=None,
+                                 sources_asked=["lastfm"]))
     await db_session.flush()
+    lastfm = FakeLengths("lastfm", {("A", "song"): 1})
+    musicbrainz = FakeLengths("musicbrainz", {("A", "song"): 230})
 
-    client = FlakyInfoClient({("Zed", "song"): 180})
-    assert await fill_missing_durations(db_session, client, max_tracks=3) == 1
-    assert client.calls == [("Zed", "song")]
+    await fill_missing_durations(db_session, [lastfm, musicbrainz])
+
+    assert lastfm.asked == []
+    assert await _cache(db_session) == {("A", "song"): (230, ["lastfm", "musicbrainz"])}
+    assert await _lengths(db_session) == [("A", "song", 230)]
 
 
-async def test_fill_missing_durations_prioritizes_most_listened(db_session, monkeypatch):
-    monkeypatch.setattr("tidalwave.ingest.durations.asyncio.sleep", _no_sleep)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+async def test_known_length_in_cache_is_applied_without_asking(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [_sc("A", "song", 0)])
+    db_session.add(TrackDuration(artist="A", track_title="song", duration_sec=240))
+    await db_session.flush()
+    source = FakeLengths("musicbrainz")
+
+    assert await fill_missing_durations(db_session, [source]) == 1
+    assert source.asked == []
+
+
+async def test_budget_limits_items_per_source(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [_sc("A", f"s{i}", i) for i in range(5)])
+    capped = FakeLengths("musicbrainz")
+    free = FakeLengths("deezer")
+
+    await fill_missing_durations(db_session, [capped, free], budgets={"musicbrainz": 2})
+
+    assert len(capped.asked) == 2
+    assert len(free.asked) == 5
+
+
+async def test_most_listened_track_first(db_session):
+    user = await _user(db_session)
     await upsert_listens(db_session, user.id, [
-        *[_sc("Top", "Hit", i * 10) for i in range(5)],
-        _sc("Rare", "Once", 1000),
+        _sc("A", "rare", 0), _sc("B", "hit", 100), _sc("B", "hit", 200), _sc("B", "hit", 300),
     ])
-    client = FlakyInfoClient({("Top", "Hit"): 240, ("Rare", "Once"): 180})
-    assert await fill_missing_durations(db_session, client, max_tracks=1) == 5
-    assert client.calls == [("Top", "Hit")]
+    source = FakeLengths("musicbrainz")
+
+    await fill_missing_durations(db_session, [source], budgets={"musicbrainz": 1})
+
+    assert [w.title for w in source.asked] == ["hit"]
+
+
+async def test_user_scope_limits_selection_and_update(db_session):
+    alice = await _user(db_session, "alice")
+    bob = await _user(db_session, "bob")
+    await upsert_listens(db_session, alice.id, [_sc("A", "song", 0)])
+    await upsert_listens(db_session, bob.id, [_sc("B", "other", 0)])
+    source = FakeLengths("musicbrainz", {("A", "song"): 200, ("B", "other"): 210})
+
+    assert await fill_missing_durations(db_session, [source], user_id=alice.id) == 1
+    assert [w.title for w in source.asked] == ["song"]
