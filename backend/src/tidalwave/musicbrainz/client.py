@@ -16,7 +16,17 @@ USER_AGENT = f"tidalwave/{version('tidalwave')} (https://github.com/paul-wtf/tid
 # MusicBrainz allows one request per second per client; the margin covers jitter.
 MIN_INTERVAL = 1.1
 
+BUSY_ATTEMPTS = 3
+MAX_RETRY_AFTER = 5
+
 _YEAR = re.compile(r"\d{4}")
+
+
+def _seconds(value: str | None) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except ValueError:
+        return None
 _UNKNOWN_ID = (400, 404)
 
 
@@ -46,19 +56,26 @@ class MusicBrainzClient:
         self._last_request: float | None = None
 
     async def _get(self, path: str, params: dict[str, str]) -> dict | None:
-        if self._last_request is not None:
-            wait = self._last_request + self._min_interval - time.monotonic()
-            if wait > 0:
-                await asyncio.sleep(wait)
-        self._last_request = time.monotonic()
-        resp = await self._http.get(
-            f"{self._base}/{path}",
-            params={**params, "fmt": "json"},
-            headers={"User-Agent": USER_AGENT},
-            follow_redirects=True,
-        )
-        if resp.status_code == 503:
-            raise MusicBrainzRateLimited
+        for attempt in range(1, BUSY_ATTEMPTS + 1):
+            if self._last_request is not None:
+                wait = self._last_request + self._min_interval - time.monotonic()
+                if wait > 0:
+                    await asyncio.sleep(wait)
+            self._last_request = time.monotonic()
+            resp = await self._http.get(
+                f"{self._base}/{path}",
+                params={**params, "fmt": "json"},
+                headers={"User-Agent": USER_AGENT},
+                follow_redirects=True,
+            )
+            if resp.status_code != 503:
+                break
+            # The search servers shed load with a 503 and "Retry-After: 1" even
+            # for a client well under the rate limit.
+            retry_after = _seconds(resp.headers.get("Retry-After"))
+            if attempt == BUSY_ATTEMPTS or retry_after is None or retry_after > MAX_RETRY_AFTER:
+                raise MusicBrainzRateLimited
+            await asyncio.sleep(retry_after)
         if resp.status_code in _UNKNOWN_ID:
             return None
         resp.raise_for_status()
