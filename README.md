@@ -153,11 +153,16 @@ pages come straight from the frontend and carry no preview.
 
 **Poller** runs as a Kubernetes CronJob (`*/5 * * * *` by default). Adjust the
 schedule with `--set poller.schedule='*/10 * * * *'` or disable with
-`--set poller.enabled=false`. Each run also looks up the release year of up
-to `poller.releaseYearBudget` albums on MusicBrainz (30 by default, one
-request per second), so the poller needs to reach `musicbrainz.org` as well
-as Last.fm. `--set poller.releaseYearBudget=0` turns that off, and
-`poller.musicbrainzUrl` points it at a mirror.
+`--set poller.enabled=false`. Each run also looks up missing track lengths,
+album covers, artist genres and release years: on Last.fm while it answers,
+then on MusicBrainz, then on Deezer for lengths and covers. MusicBrainz gets
+up to `poller.musicbrainzBudget` requests per kind of lookup (20 by default,
+one request per second), Deezer up to `poller.deezerBudget` items (100). The
+poller therefore needs to reach `musicbrainz.org`, `coverartarchive.org` and
+`api.deezer.com` as well as Last.fm. A budget of 0 turns that source off;
+`poller.musicbrainzUrl` and `poller.deezerUrl` point at mirrors.
+`tidalwave-backfill-enrichment` runs the same lookups once without budgets,
+for a backlog.
 
 **Weekly report** is off by default. `--set weeklyReport.enabled=true` adds a
 CronJob that runs `tidalwave-weekly-report` on the backend image every hour,

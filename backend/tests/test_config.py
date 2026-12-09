@@ -25,12 +25,23 @@ def test_invalid_registration_mode_rejected(monkeypatch):
 def test_musicbrainz_defaults_and_overrides(monkeypatch):
     s = Settings()
     assert s.musicbrainz_url == "https://musicbrainz.org/ws/2"
-    assert s.musicbrainz_budget == 30
+    assert s.musicbrainz_budget == 20
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_URL", "http://mirror.test/ws/2")
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_BUDGET", "0")
     s = Settings()
     assert (s.musicbrainz_url, s.musicbrainz_budget) == ("http://mirror.test/ws/2", 0)
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_BUDGET", "-1")
+    with pytest.raises(ValueError):
+        Settings()
+
+
+def test_deezer_defaults_and_overrides(monkeypatch):
+    s = Settings()
+    assert (s.deezer_url, s.deezer_budget) == ("https://api.deezer.com", 100)
+    monkeypatch.setenv("TIDALWAVE_DEEZER_URL", "http://deezer.test")
+    monkeypatch.setenv("TIDALWAVE_DEEZER_BUDGET", "0")
+    assert (Settings().deezer_url, Settings().deezer_budget) == ("http://deezer.test", 0)
+    monkeypatch.setenv("TIDALWAVE_DEEZER_BUDGET", "-1")
     with pytest.raises(ValueError):
         Settings()
 

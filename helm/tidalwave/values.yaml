@@ -30,12 +30,18 @@ poller:
   enabled: true
   # -- Cron schedule; default every 5 minutes
   schedule: "*/5 * * * *"
-  # -- Albums whose release year one run looks up on MusicBrainz. MusicBrainz
-  # allows one request per second, so this bounds how long a run takes.
-  # 0 turns the lookups off.
-  releaseYearBudget: 30
+  # -- MusicBrainz requests one run makes per kind of lookup (track lengths,
+  # covers, genres; for release years: albums). MusicBrainz allows one request
+  # per second, so this bounds how long a run takes. 0 turns the lookups off.
+  # The former `releaseYearBudget` is still read when set.
+  musicbrainzBudget: 20
   # -- MusicBrainz API base URL, for a mirror. Empty: https://musicbrainz.org/ws/2
   musicbrainzUrl: ""
+  # -- Track lengths and covers one run looks up on Deezer when MusicBrainz
+  # has none. 0 turns the lookups off.
+  deezerBudget: 100
+  # -- Deezer API base URL. Empty: https://api.deezer.com
+  deezerUrl: ""
 
 # -- Weekly report CronJob (runs `tidalwave-weekly-report`). Posts last
 # week's listening to every user who saved a Discord webhook, so the job
