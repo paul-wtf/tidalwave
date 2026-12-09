@@ -60,6 +60,14 @@ def album_key(album: str) -> str:
     return _words(_EDITION_PART.sub(" ", _CREDIT_PART.sub(" ", _fold(album))))
 
 
+_CREDIT_PART_ANY_CASE = re.compile(_CREDIT_PART.pattern, re.IGNORECASE)
+
+
+def bare_title(title: str) -> str:
+    """The title as written, without its feat./with/from part: what a search asks for."""
+    return " ".join(_CREDIT_PART_ANY_CASE.sub(" ", title).split()) or title
+
+
 def split_artists(name: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in name.split(", ") if part.strip())
 
