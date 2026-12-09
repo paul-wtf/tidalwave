@@ -82,9 +82,10 @@ export function formatPeriod(period: string, bucket: 'day' | 'week' | 'month'): 
 }
 
 export function durationStat(
-  listens: number, seconds: number
+  listens: number, seconds: number, unknown = 0
 ): { value: string | number; format?: (n: number) => string; sub?: string } {
-  return seconds === 0 && listens > 0
-    ? { value: '–', sub: 'resolving durations…' }
+  if (seconds === 0 && listens > 0) return { value: '–', sub: 'resolving durations…' };
+  return unknown > 0
+    ? { value: seconds, format: formatDuration, sub: `${formatCount(unknown)} without a known length` }
     : { value: seconds, format: formatDuration };
 }

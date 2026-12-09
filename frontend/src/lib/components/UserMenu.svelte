@@ -15,6 +15,7 @@
   let report = $state<{ text: string; failed: boolean } | null>(null);
   let syncing = $state(false);
   let syncNote = $state<string | null>(null);
+  let syncUnavailable = $state(false);
 
   const user = $derived($auth.user);
   const zones = $derived.by(() => {
@@ -132,11 +133,13 @@
   async function triggerSync() {
     syncing = true;
     syncNote = null;
+    syncUnavailable = false;
     error = null;
     try {
       const res = await api.syncNow();
       auth.update((s) => ({ ...s, user: res }));
-      syncNote = res.added > 0 ? `Synced +${res.added} new.` : 'Up to date.';
+      if (res.sync_status === 'unavailable') syncUnavailable = true;
+      else syncNote = res.added > 0 ? `Synced +${res.added} new.` : 'Up to date.';
     } catch (err) {
       syncNote =
         err instanceof ApiError && err.status === 429
@@ -186,6 +189,12 @@
           </button>
         </div>
         {#if syncNote}<p class="sync-note" role="status">{syncNote}</p>{/if}
+        {#if syncUnavailable}
+          <p class="sync-note" role="status">
+            Last.fm no longer lets tidalwave read your listens.
+            <a href="/scrobbling" onclick={() => (open = false)}>Set up scrobbling</a> instead.
+          </p>
+        {/if}
         {#if $compactHeader}
           <div class="row">
             <button type="button" onclick={openShares}>Share links</button>
@@ -206,6 +215,7 @@
           <span>Your listens</span>
           <a href="/spellings" onclick={() => (open = false)}>Spellings</a>
           <a href="/import" onclick={() => (open = false)}>Import</a>
+          <a href="/scrobbling" onclick={() => (open = false)}>Scrobbling</a>
         </div>
         <div class="export">
           <span>Export my data</span>

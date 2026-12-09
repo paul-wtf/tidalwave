@@ -37,6 +37,18 @@ describe('Dashboard', () => {
     '/stats/recent': []
   };
 
+  it('says how many listens in range have no known length', async () => {
+    mockApi({
+      ...rest,
+      '/stats/summary': {
+        total_listens: 42, distinct_artists: 5, distinct_tracks: 30, distinct_albums: 8,
+        total_seconds: 7200, unknown_duration_listens: 12
+      }
+    });
+    render(Dashboard);
+    await waitFor(() => expect(screen.getByText('12 without a known length')).toBeInTheDocument());
+  });
+
   it('shows the change against the previous period on each card', async () => {
     mockApi({
       ...rest,

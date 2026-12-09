@@ -58,7 +58,8 @@ export interface SyncResult extends Me {
   sync_status: string;
 }
 export type SortBy = 'listens' | 'time';
-export type ListenSource = 'lastfm' | 'spotify' | 'listenbrainz' | 'apple_music' | 'tidal';
+export type ListenSource =
+  'lastfm' | 'scrobble' | 'spotify' | 'listenbrainz' | 'apple_music' | 'tidal';
 export interface ArtistCount { artist: string; count: number; seconds?: number; image_url?: string | null; }
 export interface TrackCount { track: string; artist: string; count: number; seconds?: number; image_url?: string | null; }
 export interface AlbumCount { album: string | null; artist: string; count: number; seconds?: number; image_url?: string | null; }
@@ -80,7 +81,17 @@ export interface Summary {
   distinct_tracks: number;
   distinct_albums: number;
   total_seconds: number;
+  unknown_duration_listens?: number;
   previous?: Summary | null;
+}
+export interface ScrobbleToken {
+  id: number;
+  label: string | null;
+  created_at: string;
+  last_used_at: string | null;
+}
+export interface NewScrobbleToken extends ScrobbleToken {
+  token: string;
 }
 export interface Share {
   share_token: string;
@@ -454,5 +465,10 @@ export const api = {
 
   setWebhook: (url: string) => request<Me>('/auth/me/webhook', json('PUT', { url })),
   clearWebhook: () => request<Me>('/auth/me/webhook', { method: 'DELETE' }),
-  testWebhook: () => send('/auth/me/webhook/test', 'POST')
+  testWebhook: () => send('/auth/me/webhook/test', 'POST'),
+
+  scrobbleTokens: () => request<ScrobbleToken[]>('/auth/scrobble-tokens'),
+  createScrobbleToken: (label: string | null) =>
+    request<NewScrobbleToken>('/auth/scrobble-tokens', json('POST', { label })),
+  deleteScrobbleToken: (id: number) => send(`/auth/scrobble-tokens/${id}`, 'DELETE')
 };

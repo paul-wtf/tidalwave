@@ -70,6 +70,15 @@ describe('durationStat', () => {
 
   it('shows a dash while durations are still being resolved', () => {
     expect(durationStat(3, 0)).toEqual({ value: '–', sub: 'resolving durations…' });
+    expect(durationStat(3, 0, 3)).toEqual({ value: '–', sub: 'resolving durations…' });
+  });
+
+  it('says how many listens have no known length', () => {
+    expect(durationStat(3, 7200, 1)).toEqual({
+      value: 7200, format: formatDuration, sub: '1 without a known length'
+    });
+    expect(durationStat(5000, 7200, 2104).sub).toBe(`${(2104).toLocaleString()} without a known length`);
+    expect(durationStat(3, 7200, 0)).toEqual({ value: 7200, format: formatDuration });
   });
 });
 

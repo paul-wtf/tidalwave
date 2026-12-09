@@ -20,6 +20,7 @@
   const SOURCES: { value: '' | ListenSource; label: string }[] = [
     { value: '', label: 'All sources' },
     { value: 'lastfm', label: 'Last.fm' },
+    { value: 'scrobble', label: 'Scrobbler' },
     { value: 'spotify', label: 'Spotify' },
     { value: 'listenbrainz', label: 'ListenBrainz' },
     { value: 'apple_music', label: 'Apple Music' },
@@ -44,6 +45,7 @@
   const urlSource = $derived.by((): '' | ListenSource => {
     const raw = page.url.searchParams.get('source');
     return raw === 'lastfm' ||
+      raw === 'scrobble' ||
       raw === 'spotify' ||
       raw === 'listenbrainz' ||
       raw === 'apple_music' ||
