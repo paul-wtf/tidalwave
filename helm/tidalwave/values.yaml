@@ -39,7 +39,7 @@ poller:
   musicbrainzUrl: ""
   # -- Track lengths and covers one run looks up on Deezer when MusicBrainz
   # has none. 0 turns the lookups off.
-  deezerBudget: 100
+  deezerBudget: 50
   # -- Deezer API base URL. Empty: https://api.deezer.com
   deezerUrl: ""
 

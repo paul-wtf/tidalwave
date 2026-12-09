@@ -116,6 +116,34 @@ async def test_transient_error_records_nothing(db_session):
     assert [w.title for w in flaky.asked] == ["song"]
 
 
+async def test_source_that_keeps_timing_out_is_dropped_for_the_run(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [_sc("A", f"s{i}", i) for i in range(6)])
+    hung = FakeLengths("musicbrainz",
+                       fail={("A", f"s{i}"): httpx.ReadTimeout("slow") for i in range(6)})
+    fallback = FakeLengths("deezer", {("A", f"s{i}"): 200 for i in range(6)})
+
+    await fill_missing_durations(db_session, [hung, fallback])
+
+    assert len(hung.asked) == 3
+    assert len(fallback.asked) == 6
+
+
+async def test_one_failure_between_answers_does_not_drop_the_source(db_session):
+    user = await _user(db_session)
+    await upsert_listens(db_session, user.id, [
+        _sc("A", f"s{i}", i * 100 + n) for i in range(6) for n in range(6 - i)
+    ])
+    flaky = FakeLengths("musicbrainz", fail={
+        ("A", "s1"): httpx.ReadTimeout("slow"), ("A", "s3"): httpx.ReadTimeout("slow"),
+        ("A", "s5"): httpx.ReadTimeout("slow"),
+    })
+
+    await fill_missing_durations(db_session, [flaky])
+
+    assert len(flaky.asked) == 6
+
+
 async def test_existing_lastfm_unknown_row_is_eligible_for_musicbrainz(db_session):
     user = await _user(db_session)
     await upsert_listens(db_session, user.id, [_sc("A", "song", 0)])

@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     # Fallback for track lengths and covers that MusicBrainz does not know:
     # at most this many items per kind of lookup in one poll run. 0 turns it off.
     deezer_url: str = "https://api.deezer.com"
-    deezer_budget: int = Field(default=100, ge=0)
+    deezer_budget: int = Field(default=50, ge=0)
 
     # Largest history file a user may upload. The Ingress in front of the
     # backend has to let bodies of this size through.

@@ -36,6 +36,9 @@ log = logging.getLogger(__name__)
 _LASTFM_NOT_FOUND = 6
 _LASTFM_RATE_LIMITED = 29
 LASTFM_PAUSE = 0.1
+# A source that hangs costs a full client timeout per item; three in a row and
+# the rest of its budget goes unasked this run.
+MAX_FAILURES_IN_A_ROW = 3
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -67,7 +70,9 @@ async def ask_each(
     record: Callable[[T, R], Awaitable[None]],
 ) -> None:
     """Ask the source about each item and record its answer, stopping at the
-    first ``LookupUnavailable`` and skipping items whose request failed."""
+    first ``LookupUnavailable`` or after ``MAX_FAILURES_IN_A_ROW`` failed
+    requests, and skipping items whose request failed."""
+    failures = 0
     for item in items:
         try:
             answer = await ask(item)
@@ -76,10 +81,15 @@ async def ask_each(
             return
         except (httpx.HTTPError, LastfmError) as e:
             log.warning("%s lookup failed for %s: %s", source, item, e)
+            failures += 1
+            if failures >= MAX_FAILURES_IN_A_ROW:
+                log.warning("%s failed %s times in a row, skipping it this run", source, failures)
+                return
             continue
         except Exception:
             log.exception("%s lookup errored for %s", source, item)
             continue
+        failures = 0
         await record(item, answer)
 
 

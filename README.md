@@ -158,7 +158,7 @@ schedule with `--set poller.schedule='*/10 * * * *'` or disable with
 album covers, artist genres and release years: on Last.fm while it answers,
 then on MusicBrainz, then on Deezer for lengths and covers. MusicBrainz gets
 up to `poller.musicbrainzBudget` requests per kind of lookup (20 by default,
-one request per second), Deezer up to `poller.deezerBudget` items (100). The
+one request per second), Deezer up to `poller.deezerBudget` items (50). The
 poller therefore needs to reach `musicbrainz.org`, `coverartarchive.org` and
 `api.deezer.com` as well as Last.fm. A budget of 0 turns that source off;
 `poller.musicbrainzUrl` and `poller.deezerUrl` point at mirrors.

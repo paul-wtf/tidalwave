@@ -37,7 +37,7 @@ def test_musicbrainz_defaults_and_overrides(monkeypatch):
 
 def test_deezer_defaults_and_overrides(monkeypatch):
     s = Settings()
-    assert (s.deezer_url, s.deezer_budget) == ("https://api.deezer.com", 100)
+    assert (s.deezer_url, s.deezer_budget) == ("https://api.deezer.com", 50)
     monkeypatch.setenv("TIDALWAVE_DEEZER_URL", "http://deezer.test")
     monkeypatch.setenv("TIDALWAVE_DEEZER_BUDGET", "0")
     assert (Settings().deezer_url, Settings().deezer_budget) == ("http://deezer.test", 0)

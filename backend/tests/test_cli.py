@@ -90,13 +90,13 @@ async def test_poll_runs_the_chains_in_order_and_commits_after_each(monkeypatch)
     await cli._poll()
 
     chain = ["lastfm", "musicbrainz", "deezer"]
-    budgets = {"budgets": {"lastfm": 50, "musicbrainz": 7, "deezer": 100}}
+    budgets = {"budgets": {"lastfm": 50, "musicbrainz": 7, "deezer": 50}}
     assert events == [
         "poll", "commit",
         ("lengths", chain, {**budgets, "user_id": None}), "commit",
         ("covers", chain, budgets), "commit",
         ("genres", ["lastfm", "musicbrainz"],
-         {"budgets": {"lastfm": 50, "musicbrainz": 3, "deezer": 100}}), "commit",
+         {"budgets": {"lastfm": 50, "musicbrainz": 3, "deezer": 50}}), "commit",
         ("years", "http://mirror.test/ws/2", {"max_albums": 7}), "commit",
     ]
 
@@ -123,7 +123,7 @@ async def test_unavailable_lastfm_is_left_out_of_enrichment(monkeypatch):
 
     assert events[2] == (
         "lengths", ["musicbrainz", "deezer"],
-        {"budgets": {"lastfm": 50, "musicbrainz": 20, "deezer": 100}, "user_id": None},
+        {"budgets": {"lastfm": 50, "musicbrainz": 20, "deezer": 50}, "user_id": None},
     )
 
 
