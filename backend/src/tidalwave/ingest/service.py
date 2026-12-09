@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Protocol
+from datetime import datetime
+from typing import Protocol, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +15,7 @@ from tidalwave.ingest.repository import (
 from tidalwave.lastfm.client import RecentTracksPage
 from tidalwave.models.db import User
 from tidalwave.models.domain import Scrobble
+from tidalwave.scrobble.dedup import PlayKey, covered
 from tidalwave.spellings.service import album_alias_map, alias_map, track_alias_map
 
 
@@ -62,10 +64,21 @@ async def _collect_and_store(
     aliases = await alias_map(session, user.id)
     album_aliases = await album_alias_map(session, user.id)
     track_aliases = await track_alias_map(session, user.id)
+    dated = [s for s in collected if s.played_at is not None]
+    direct = await covered(
+        session,
+        user.id,
+        [
+            PlayKey(s.artist, aliases.get(s.artist, s.artist), s.track_title,
+                    cast(datetime, s.played_at))
+            for s in dated
+        ],
+        only_source="scrobble",
+    )
     inserted = await upsert_listens(
         session,
         user.id,
-        collected,
+        [s for i, s in enumerate(dated) if i not in direct],
         aliases=aliases,
         album_aliases=album_aliases,
         track_aliases=track_aliases,
