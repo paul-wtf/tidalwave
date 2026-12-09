@@ -98,6 +98,40 @@ class Listen(Base):
     import_id: Mapped[int | None] = mapped_column(
         ForeignKey("imports.id", ondelete="CASCADE"), index=True
     )
+    scrobble_token_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scrobble_tokens.id", ondelete="SET NULL")
+    )
+
+
+class ScrobbleToken(Base):
+    """A token a scrobbler sends listens with. Only its SHA-256 is stored."""
+
+    __tablename__ = "scrobble_tokens"
+    __table_args__ = (UniqueConstraint("token_hash", name="uq_scrobble_token_hash"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    label: Mapped[str | None] = mapped_column(Text)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NowPlaying(Base):
+    __tablename__ = "now_playing"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    artist: Mapped[str] = mapped_column(Text, nullable=False)
+    track: Mapped[str] = mapped_column(Text, nullable=False)
+    album: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class Import(Base):
@@ -141,8 +175,8 @@ Index(
 class TrackDuration(Base):
     """Per-track duration cache so each unique (artist, track) is fetched once.
 
-    ``duration_sec`` is NULL when Last.fm has no duration for the track; the row
-    still exists so we don't keep re-requesting it.
+    ``duration_sec`` is NULL while no source knows the length; ``sources_asked``
+    lists the sources that answered without one, so none is asked twice.
     """
 
     __tablename__ = "track_durations"
@@ -154,6 +188,9 @@ class TrackDuration(Base):
     artist: Mapped[str] = mapped_column(Text, nullable=False)
     track_title: Mapped[str] = mapped_column(Text, nullable=False)
     duration_sec: Mapped[int | None] = mapped_column(Integer)
+    sources_asked: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'")
+    )
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -169,6 +206,9 @@ class AlbumArt(Base):
     image_url: Mapped[str | None] = mapped_column(Text)
     mbid: Mapped[str | None] = mapped_column(String(36))
     track_count: Mapped[int | None] = mapped_column(Integer)
+    sources_asked: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'")
+    )
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -191,10 +231,10 @@ class AlbumYear(Base):
 
 
 class ArtistTags(Base):
-    """An artist's genre tags from Last.fm, strongest first.
+    """An artist's genre tags, strongest first.
 
-    An empty list means Last.fm has no usable tag for the artist; the row still
-    exists so the artist is not asked for again.
+    An empty list means no source asked so far (``sources_asked``) has a usable
+    tag for the artist.
     """
 
     __tablename__ = "artist_tags"
@@ -203,6 +243,9 @@ class ArtistTags(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     artist: Mapped[str] = mapped_column(Text, nullable=False)
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    sources_asked: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'")
+    )
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
