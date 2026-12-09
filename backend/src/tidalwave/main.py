@@ -9,6 +9,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from tidalwave.db import make_engine, make_session_factory
 from tidalwave.deps import get_settings
+from tidalwave.lastfm.availability import LastfmAvailability
 from tidalwave.routes import admin, auth, compare, health, imports, share, share_page, spellings
 from tidalwave.routes.stats import make_stats_router
 from tidalwave.stats.scope import own_scope, shared_scope
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     app.state.session_factory = make_session_factory(engine)
     app.state.http = httpx.AsyncClient(timeout=15.0)
     app.state.now_playing = {}
+    app.state.lastfm_availability = LastfmAvailability()
     app.add_middleware(SharedCors)
     app.include_router(health.router)
     app.include_router(auth.router)

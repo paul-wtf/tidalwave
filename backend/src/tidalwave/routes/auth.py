@@ -22,9 +22,10 @@ from tidalwave.auth.service import delete_account, upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec, current_user
 from tidalwave.models.db import AlbumMerge, ArtistMerge, Listen, TrackMerge, User
 from tidalwave.config import Settings
-from tidalwave.deps import get_lastfm_client, get_session, get_settings
+from tidalwave.deps import get_lastfm_availability, get_lastfm_client, get_session, get_settings
 from tidalwave.ingest.poller import ingest_one_user, ingest_user_now
 from tidalwave.ingest.repository import get_sync_state
+from tidalwave.lastfm.availability import LastfmAvailability
 from tidalwave.lastfm.client import LastfmClient, LastfmError
 from tidalwave.reports.discord import WebhookFailed, mask, post, valid_webhook
 from tidalwave.reports.weekly import connected_embed
@@ -122,9 +123,12 @@ async def sync_now(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
     client: LastfmClient = Depends(get_lastfm_client),
+    lastfm: LastfmAvailability = Depends(get_lastfm_availability),
 ) -> dict:
     if user.disconnected:
         raise HTTPException(status_code=409, detail="Reconnect Last.fm before syncing")
+    if not lastfm.available():
+        return {**(await _me_payload(session, user)), "added": 0, "sync_status": "unavailable"}
     now = time.monotonic()
     last = _last_manual_sync.get(user.id)
     if last is not None and now - last < _SYNC_COOLDOWN_SEC:
@@ -137,6 +141,8 @@ async def sync_now(
     _last_manual_sync[user.id] = now
     outcome = await ingest_one_user(session, client, user)
     await session.flush()
+    if outcome == "unavailable":
+        lastfm.mark_unavailable()
     added = outcome if isinstance(outcome, int) else 0
     status = "ok" if isinstance(outcome, int) else outcome
     return {**(await _me_payload(session, user)), "added": added, "sync_status": status}

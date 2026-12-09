@@ -54,6 +54,20 @@ async def test_poll_processes_every_connected_user_and_isolates_failures(db_sess
     assert "carol" not in report        # disconnected users skipped
 
 
+async def test_poll_reports_unavailable_without_disconnecting(db_session, caplog):
+    a = await upsert_user_from_session(db_session, "a", "sk", mode="open", allowlist=[])
+    await upsert_user_from_session(db_session, "b", "sk", mode="open", allowlist=[])
+    client = FakeClient(
+        {"b": _page(1000)}, errors={"a": LastfmError(33, "Pro Required")}
+    )
+
+    report = await poll_all_users(db_session, client)
+
+    assert report == {"a": "unavailable", "b": 1}
+    assert a.disconnected is False
+    assert not any(r.exc_info for r in caplog.records)
+
+
 async def test_poll_marks_user_disconnected_on_auth_error(db_session):
     """Auth errors (codes 4 and 9) must set user.disconnected=True; transient errors must not."""
     await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])

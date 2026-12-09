@@ -24,7 +24,7 @@ _AUTH_ERROR_CODES = {4, 9}
 async def ingest_one_user(
     session: AsyncSession, client: RecentTracksSource, user: User
 ) -> int | str:
-    """Ingest one user. Returns inserted count, or "disconnected"/"error"/"gone".
+    """Ingest one user. Returns inserted count, or "disconnected"/"unavailable"/"error"/"gone".
 
     Auth errors (codes 4/9) flip user.disconnected; transient errors are logged.
     Does not commit — the caller owns the transaction.
@@ -57,6 +57,9 @@ async def _ingest_or_disconnect(
             user.disconnected = True
             await session.flush()
             return "disconnected"
+        if e.unavailable:
+            log.warning("ingest skipped for %s: %s", user.lastfm_username, e)
+            return "unavailable"
         log.exception("ingest failed for %s", user.lastfm_username)
         return "error"
     except httpx.HTTPError as e:
