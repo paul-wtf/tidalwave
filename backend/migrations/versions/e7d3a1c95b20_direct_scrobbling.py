@@ -64,6 +64,7 @@ def upgrade() -> None:
         ["id"],
         ondelete="SET NULL",
     )
+    op.create_index("ix_listens_scrobble_token_id", "listens", ["scrobble_token_id"])
 
     for table in _LOOKUP_TABLES:
         op.add_column(
@@ -82,6 +83,7 @@ def downgrade() -> None:
     """Downgrade schema."""
     for table in reversed(_LOOKUP_TABLES):
         op.drop_column(table, "sources_asked")
+    op.drop_index("ix_listens_scrobble_token_id", table_name="listens")
     op.drop_constraint("listens_scrobble_token_id_fkey", "listens", type_="foreignkey")
     op.drop_column("listens", "scrobble_token_id")
     op.drop_table("now_playing")

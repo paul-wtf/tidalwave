@@ -31,6 +31,13 @@ async def test_token_cascade_and_listen_set_null(db_session):
     assert left == []
 
 
+def test_scrobble_token_id_is_indexed():
+    assert any(
+        [c.name for c in index.columns] == ["scrobble_token_id"]
+        for index in Listen.__table__.indexes
+    )
+
+
 async def test_sources_asked_defaults_to_empty(db_session):
     row = TrackDuration(artist="A", track_title="T", duration_sec=None)
     db_session.add(row)

@@ -99,7 +99,7 @@ class Listen(Base):
         ForeignKey("imports.id", ondelete="CASCADE"), index=True
     )
     scrobble_token_id: Mapped[int | None] = mapped_column(
-        ForeignKey("scrobble_tokens.id", ondelete="SET NULL")
+        ForeignKey("scrobble_tokens.id", ondelete="SET NULL"), index=True
     )
 
 
