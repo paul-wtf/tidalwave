@@ -54,6 +54,13 @@ def test_rejected_payloads(body, message):
     assert str(e.value) == message
 
 
+@pytest.mark.parametrize("stamp", [10**20, 10**12, 1000, 1033410599])
+def test_timestamps_outside_the_listenbrainz_range_are_rejected(stamp):
+    with pytest.raises(SubmissionError) as e:
+        parse_submission(_body("single", _listen(listened_at=stamp)))
+    assert str(e.value) == "listened_at must lie between 2002-10-01 and now."
+
+
 def test_single_listen_is_parsed():
     sub = parse_submission(_body("single", _listen(release_name=" Glass Hour ")))
     assert sub.listen_type == "single"

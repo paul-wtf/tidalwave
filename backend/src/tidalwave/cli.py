@@ -108,7 +108,8 @@ async def _enrich(
         )
         await session.commit()
     if "genres" in kinds:
-        # A MusicBrainz genre lookup takes two requests: the search and the artist.
+        # A MusicBrainz genre lookup takes at least two requests: the search and the
+        # artist, plus a second search for a joined name like "A, B".
         genre_budgets = (
             {**budgets, "musicbrainz": settings.musicbrainz_budget // 2}
             if budgets is not None else None

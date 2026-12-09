@@ -17,6 +17,11 @@ from tidalwave.spellings.service import album_alias_map, alias_map, track_alias_
 
 MAX_IMPORT = 1000
 MAX_LENGTH_SEC = 3 * 60 * 60
+# The lower bound ListenBrainz enforces (and Pano Scrobbler quotes), so a listen
+# one accepts the other does too.
+EARLIEST_LISTEN = 1033410600
+# A phone whose clock runs ahead still gets its listens in.
+CLOCK_SKEW_SEC = 24 * 60 * 60
 
 ListenType = Literal["single", "import", "playing_now"]
 
@@ -81,6 +86,8 @@ def _listen(item: object, listen_type: ListenType) -> SubmittedListen:
             raise SubmissionError("listened_at is required for single and import.")
         if isinstance(stamp, bool) or not isinstance(stamp, int):
             raise SubmissionError("listened_at must be an integer timestamp.")
+        if not EARLIEST_LISTEN <= stamp <= datetime.now(UTC).timestamp() + CLOCK_SKEW_SEC:
+            raise SubmissionError("listened_at must lie between 2002-10-01 and now.")
         listened_at = datetime.fromtimestamp(stamp, tz=UTC)
     info = meta.get("additional_info")
     info = info if isinstance(info, dict) else {}
