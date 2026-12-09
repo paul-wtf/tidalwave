@@ -1,9 +1,9 @@
 apiVersion: v2
 name: tidalwave
-description: Self-hosted multi-user Tidal listening tracker (via Last.fm)
+description: Self-hosted multi-user Tidal listening tracker (via scrobblers and Last.fm)
 type: application
-version: 0.4.0
-appVersion: "0.4.0"
+version: 0.5.0
+appVersion: "0.5.0"
 home: https://github.com/paul-wtf/tidalwave
 sources:
   - https://github.com/paul-wtf/tidalwave
