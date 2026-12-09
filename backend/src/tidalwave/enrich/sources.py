@@ -257,12 +257,17 @@ class MusicBrainzGenres:
         self._client = client
 
     async def artist_genres(self, artist: str) -> list[str] | None:
+        """Genres of the artist by its full name, or else, for a joined name such
+        as "A, B", of its first artist. "Earth, Wind & Fire" is a name of its own."""
         first = next(iter(split_artists(artist)), artist)
-        try:
-            votes = await self._client.artist_genres(first)
-        except MusicBrainzRateLimited as e:
-            raise LookupUnavailable("MusicBrainz is rate limiting") from e
-        return pick_genres(first, votes) if votes is not None else None
+        for name in dict.fromkeys((artist, first)):
+            try:
+                votes = await self._client.artist_genres(name)
+            except MusicBrainzRateLimited as e:
+                raise LookupUnavailable("MusicBrainz is rate limiting") from e
+            if votes is not None:
+                return pick_genres(name, votes)
+        return None
 
 
 class DeezerLengths:

@@ -197,8 +197,18 @@ async def test_musicbrainz_genres_use_the_first_of_joined_artists():
 
     client = Client()
     assert await MusicBrainzGenres(client).artist_genres("Nova Rail, Kite Sun") == ["hardstyle"]
-    assert client.calls == ["Nova Rail"]
+    assert client.calls == ["Nova Rail, Kite Sun", "Nova Rail"]
+    client.calls.clear()
     assert await MusicBrainzGenres(client).artist_genres("Unknown") is None
+    assert client.calls == ["Unknown"]
+
+
+async def test_musicbrainz_genres_prefer_an_artist_whose_name_has_a_comma():
+    class Client:
+        async def artist_genres(self, name):
+            return {"Earth, Wind & Fire": [("funk", 100)], "Earth": [("drone", 100)]}.get(name)
+
+    assert await MusicBrainzGenres(Client()).artist_genres("Earth, Wind & Fire") == ["funk"]
 
 
 async def test_deezer_adapter_uses_pick_length_and_rate_limit():
