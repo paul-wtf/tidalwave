@@ -29,7 +29,7 @@ from tidalwave.enrich.matching import (
 from tidalwave.enrich.genres import pick_genres
 from tidalwave.lastfm.client import PRO_REQUIRED, LastfmError
 from tidalwave.models.domain import AlbumInfo
-from tidalwave.musicbrainz.client import MusicBrainzRateLimited, ReleaseGroupHit
+from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited, ReleaseGroupHit
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +79,7 @@ async def ask_each(
         except LookupUnavailable as e:
             log.warning("%s unavailable for the rest of this run: %s", source, e)
             return
-        except (httpx.HTTPError, LastfmError) as e:
+        except (httpx.HTTPError, LastfmError, MusicBrainzBusy) as e:
             log.warning("%s lookup failed for %s: %s", source, item, e)
             failures += 1
             if failures >= MAX_FAILURES_IN_A_ROW:

@@ -4,6 +4,7 @@ import respx
 
 from tidalwave.enrich.matching import TrackCandidate
 from tidalwave.musicbrainz.client import (
+    MusicBrainzBusy,
     MusicBrainzClient,
     MusicBrainzRateLimited,
     ReleaseGroupHit,
@@ -244,13 +245,23 @@ async def test_a_short_retry_after_is_waited_out(client, monkeypatch):
 
 
 @respx.mock
-async def test_gives_up_after_three_busy_answers_or_a_long_retry_after(client, monkeypatch):
-    monkeypatch.setattr("tidalwave.musicbrainz.client.asyncio.sleep", _no_sleep)
-    busy = respx.get(f"{BASE}/recording").respond(503, headers={"Retry-After": "1"})
-    with pytest.raises(MusicBrainzRateLimited):
-        await client.search_recordings("Nova Rail", "Glass Hour")
-    assert busy.call_count == 3
+async def test_busy_answers_wait_longer_each_time_and_end_as_busy(client, monkeypatch):
+    slept: list[float] = []
 
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr("tidalwave.musicbrainz.client.asyncio.sleep", fake_sleep)
+    busy = respx.get(f"{BASE}/recording").respond(503, headers={"Retry-After": "1"})
+    with pytest.raises(MusicBrainzBusy):
+        await client.search_recordings("Nova Rail", "Glass Hour")
+    assert busy.call_count == 5
+    assert slept == [1, 2, 3, 4]
+
+
+@respx.mock
+async def test_a_long_retry_after_is_rate_limiting(client, monkeypatch):
+    monkeypatch.setattr("tidalwave.musicbrainz.client.asyncio.sleep", _no_sleep)
     slow = respx.get(f"{BASE}/release-group").respond(503, headers={"Retry-After": "60"})
     with pytest.raises(MusicBrainzRateLimited):
         await client.search_release_groups("Nova Rail", "Glass Hour")
