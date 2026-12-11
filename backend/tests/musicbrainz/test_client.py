@@ -208,7 +208,50 @@ async def test_artist_genres_none_without_exact_name(client):
 
 
 @respx.mock
-async def test_search_503_raises_rate_limited(client):
+async def test_search_503_raises_rate_limited(client, monkeypatch):
+    monkeypatch.setattr("tidalwave.musicbrainz.client.asyncio.sleep", _no_sleep)
     respx.get(f"{BASE}/recording").respond(503)
     with pytest.raises(MusicBrainzRateLimited):
         await client.search_recordings("Nova Rail", "Glass Hour")
+
+
+async def _no_sleep(seconds):
+    return None
+
+
+@respx.mock
+async def test_a_short_retry_after_is_waited_out(client, monkeypatch):
+    slept: list[float] = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr("tidalwave.musicbrainz.client.asyncio.sleep", fake_sleep)
+    route = respx.get(f"{BASE}/recording")
+    route.side_effect = [
+        httpx.Response(503, headers={"Retry-After": "1"}, json={"error": "busy"}),
+        httpx.Response(503, headers={"Retry-After": "2"}, json={"error": "busy"}),
+        httpx.Response(200, json={"recordings": [
+            {"title": "Glass Hour", "score": 100, "length": 200000,
+             "artist-credit": [{"name": "Nova Rail"}], "releases": []},
+        ]}),
+    ]
+
+    found = await client.search_recordings("Nova Rail", "Glass Hour")
+
+    assert [c.length_sec for c in found] == [200]
+    assert slept == [1, 2]
+
+
+@respx.mock
+async def test_gives_up_after_three_busy_answers_or_a_long_retry_after(client, monkeypatch):
+    monkeypatch.setattr("tidalwave.musicbrainz.client.asyncio.sleep", _no_sleep)
+    busy = respx.get(f"{BASE}/recording").respond(503, headers={"Retry-After": "1"})
+    with pytest.raises(MusicBrainzRateLimited):
+        await client.search_recordings("Nova Rail", "Glass Hour")
+    assert busy.call_count == 3
+
+    slow = respx.get(f"{BASE}/release-group").respond(503, headers={"Retry-After": "60"})
+    with pytest.raises(MusicBrainzRateLimited):
+        await client.search_release_groups("Nova Rail", "Glass Hour")
+    assert slow.call_count == 1
