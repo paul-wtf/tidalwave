@@ -1,7 +1,17 @@
+import logging
+import re
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+log = logging.getLogger(__name__)
+
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def valid_email(value: str) -> bool:
+    return len(value) <= 254 and _EMAIL.fullmatch(value) is not None
 
 
 class Settings(BaseSettings):
@@ -18,9 +28,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://tidalwave:tidalwave@localhost:5432/tidalwave"
 
-    lastfm_api_key: str = ""
-    lastfm_api_secret: str = ""
-    # Public base URL used to build the Last.fm callback (cb=) parameter.
+    # Public base URL, used to build the Tidal redirect URI.
     public_base_url: str = "http://localhost:8080"
 
     tidal_client_id: str = ""
@@ -58,6 +66,9 @@ class Settings(BaseSettings):
 
     registration_mode: Literal["open", "allowlist"] = "allowlist"
     registration_allowlist: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Entries of the allowlist that are not email addresses, such as Last.fm
+    # names from before sign-in moved to Tidal. They match nobody.
+    ignored_allowlist: list[str] = Field(default_factory=list, exclude=True)
 
     # Secret used to sign the session cookie. MUST be overridden in production.
     session_secret: str = "dev-insecure-change-me"
@@ -70,6 +81,17 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return [s.strip() for s in v.split(",") if s.strip()]
         return v
+
+    @model_validator(mode="after")
+    def _only_emails(self) -> "Settings":
+        kept: list[str] = []
+        ignored: list[str] = []
+        for value in self.registration_allowlist:
+            (kept if valid_email(value) else ignored).append(value)
+        for value in ignored:
+            log.warning("ignoring allowlist entry %r: not an email address", value)
+        self.registration_allowlist, self.ignored_allowlist = kept, ignored
+        return self
 
     @field_validator("linkhop_url")
     @classmethod

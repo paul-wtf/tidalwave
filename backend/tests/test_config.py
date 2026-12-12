@@ -1,6 +1,6 @@
 import pytest
 
-from tidalwave.config import Settings
+from tidalwave.config import Settings, valid_email
 
 
 def test_defaults():
@@ -11,9 +11,30 @@ def test_defaults():
 
 
 def test_allowlist_parses_csv(monkeypatch):
-    monkeypatch.setenv("TIDALWAVE_REGISTRATION_ALLOWLIST", "alice, bob")
+    monkeypatch.setenv("TIDALWAVE_REGISTRATION_ALLOWLIST", "alice@a.test, bob@b.test")
     s = Settings()
-    assert s.registration_allowlist == ["alice", "bob"]
+    assert s.registration_allowlist == ["alice@a.test", "bob@b.test"]
+    assert s.ignored_allowlist == []
+
+
+def test_allowlist_ignores_entries_that_are_not_email_addresses(monkeypatch, caplog):
+    monkeypatch.setenv("TIDALWAVE_REGISTRATION_ALLOWLIST", "a@b.test,lastfmname, x@")
+    s = Settings()
+    assert s.registration_allowlist == ["a@b.test"]
+    assert s.ignored_allowlist == ["lastfmname", "x@"]
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings == [
+        "ignoring allowlist entry 'lastfmname': not an email address",
+        "ignoring allowlist entry 'x@': not an email address",
+    ]
+
+
+@pytest.mark.parametrize(("value", "valid"), [
+    ("a@b.test", True), ("first.last+tag@sub.example.org", True),
+    ("a@b", False), ("@b.test", False), ("a b@c.test", False), ("name", False),
+])
+def test_valid_email(value, valid):
+    assert valid_email(value) is valid
 
 
 def test_tidal_app_settings(monkeypatch):

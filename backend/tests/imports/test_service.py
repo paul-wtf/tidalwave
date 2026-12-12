@@ -8,7 +8,7 @@ import pytest
 from import_samples import SPOTIFY, listenbrainz_zip, spotify_zip
 from sqlalchemy import select, update
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.imports.service import (
     ImportBusy,
     run_import,
@@ -16,9 +16,7 @@ from tidalwave.imports.service import (
     start_import,
     undo_import,
 )
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Import, Listen, TrackDuration
-from tidalwave.models.domain import Scrobble
 from tidalwave.spellings.service import merge_spellings
 from tidalwave.stats.scope import Scope
 
@@ -35,7 +33,7 @@ def factory(db_session):
 
 
 async def _user(session, name="alice"):
-    return await upsert_user_from_session(session, name, f"sk-{name}", mode="open", allowlist=[])
+    return await add_user(session, name)
 
 
 def _copy(src: Path, tmp_path: Path) -> Path:

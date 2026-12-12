@@ -130,7 +130,7 @@ def connected_embed(user: User, base_url: str) -> dict:
     return {
         "title": "tidalwave is connected",
         "description": (
-            f"Weekly reports for {escape(user.lastfm_username)} arrive here on Monday mornings."
+            f"Weekly reports for {escape(user.username)} arrive here on Monday mornings."
         ),
         "url": base_url,
         "color": _ACCENT,
@@ -159,7 +159,7 @@ async def send_weekly_reports(
     )).scalars().all()
     report: dict[str, str] = {}
     for user in users:
-        name = user.lastfm_username
+        name = user.username
         url = user.discord_webhook_url
         week = due_week(user, now)
         if week is None:

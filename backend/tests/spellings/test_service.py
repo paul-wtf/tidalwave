@@ -3,10 +3,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import AlbumArt, AlbumYear, ArtistTags, Listen, TrackDuration
-from tidalwave.models.domain import Scrobble
 from tidalwave.spellings.service import (
     MergeError,
     alias_map,
@@ -26,7 +24,7 @@ def _s(artist: str, track: str, minutes: int, album: str | None = "Boxer") -> Sc
 
 
 async def _user(session, name="alice"):
-    return await upsert_user_from_session(session, name, f"sk-{name}", mode="open", allowlist=[])
+    return await add_user(session, name)
 
 
 async def _artists(session, user_id) -> list[tuple[str, str]]:

@@ -6,7 +6,7 @@ from tidalwave.models.db import Listen, ScrobbleToken, TrackDuration, User
 
 
 async def test_token_cascade_and_listen_set_null(db_session):
-    user = User(lastfm_username="alice", lastfm_session_key="S")
+    user = User(username="alice")
     db_session.add(user)
     await db_session.flush()
     token = ScrobbleToken(user_id=user.id, label="PC", token_hash="a" * 64)

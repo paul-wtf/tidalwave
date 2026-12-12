@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.models.db import AlbumArt, AlbumYear, ArtistTags, Listen, TrackDuration
 from tidalwave.stats.details import album_detail, artist_detail, track_detail
 from tidalwave.stats.habits import listening_habits, taste_evolution
@@ -8,7 +8,7 @@ from tidalwave.stats.scope import Scope
 
 
 async def test_enriched_details_return_tags_year_duration_loved_albums_and_clock(db_session):
-    user = await upsert_user_from_session(db_session, "d1", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "d1")
     db_session.add_all([
         ArtistTags(artist="Daft Punk", tags=["electronic", "french house", "disco"]),
         AlbumArt(artist="Daft Punk", album="Discovery", image_url="https://img/disc.jpg", track_count=14),
@@ -50,7 +50,7 @@ async def test_enriched_details_return_tags_year_duration_loved_albums_and_clock
 
 
 async def test_taste_evolution_and_habits(db_session):
-    user = await upsert_user_from_session(db_session, "h1", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "h1")
     db_session.add_all([
         ArtistTags(artist="Kavinsky", tags=["synthwave", "electronic"]),
         ArtistTags(artist="Daft Punk", tags=["french house"]),

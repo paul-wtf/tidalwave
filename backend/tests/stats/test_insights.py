@@ -2,10 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import Listen
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.insights import (
     discoveries,
     heatmap,
@@ -27,7 +25,7 @@ def _scope(user, tz="UTC", **kw):
 
 
 async def _user(db_session, name="alice"):
-    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+    return await add_user(db_session, name)
 
 
 def _d(*args):

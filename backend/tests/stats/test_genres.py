@@ -1,9 +1,7 @@
 from datetime import UTC, datetime
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import ArtistTags
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.genres import genre_detail, genres
 from tidalwave.stats.queries import metrics_over_time, top_artists
 from tidalwave.stats.scope import Scope
@@ -19,8 +17,8 @@ def _scope(user, **kw):
 
 
 async def _seed(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    other = await upsert_user_from_session(db_session, "bob", "sk2", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
+    other = await add_user(db_session, "bob")
     listens = [
         *[("Daft Punk", _d(2024, 6, d)) for d in (1, 2, 3)],
         *[("Justice", _d(2024, 6, d)) for d in (4, 5)],

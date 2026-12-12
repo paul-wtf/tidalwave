@@ -3,11 +3,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumArt, AlbumYear, ArtistTags
-from tidalwave.models.domain import Scrobble
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -21,7 +19,7 @@ def _s(artist: str, track: str, when: datetime, album: str | None = None) -> Scr
 
 
 async def _owner(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     user.timezone = "Europe/Berlin"
     cookie = SessionCodec("test-secret").encode(user.id)
     return user, {"Cookie": f"{COOKIE_NAME}={cookie}"}

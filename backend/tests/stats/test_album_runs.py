@@ -2,10 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import AlbumArt, Listen
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.album_runs import RUN_MAX_GAP, RUN_MIN_TRACKS, album_runs
 from tidalwave.stats.scope import Scope
 
@@ -25,7 +23,7 @@ def _play(artist, album, start, tracks, *, every=timedelta(minutes=4), prefix="t
 
 
 async def _user(db_session, listens):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, listens)
     return user
 
@@ -96,7 +94,7 @@ async def test_runs_come_newest_first_with_limit_filter_and_range(db_session):
         *_play("A", "One", START + timedelta(days=2), 7),
         *_play("B", "Two", START + timedelta(days=4), 6),
     ])
-    other = await upsert_user_from_session(db_session, "bob", "sk2", mode="open", allowlist=[])
+    other = await add_user(db_session, "bob")
     await upsert_listens(db_session, other.id, _play("Z", "Theirs", START, 6))
 
     everything = await album_runs(db_session, _scope(user))

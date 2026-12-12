@@ -5,9 +5,12 @@ class RegistrationDenied(Exception):
     pass
 
 
-def ensure_allowed(username: str, *, mode: str, allowlist: list[str]) -> None:
+def ensure_allowed(
+    email: str | None, email_verified: bool, *, mode: str, allowlist: list[str]
+) -> None:
     if mode == "open":
         return
-    lowered = {u.lower() for u in allowlist}
-    if username.lower() not in lowered:
-        raise RegistrationDenied(username)
+    if email is None or not email_verified:
+        raise RegistrationDenied(email)
+    if email.lower() not in {entry.lower() for entry in allowlist}:
+        raise RegistrationDenied(email)

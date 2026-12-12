@@ -3,11 +3,9 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import func, select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import ComparePair, User
-from tidalwave.models.domain import Scrobble
 
 
 def _auth(user_id: int) -> dict:
@@ -17,7 +15,7 @@ def _auth(user_id: int) -> dict:
 async def _users(db_session):
     names = ("alice", "bob", "carol")
     return [
-        await upsert_user_from_session(db_session, n, "sk", mode="open", allowlist=[])
+        await add_user(db_session, n)
         for n in names
     ]
 

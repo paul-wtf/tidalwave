@@ -3,13 +3,11 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy import select, text
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.enrich.sources import LookupUnavailable
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.enrich.genres import pick_genres
 from tidalwave.ingest.tags import fill_missing_artist_tags
 from tidalwave.models.db import ArtistTags
-from tidalwave.models.domain import Scrobble
 
 
 def test_pick_genres_keeps_weighty_tags_lower_cased_in_order():
@@ -51,7 +49,7 @@ class FakeGenres:
 
 
 async def _seed(db_session, artists):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist=a, track_title="t", album=None,
                  played_at=datetime.fromtimestamp(i * 10, tz=UTC))

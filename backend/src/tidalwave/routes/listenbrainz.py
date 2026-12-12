@@ -31,7 +31,7 @@ async def validate_token(
     if found is None:
         return {"code": 200, "message": "Token invalid.", "valid": False}
     return {"code": 200, "message": "Token valid.", "valid": True,
-            "user_name": found[0].lastfm_username}
+            "user_name": found[0].username}
 
 
 @router.post("/submit-listens", response_model=None)

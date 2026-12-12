@@ -2,10 +2,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import AlbumArt, Listen
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.queries import (
     listening_clock,
     listening_hour_weekday,
@@ -32,7 +30,7 @@ def _sc(artist, title, ts):
 
 
 async def _seed(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     # 2 Daft Punk, 1 Kavinsky; timestamps at hour 0 UTC (ts multiples of 86400)
     await upsert_listens(db_session, user.id, [
         _sc("Daft Punk", "a", 0),
@@ -84,7 +82,7 @@ async def test_summary_counts_listens_without_length(db_session):
 
 
 async def test_metrics_over_time_per_day(db_session):
-    user = await upsert_user_from_session(db_session, "metrics", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "metrics")
     day1 = datetime(2024, 3, 10, 8, tzinfo=UTC)
     day2 = datetime(2024, 3, 12, 20, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
@@ -110,12 +108,12 @@ async def test_listening_clock_buckets_by_hour(db_session):
 
 async def test_top_artists_isolated_per_user(db_session):
     await _seed(db_session)
-    bob = await upsert_user_from_session(db_session, "bob", "sk", mode="open", allowlist=[])
+    bob = await add_user(db_session, "bob")
     assert await top_artists(db_session, _scope(bob), limit=10) == []
 
 
 async def test_listening_weekday_buckets_by_iso_weekday(db_session):
-    user = await upsert_user_from_session(db_session, "carol", "sk2", mode="open", allowlist=[])
+    user = await add_user(db_session, "carol")
     monday = datetime(2024, 6, 17, 12, tzinfo=UTC)    # 2024-06-17 is a Monday
     wednesday = datetime(2024, 6, 19, 9, tzinfo=UTC)  # Wednesday
     await upsert_listens(db_session, user.id, [
@@ -131,7 +129,7 @@ async def test_listening_weekday_buckets_by_iso_weekday(db_session):
 
 
 async def test_listens_over_time_buckets_by_day(db_session):
-    user = await upsert_user_from_session(db_session, "dave", "sk3", mode="open", allowlist=[])
+    user = await add_user(db_session, "dave")
     day1 = datetime(2024, 3, 10, 8, tzinfo=UTC)
     day2 = datetime(2024, 3, 12, 20, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
@@ -154,7 +152,7 @@ def _alb(artist, title, album, ts):
 
 
 async def _seed_greatest_hits(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _alb("A", "x", "Greatest Hits", 0),
         _alb("A", "y", "Greatest Hits", 86400),
@@ -182,7 +180,7 @@ async def test_distinct_albums_counts_artist_album_pairs(db_session):
 
 
 async def test_unknown_album_rows_split_by_artist(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _alb("A", "x", None, 0),
         _alb("A", "y", None, 86400),
@@ -205,7 +203,7 @@ async def _covers(db_session, *rows):
 
 
 async def test_top_albums_carry_cover(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _alb("A", "x", "One", 0), _alb("A", "y", "Two", 86400),
     ])
@@ -218,7 +216,7 @@ async def test_top_albums_carry_cover(db_session):
 
 
 async def test_top_artist_cover_is_most_listened_album_in_scope(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _alb("A", "x1", "X", 0), _alb("A", "x2", "X", 86400), _alb("A", "x3", "X", 172800),
         _alb("A", "y1", "Y", 259200), _alb("A", "y2", "Y", 345600),
@@ -233,7 +231,7 @@ async def test_top_artist_cover_is_most_listened_album_in_scope(db_session):
 
 
 async def test_top_artist_cover_tie_breaks_by_album_name(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [_alb("A", "b", "Beta", 0), _alb("A", "a", "Alpha", 86400)])
     await _covers(db_session, ("A", "Alpha", "https://img/alpha.jpg"), ("A", "Beta", "https://img/beta.jpg"))
     rows = await top_artists(db_session, _scope(user), limit=10)
@@ -241,7 +239,7 @@ async def test_top_artist_cover_tie_breaks_by_album_name(db_session):
 
 
 async def test_recent_listens_carry_cover(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _alb("A", "x", "One", 0), _alb("B", "y", None, 86400),
     ])
@@ -251,7 +249,7 @@ async def test_recent_listens_carry_cover(db_session):
 
 
 async def test_missing_cover_is_null(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [_alb("A", "x", "One", 0)])
     await _covers(db_session, ("A", "One", None))
     assert (await top_artists(db_session, _scope(user)))[0]["image_url"] is None
@@ -260,7 +258,7 @@ async def test_missing_cover_is_null(db_session):
 
 
 async def test_recent_listens_carry_the_owner_offset(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title="t", album=None,
                  played_at=datetime(2024, 7, 10, 23, 30, tzinfo=UTC)),
@@ -270,7 +268,7 @@ async def test_recent_listens_carry_the_owner_offset(db_session):
 
 
 async def test_hour_weekday_grid_uses_local_weekday_and_hour(db_session):
-    user = await upsert_user_from_session(db_session, "grid", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "grid")
     sunday_late = datetime(2024, 6, 16, 23, 30, tzinfo=UTC)
     monday_noon = datetime(2024, 6, 17, 12, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
@@ -291,5 +289,5 @@ async def test_hour_weekday_grid_uses_local_weekday_and_hour(db_session):
 
 
 async def test_hour_weekday_grid_is_all_zero_without_listens(db_session):
-    user = await upsert_user_from_session(db_session, "empty", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "empty")
     assert await listening_hour_weekday(db_session, _scope(user)) == [[0] * 24] * 7

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.models.db import Listen
 from tidalwave.scrobble.dedup import PlayKey, covered
 
@@ -8,7 +8,7 @@ T0 = datetime(2026, 12, 1, tzinfo=UTC)
 
 
 async def test_merged_track_spelling_still_matches_the_same_play(db_session):
-    user = await upsert_user_from_session(db_session, "bob", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "bob")
     db_session.add(Listen(user_id=user.id, artist="Nova Rail", track_title="Glass Hours",
                           track_title_raw="Glas Hour", played_at=T0, source="scrobble"))
     await db_session.flush()
@@ -18,7 +18,7 @@ async def test_merged_track_spelling_still_matches_the_same_play(db_session):
 
 
 async def test_more_plays_than_one_statement_can_bind(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     db_session.add(Listen(user_id=user.id, artist="Nova Rail", track_title="Glass Hour",
                           played_at=T0 + timedelta(minutes=17000 * 4), source="scrobble"))
     await db_session.flush()

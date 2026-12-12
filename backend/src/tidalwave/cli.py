@@ -37,8 +37,7 @@ S = TypeVar("S")
 
 def _setup_logging(settings: Settings) -> None:
     logging.basicConfig(level=settings.log_level)
-    # httpx logs every request URL at INFO; Last.fm URLs carry the API key,
-    # Discord webhook URLs their token.
+    # httpx logs every request URL at INFO; Discord webhook URLs carry their token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 
@@ -133,7 +132,7 @@ async def _backfill_kinds(kinds: Sequence[Kind], username: str | None = None) ->
         user_id: int | None = None
         if username is not None:
             user = (
-                await session.execute(select(User).where(User.lastfm_username == username))
+                await session.execute(select(User).where(User.username == username))
             ).scalar_one()
             user_id = user.id
         _log_enrichment(

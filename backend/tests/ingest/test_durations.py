@@ -3,13 +3,11 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.enrich.matching import Wanted
 from tidalwave.enrich.sources import LookupUnavailable
 from tidalwave.ingest.durations import fill_missing_durations
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Listen, TrackDuration
-from tidalwave.models.domain import Scrobble
 
 
 class FakeLengths:
@@ -35,7 +33,7 @@ def _sc(artist, title, ts, album=None):
 
 
 async def _user(db_session, name="alice"):
-    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+    return await add_user(db_session, name)
 
 
 async def _lengths(db_session):

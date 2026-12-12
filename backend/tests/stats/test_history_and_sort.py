@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.models.db import ArtistTags, Listen
 from tidalwave.stats.genres import genres
@@ -25,7 +25,7 @@ async def _add(db_session, user_id: int, rows: list[dict]) -> None:
 
 
 async def test_recent_cursor_pagination_breaks_timestamp_ties(db_session):
-    user = await upsert_user_from_session(db_session, "cursor_u", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "cursor_u")
     t = _d(2025, 6, 1, 12, 0)
     await _add(
         db_session,
@@ -55,7 +55,7 @@ async def test_recent_cursor_pagination_breaks_timestamp_ties(db_session):
 
 
 async def test_recent_filters_by_source_and_escaped_query(db_session):
-    user = await upsert_user_from_session(db_session, "filter_u", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "filter_u")
     await _add(
         db_session,
         user.id,
@@ -100,7 +100,7 @@ async def test_recent_filters_by_source_and_escaped_query(db_session):
 
 
 async def test_sort_by_time_ranks_longer_tracks_artists_albums_genres_race_and_year(db_session):
-    user = await upsert_user_from_session(db_session, "time_u", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "time_u")
     await _add(
         db_session,
         user.id,
@@ -181,7 +181,7 @@ async def test_sort_by_time_ranks_longer_tracks_artists_albums_genres_race_and_y
 
 
 async def test_on_this_day_includes_iso_date(db_session):
-    user = await upsert_user_from_session(db_session, "otd_u", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "otd_u")
     await _add(
         db_session,
         user.id,
@@ -202,7 +202,7 @@ async def test_on_this_day_includes_iso_date(db_session):
 
 async def test_routes_expose_recent_filters_and_time_sort(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "route_u", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "route_u")
     await _add(
         db_session,
         user.id,

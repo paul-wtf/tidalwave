@@ -7,64 +7,23 @@ import re
 from collections.abc import AsyncIterator
 from datetime import UTC
 from typing import Literal
-from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tidalwave.auth.registration import RegistrationDenied
-from tidalwave.auth.service import delete_account, upsert_user_from_session
-from tidalwave.auth.session import COOKIE_NAME, SessionCodec, current_user
+from tidalwave.auth.service import delete_account
+from tidalwave.auth.session import COOKIE_NAME, current_user
 from tidalwave.models.db import AlbumMerge, ArtistMerge, Listen, TrackMerge, User
 from tidalwave.config import Settings
-from tidalwave.deps import get_lastfm_client, get_session, get_settings
-from tidalwave.lastfm.client import LastfmClient, LastfmError
+from tidalwave.deps import get_session, get_settings
 from tidalwave.reports.discord import WebhookFailed, mask, post, valid_webhook
 from tidalwave.reports.weekly import connected_embed
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-
-@router.get("/login")
-async def login(settings: Settings = Depends(get_settings)) -> RedirectResponse:
-    cb = f"{settings.public_base_url}/auth/callback"
-    url = "https://www.last.fm/api/auth/?" + urlencode(
-        {"api_key": settings.lastfm_api_key, "cb": cb}
-    )
-    return RedirectResponse(url)
-
-
-@router.get("/callback")
-async def callback(
-    token: str,
-    client: LastfmClient = Depends(get_lastfm_client),
-    session: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-) -> RedirectResponse:
-    try:
-        username, session_key = await client.get_session(token)
-    except LastfmError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-
-    try:
-        user = await upsert_user_from_session(
-            session, username, session_key,
-            mode=settings.registration_mode, allowlist=settings.registration_allowlist,
-        )
-    except RegistrationDenied as e:
-        raise HTTPException(status_code=403, detail="Registration not allowed") from e
-
-    codec = SessionCodec(settings.session_secret)
-    resp = RedirectResponse("/", status_code=307)
-    resp.set_cookie(
-        COOKIE_NAME, codec.encode(user.id), httponly=True, samesite="lax",
-        secure=settings.public_base_url.startswith("https"),
-    )
-    return resp
 
 
 @router.post("/logout")
@@ -91,10 +50,10 @@ class WebhookUpdate(BaseModel):
 
 def _me_payload(user: User) -> dict:
     return {
-        "username": user.lastfm_username,
+        "username": user.username,
         "is_admin": user.is_admin,
         "timezone": user.timezone,
-        "disconnected": user.disconnected,
+        "tidal_user_id": user.tidal_user_id,
         "weekly_report_webhook": (
             mask(user.discord_webhook_url) if user.discord_webhook_url else None
         ),
@@ -282,7 +241,7 @@ async def export(
 ) -> StreamingResponse:
     if part == "merges" and format != "csv":
         raise HTTPException(status_code=422, detail="The JSON export already holds the merges")
-    name = re.sub(r"[^A-Za-z0-9_.-]", "_", user.lastfm_username)
+    name = re.sub(r"[^A-Za-z0-9_.-]", "_", user.username)
     if part == "merges":
         body, name = _export_merges_csv(session, user.id), f"{name}-merges"
     elif format == "csv":

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.models.db import ArtistMerge, Listen, ScrobbleToken, TrackDuration
 from tidalwave.scrobble.submissions import (
     SubmissionError,
@@ -109,7 +109,7 @@ def _sl(artist="Nova Rail", track="Glass Hour", at=T0, album=None, duration=None
 
 
 async def _setup(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     first, _ = await create_token(db_session, user.id, "PC")
     second, _ = await create_token(db_session, user.id, "Phone")
     return user, first, second

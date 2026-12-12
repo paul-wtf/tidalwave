@@ -11,9 +11,10 @@ from tidalwave.models.db import AllowlistEntry
 
 @dataclass(frozen=True, slots=True)
 class Entry:
-    username: str
+    email: str
     fixed: bool
     added_at: datetime | None
+    ignored: bool = False
 
 
 class AlreadyListed(Exception):
@@ -24,42 +25,45 @@ class FixedEntry(Exception):
     pass
 
 
-async def runtime_usernames(session: AsyncSession) -> list[str]:
-    return list((await session.execute(select(AllowlistEntry.lastfm_username))).scalars())
+async def runtime_emails(session: AsyncSession) -> list[str]:
+    return list((await session.execute(select(AllowlistEntry.email))).scalars())
 
 
-async def entries(session: AsyncSession, env: list[str]) -> list[Entry]:
-    fixed = {name.lower(): Entry(name, True, None) for name in env}
+async def entries(session: AsyncSession, env: list[str], ignored: list[str]) -> list[Entry]:
+    fixed = {
+        **{value.lower(): Entry(value, True, None, ignored=True) for value in ignored},
+        **{email.lower(): Entry(email, True, None) for email in env},
+    }
     rows = (await session.execute(select(AllowlistEntry))).scalars()
     added = {
-        row.lastfm_username.lower(): Entry(row.lastfm_username, False, row.created_at)
+        row.email.lower(): Entry(row.email, False, row.created_at)
         for row in rows
-        if row.lastfm_username.lower() not in fixed
+        if row.email.lower() not in fixed
     }
-    return sorted([*fixed.values(), *added.values()], key=lambda e: e.username.lower())
+    return sorted([*fixed.values(), *added.values()], key=lambda e: e.email.lower())
 
 
-async def add(session: AsyncSession, env: list[str], username: str) -> Entry:
-    key = username.lower()
+async def add(session: AsyncSession, env: list[str], email: str) -> Entry:
+    key = email.lower()
     taken = await session.scalar(
-        select(AllowlistEntry.id).where(func.lower(AllowlistEntry.lastfm_username) == key)
+        select(AllowlistEntry.id).where(func.lower(AllowlistEntry.email) == key)
     )
-    if taken is not None or key in {name.lower() for name in env}:
-        raise AlreadyListed(username)
-    row = AllowlistEntry(lastfm_username=username)
+    if taken is not None or key in {value.lower() for value in env}:
+        raise AlreadyListed(email)
+    row = AllowlistEntry(email=email)
     session.add(row)
     await session.flush()
     await session.refresh(row)
-    return Entry(row.lastfm_username, False, row.created_at)
+    return Entry(row.email, False, row.created_at)
 
 
-async def remove(session: AsyncSession, env: list[str], username: str) -> bool:
-    key = username.lower()
-    if key in {name.lower() for name in env}:
-        raise FixedEntry(username)
+async def remove(session: AsyncSession, env: list[str], email: str) -> bool:
+    key = email.lower()
+    if key in {value.lower() for value in env}:
+        raise FixedEntry(email)
     removed = await session.scalar(
         delete(AllowlistEntry)
-        .where(func.lower(AllowlistEntry.lastfm_username) == key)
+        .where(func.lower(AllowlistEntry.email) == key)
         .returning(AllowlistEntry.id)
     )
     return removed is not None

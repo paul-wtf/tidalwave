@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.models.db import AlbumArt, NowPlaying
 
@@ -13,7 +13,7 @@ def _auth(user_id: int) -> dict:
 
 @pytest.fixture
 async def alice(db_session):
-    return await upsert_user_from_session(db_session, "alice", "SESSION", mode="open", allowlist=[])
+    return await add_user(db_session, "alice")
 
 
 async def _playing(db_session, user_id, *, album="OutRun", ends_in=timedelta(minutes=3)):

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 import pytest
 from import_samples import SPOTIFY, listenbrainz_zip
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.deps import get_session_factory
 from tidalwave.imports.service import start_import
@@ -23,7 +23,7 @@ def imports(api, db_session, monkeypatch, tmp_path):
 
 
 async def _login(db_session, name="alice"):
-    user = await upsert_user_from_session(db_session, name, f"sk-{name}", mode="open", allowlist=[])
+    user = await add_user(db_session, name)
     cookie = SessionCodec("test-secret").encode(user.id)
     return user, {"Cookie": f"{COOKIE_NAME}={cookie}"}
 

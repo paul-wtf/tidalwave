@@ -3,11 +3,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import respx
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.deps import get_settings
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumArt, Share
-from tidalwave.models.domain import Scrobble
 from tidalwave.routes import share_page as share_page_module
 
 FRONTEND = "http://frontend.test"
@@ -33,7 +31,7 @@ def _listen(artist, track, album, when):
 
 
 async def _october_share(db_session, **share_fields):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _listen("Kavinsky", "Nightcall", "OutRun", datetime(2026, 10, 2, 12, tzinfo=UTC)),
         _listen("Kavinsky", "Roadgame", "OutRun", datetime(2026, 10, 3, 12, tzinfo=UTC)),
@@ -98,7 +96,7 @@ async def test_share_page_shows_nothing_from_outside_the_range(site, db_session)
 @respx.mock
 async def test_share_page_names_the_range_of_each_kind_of_share(site, db_session, monkeypatch):
     respx.get(f"{FRONTEND}/index.html").respond(text=INDEX)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     user.timezone = "Europe/Berlin"
     now = datetime.now(UTC)
     await upsert_listens(db_session, user.id, [
@@ -145,7 +143,7 @@ async def test_share_page_without_listens_has_no_image_and_no_top_artist(site, d
 @respx.mock
 async def test_share_page_takes_the_cover_of_the_best_ranked_album_that_has_one(site, db_session):
     respx.get(f"{FRONTEND}/index.html").respond(text=INDEX)
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _listen("A", "1", "Coverless", datetime(2026, 10, 2, 1, tzinfo=UTC)),
         _listen("A", "2", "Coverless", datetime(2026, 10, 2, 2, tzinfo=UTC)),

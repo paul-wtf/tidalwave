@@ -3,11 +3,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from functools import lru_cache
 
-from fastapi import Depends, Request
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tidalwave.config import Settings
-from tidalwave.lastfm.client import LastfmClient
 
 
 @lru_cache
@@ -24,13 +23,3 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     return request.app.state.session_factory
-
-
-def get_lastfm_client(
-    request: Request, settings: Settings = Depends(get_settings)
-) -> LastfmClient:
-    return LastfmClient(
-        request.app.state.http,
-        api_key=settings.lastfm_api_key,
-        api_secret=settings.lastfm_api_secret,
-    )

@@ -56,8 +56,6 @@ async def db_session(_engine):
 
 @pytest_asyncio.fixture
 async def api(db_session, monkeypatch):
-    monkeypatch.setenv("TIDALWAVE_LASTFM_API_KEY", "KEY")
-    monkeypatch.setenv("TIDALWAVE_LASTFM_API_SECRET", "SECRET")
     monkeypatch.setenv("TIDALWAVE_SESSION_SECRET", "test-secret")
     monkeypatch.setenv("TIDALWAVE_REGISTRATION_MODE", "open")
     monkeypatch.setenv("TIDALWAVE_PUBLIC_BASE_URL", "http://test")

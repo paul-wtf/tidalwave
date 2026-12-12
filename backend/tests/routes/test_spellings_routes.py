@@ -1,15 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import upsert_listens
-from tidalwave.models.domain import Scrobble
 
 T0 = datetime(2024, 3, 1, 12, tzinfo=UTC)
 
 
 async def _login(db_session, name="alice"):
-    user = await upsert_user_from_session(db_session, name, f"sk-{name}", mode="open", allowlist=[])
+    user = await add_user(db_session, name)
     cookie = SessionCodec("test-secret").encode(user.id)
     return user, {"Cookie": f"{COOKIE_NAME}={cookie}"}
 

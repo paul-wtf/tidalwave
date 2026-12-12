@@ -2,12 +2,11 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.enrich.sources import LookupUnavailable
 from tidalwave.ingest.covers import fill_missing_covers
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumArt
-from tidalwave.models.domain import AlbumInfo, Scrobble
+from tidalwave.models.domain import AlbumInfo
 
 
 class FakeCovers:
@@ -30,7 +29,7 @@ def _sc(artist, album, ts):
 
 
 async def _setup(db_session, *scrobbles):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, list(scrobbles))
     return user
 
@@ -120,7 +119,7 @@ async def test_budget_limits_items_per_source(db_session):
 
 
 async def test_raw_artist_is_passed_along(db_session):
-    user = await upsert_user_from_session(db_session, "bob", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "bob")
     await upsert_listens(db_session, user.id, [_sc("A, B", "One", 0)], aliases={"A, B": "A"})
     source = FakeCovers("deezer")
 

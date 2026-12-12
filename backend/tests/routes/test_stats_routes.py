@@ -1,10 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumYear, ArtistTags
-from tidalwave.models.domain import Scrobble
 
 
 async def test_stats_requires_auth(api):
@@ -15,7 +13,7 @@ async def test_stats_requires_auth(api):
 
 async def test_stats_returns_own_data(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Daft Punk", track_title="a", album=None,
                  played_at=datetime.fromtimestamp(0, tz=UTC)),
@@ -30,7 +28,7 @@ async def test_stats_returns_own_data(api, db_session):
 
 async def test_weekday_returns_7_element_list(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "weekday_user", "sk_wd", mode="open", allowlist=[])
+    user = await add_user(db_session, "weekday_user")
     # 2024-06-17 is a Monday (isodow=1 → index 0)
     monday = datetime(2024, 6, 17, 10, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
@@ -47,7 +45,7 @@ async def test_weekday_returns_7_element_list(api, db_session):
 
 async def test_history_buckets_by_day(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "history_user", "sk_hist", mode="open", allowlist=[])
+    user = await add_user(db_session, "history_user")
     day1 = datetime(2024, 5, 1, 6, tzinfo=UTC)
     day2 = datetime(2024, 5, 3, 14, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
@@ -69,7 +67,7 @@ async def test_history_buckets_by_day(api, db_session):
 
 async def test_history_invalid_bucket_returns_422(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "history_422_user", "sk_422", mode="open", allowlist=[])
+    user = await add_user(db_session, "history_422_user")
     cookie = SessionCodec("test-secret").encode(user.id)
     resp = await client.get(
         "/stats/history?bucket=nonsense", headers={"Cookie": f"{COOKIE_NAME}={cookie}"}
@@ -79,7 +77,7 @@ async def test_history_invalid_bucket_returns_422(api, db_session):
 
 async def test_summary_since_filters_listens(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "bob", "sk2", mode="open", allowlist=[])
+    user = await add_user(db_session, "bob")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Artist A", track_title="old", album=None,
                  played_at=datetime(2024, 1, 1, tzinfo=UTC)),
@@ -104,7 +102,7 @@ async def test_summary_since_filters_listens(api, db_session):
 
 async def test_clock_uses_user_timezone(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "tz_user", "sk_tz", mode="open", allowlist=[])
+    user = await add_user(db_session, "tz_user")
     user.timezone = "Europe/Berlin"
     await db_session.flush()
     await upsert_listens(db_session, user.id, [
@@ -119,7 +117,7 @@ async def test_clock_uses_user_timezone(api, db_session):
 
 async def test_hour_weekday_uses_user_timezone(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "grid_user", "sk_grid", mode="open", allowlist=[])
+    user = await add_user(db_session, "grid_user")
     user.timezone = "Europe/Berlin"
     await db_session.flush()
     await upsert_listens(db_session, user.id, [
@@ -137,7 +135,7 @@ async def test_hour_weekday_uses_user_timezone(api, db_session):
 
 async def test_milestones_report_the_1000th_listen_for_any_selected_range(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "ms_user", "sk_ms", mode="open", allowlist=[])
+    user = await add_user(db_session, "ms_user")
     start = datetime(2024, 1, 1, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title=f"t{i}", album=None, played_at=start + timedelta(hours=i))
@@ -160,7 +158,7 @@ async def test_milestones_report_the_1000th_listen_for_any_selected_range(api, d
 
 async def test_limit_capped_at_500(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "cap_user", "sk_cap", mode="open", allowlist=[])
+    user = await add_user(db_session, "cap_user")
     headers = {"Cookie": f"{COOKIE_NAME}={SessionCodec('test-secret').encode(user.id)}"}
     assert (await client.get("/stats/top-artists?limit=501", headers=headers)).status_code == 422
     assert (await client.get("/stats/top-artists?limit=0", headers=headers)).status_code == 422
@@ -169,7 +167,7 @@ async def test_limit_capped_at_500(api, db_session):
 
 async def test_summary_compare_omitted_for_all_time_and_shares(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "cmp", "sk_cmp", mode="open", allowlist=[])
+    user = await add_user(db_session, "cmp")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title="old", album=None,
                  played_at=datetime(2024, 1, 15, tzinfo=UTC)),
@@ -203,7 +201,7 @@ NASTY = 'AC/DC & "Friends" #1 ?+ Ünïcode'
 
 async def test_detail_roundtrips_special_characters(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "nasty", "sk_n", mode="open", allowlist=[])
+    user = await add_user(db_session, "nasty")
     when = datetime(2024, 1, 1, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
         Scrobble(artist=NASTY, track_title=NASTY, album=NASTY, played_at=when),
@@ -231,7 +229,7 @@ async def test_detail_roundtrips_special_characters(api, db_session):
 
 async def test_detail_404_for_unknown_entity(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "empty", "sk_e", mode="open", allowlist=[])
+    user = await add_user(db_session, "empty")
     cookie = SessionCodec("test-secret").encode(user.id)
     headers = {"Cookie": f"{COOKIE_NAME}={cookie}"}
     await upsert_listens(db_session, user.id, [
@@ -248,7 +246,7 @@ async def test_detail_404_for_unknown_entity(api, db_session):
 
 async def test_genres_and_genre_page_endpoints(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "genre_user", "sk_g", mode="open", allowlist=[])
+    user = await add_user(db_session, "genre_user")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Daft Punk", track_title="a", album=None, played_at=datetime(2024, 6, 1, tzinfo=UTC)),
         Scrobble(artist="Daft Punk", track_title="b", album=None, played_at=datetime(2024, 6, 2, tzinfo=UTC)),
@@ -289,7 +287,7 @@ async def test_genres_and_genre_page_endpoints(api, db_session):
 
 async def test_decades_endpoint(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "decade_user", "sk_d", mode="open", allowlist=[])
+    user = await add_user(db_session, "decade_user")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Morcheeba", track_title="a", album="Big Calm", played_at=datetime(2024, 6, 1, tzinfo=UTC)),
         Scrobble(artist="Morcheeba", track_title="b", album=None, played_at=datetime(2024, 6, 2, tzinfo=UTC)),
@@ -310,7 +308,7 @@ async def test_decades_endpoint(api, db_session):
 
 async def test_album_runs_endpoint(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "runs_user", "sk_r", mode="open", allowlist=[])
+    user = await add_user(db_session, "runs_user")
     start = datetime(2024, 6, 1, 20, tzinfo=UTC)
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Daft Punk", track_title=f"t{i}", album="Discovery",
@@ -346,7 +344,7 @@ async def test_album_runs_endpoint(api, db_session):
 
 async def test_artist_race_endpoint(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "race_user", "sk_race", mode="open", allowlist=[])
+    user = await add_user(db_session, "race_user")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title="a", album=None, played_at=datetime(2024, 6, 1, 10, tzinfo=UTC)),
         Scrobble(artist="B", track_title="b", album=None, played_at=datetime(2024, 6, 2, 10, tzinfo=UTC)),

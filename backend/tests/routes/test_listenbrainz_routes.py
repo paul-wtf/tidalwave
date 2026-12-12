@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.models.db import AlbumArt, ArtistMerge, Listen, ScrobbleToken
 from tidalwave.scrobble import now_playing as stored_now_playing
@@ -15,7 +15,7 @@ SUBMIT = "/listenbrainz/1/submit-listens"
 
 @pytest.fixture
 async def alice(db_session):
-    return await upsert_user_from_session(db_session, "alice", "SESSION", mode="open", allowlist=[])
+    return await add_user(db_session, "alice")
 
 
 @pytest.fixture
@@ -118,15 +118,6 @@ async def test_submit_accepts_the_token_as_query_parameter(api, token):
     client, _ = api
     resp = await client.post(f"{SUBMIT}?token={token}",
                              json={"listen_type": "single", "payload": [_listen()]})
-    assert resp.json() == {"status": "ok"}
-
-
-async def test_disconnected_user_can_still_submit(api, token, alice, db_session):
-    client, _ = api
-    alice.disconnected = True
-    await db_session.flush()
-    resp = await client.post(SUBMIT, json={"listen_type": "single", "payload": [_listen()]},
-                             headers={"Authorization": f"Token {token}"})
     assert resp.json() == {"status": "ok"}
 
 
