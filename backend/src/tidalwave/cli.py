@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal, TypeVar
@@ -11,6 +12,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tidalwave.auth.profiles import TidalIdInUse, attach_tidal
 from tidalwave.config import Settings
 from tidalwave.db import make_engine, make_session_factory, session_scope
 from tidalwave.deezer.client import DeezerClient
@@ -209,3 +211,42 @@ def weekly_report() -> None:
         )
     ).parse_args()
     asyncio.run(_weekly_report())
+
+
+async def _link_tidal(session: AsyncSession, username: str, tidal_user_id: str) -> str | None:
+    """Connect the profile to the Tidal account; returns why it could not."""
+    user = await session.scalar(select(User).where(User.username == username))
+    if user is None:
+        return f"no profile is named {username!r}"
+    try:
+        await attach_tidal(session, user, tidal_user_id)
+    except TidalIdInUse:
+        return f"Tidal user {tidal_user_id} belongs to another profile that has data"
+    return None
+
+
+async def _link_tidal_now(username: str, tidal_user_id: str) -> str | None:
+    settings = Settings()
+    _setup_logging(settings)
+    factory = make_session_factory(make_engine(settings))
+    async with session_scope(factory) as session:
+        problem = await _link_tidal(session, username, tidal_user_id)
+        if problem is None:
+            await session.commit()
+        return problem
+
+
+def link_tidal() -> None:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Connect a profile from before Tidal sign-in to a Tidal account, for a user"
+            " who can no longer open a session to do it from the banner."
+        )
+    )
+    parser.add_argument("username")
+    parser.add_argument("tidal_user_id")
+    args = parser.parse_args()
+    problem = asyncio.run(_link_tidal_now(args.username, args.tidal_user_id))
+    if problem is not None:
+        sys.exit(f"tidalwave-link-tidal: {problem}")
+    print(f"{args.username} now signs in with Tidal user {args.tidal_user_id}")

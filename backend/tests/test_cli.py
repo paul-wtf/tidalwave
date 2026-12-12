@@ -1,7 +1,9 @@
 import logging
+from datetime import UTC, datetime
 
 import respx
 
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave import cli
 
 
@@ -22,6 +24,28 @@ def test_enrich_cli_registered_and_poll_and_backfill_gone():
     assert "tidalwave-backfill" not in scripts
     assert not hasattr(cli, "poll")
     assert not hasattr(cli, "backfill")
+
+
+def test_link_tidal_cli_registered():
+    assert _scripts()["tidalwave-link-tidal"] == "tidalwave.cli:link_tidal"
+
+
+async def test_link_tidal_connects_a_profile(db_session):
+    user = await add_user(db_session, "oldtimer")
+    assert await cli._link_tidal(db_session, "oldtimer", "42") is None
+    assert user.tidal_user_id == "42"
+
+
+async def test_link_tidal_refuses_unknown_names_and_ids_in_use(db_session):
+    await add_user(db_session, "oldtimer")
+    other = await add_user(db_session, "other", tidal_user_id="42")
+    await upsert_listens(db_session, other.id, [
+        Scrobble(artist="A", track_title="T", album=None, played_at=datetime(2026, 12, 1, tzinfo=UTC)),
+    ])
+    assert await cli._link_tidal(db_session, "nobody", "7") == "no profile is named 'nobody'"
+    assert await cli._link_tidal(db_session, "oldtimer", "42") == (
+        "Tidal user 42 belongs to another profile that has data"
+    )
 
 
 def test_backfill_covers_cli_registered():

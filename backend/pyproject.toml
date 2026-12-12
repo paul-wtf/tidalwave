@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 tidalwave-enrich = "tidalwave.cli:enrich"
+tidalwave-link-tidal = "tidalwave.cli:link_tidal"
 tidalwave-backfill-durations = "tidalwave.cli:backfill_durations"
 tidalwave-backfill-covers = "tidalwave.cli:backfill_covers"
 tidalwave-backfill-tags = "tidalwave.cli:backfill_tags"
