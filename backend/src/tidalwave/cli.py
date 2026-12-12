@@ -3,40 +3,33 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Literal, TypeVar
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tidalwave.auth.profiles import TidalIdInUse, attach_tidal
 from tidalwave.config import Settings
 from tidalwave.db import make_engine, make_session_factory, session_scope
 from tidalwave.deezer.client import DeezerClient
 from tidalwave.enrich.sources import (
     DeezerCovers,
     DeezerLengths,
-    LastfmCovers,
-    LastfmGenres,
-    LastfmLengths,
     MusicBrainzCovers,
     MusicBrainzGenres,
     MusicBrainzLengths,
 )
 from tidalwave.ingest.covers import fill_missing_covers
 from tidalwave.ingest.durations import fill_missing_durations
-from tidalwave.ingest.poller import poll_all_users
-from tidalwave.ingest.service import backfill_user
 from tidalwave.ingest.tags import fill_missing_artist_tags
 from tidalwave.ingest.years import fill_missing_album_years
-from tidalwave.lastfm.client import LastfmClient
 from tidalwave.models.db import User
 from tidalwave.musicbrainz.client import MusicBrainzClient
 from tidalwave.reports.weekly import send_weekly_reports
-
-# Last.fm lookups per kind in one poll run, so the 5-minute job stays bounded.
-_POLL_LASTFM_BUDGET = 50
 
 Kind = Literal["lengths", "covers", "genres", "years"]
 _ALL_KINDS: tuple[Kind, ...] = ("lengths", "covers", "genres", "years")
@@ -44,14 +37,9 @@ _ALL_KINDS: tuple[Kind, ...] = ("lengths", "covers", "genres", "years")
 S = TypeVar("S")
 
 
-def _client(http: httpx.AsyncClient, settings: Settings) -> LastfmClient:
-    return LastfmClient(http, api_key=settings.lastfm_api_key, api_secret=settings.lastfm_api_secret)
-
-
 def _setup_logging(settings: Settings) -> None:
     logging.basicConfig(level=settings.log_level)
-    # httpx logs every request URL at INFO; Last.fm URLs carry the API key and
-    # the user's session key, Discord webhook URLs their token.
+    # httpx logs every request URL at INFO; Discord webhook URLs carry their token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 
@@ -71,19 +59,16 @@ async def _enrich(
     settings: Settings,
     *,
     limited: bool,
-    lastfm: bool = True,
     kinds: Sequence[Kind] = _ALL_KINDS,
     user_id: int | None = None,
 ) -> dict[str, int]:
-    """Fill in lengths, covers, genres and release years from Last.fm, MusicBrainz
-    and Deezer, committing after each kind. ``limited`` applies the per-run
-    budgets of the poll; without it every item is looked up."""
-    lfm = [_client(http, settings)] if lastfm else []
+    """Fill in lengths, covers, genres and release years from MusicBrainz and
+    Deezer, committing after each kind. ``limited`` applies the per-run budgets
+    of the scheduled run; without it every item is looked up."""
     musicbrainz = MusicBrainzClient(http, base_url=settings.musicbrainz_url)
     deezer = DeezerClient(http, base_url=settings.deezer_url)
     budgets = (
         {
-            "lastfm": _POLL_LASTFM_BUDGET,
             "musicbrainz": settings.musicbrainz_budget,
             "deezer": settings.deezer_budget,
         }
@@ -93,8 +78,7 @@ async def _enrich(
     if "lengths" in kinds:
         done["lengths"] = await fill_missing_durations(
             session,
-            _switched_on([*map(LastfmLengths, lfm), MusicBrainzLengths(musicbrainz),
-                          DeezerLengths(deezer)], settings),
+            _switched_on([MusicBrainzLengths(musicbrainz), DeezerLengths(deezer)], settings),
             budgets=budgets,
             user_id=user_id,
         )
@@ -102,8 +86,7 @@ async def _enrich(
     if "covers" in kinds:
         done["covers"] = await fill_missing_covers(
             session,
-            _switched_on([*map(LastfmCovers, lfm), MusicBrainzCovers(musicbrainz, http),
-                          DeezerCovers(deezer)], settings),
+            _switched_on([MusicBrainzCovers(musicbrainz, http), DeezerCovers(deezer)], settings),
             budgets=budgets,
         )
         await session.commit()
@@ -116,7 +99,7 @@ async def _enrich(
         )
         done["genres"] = await fill_missing_artist_tags(
             session,
-            _switched_on([*map(LastfmGenres, lfm), MusicBrainzGenres(musicbrainz)], settings),
+            _switched_on([MusicBrainzGenres(musicbrainz)], settings),
             budgets=genre_budgets,
         )
         await session.commit()
@@ -135,31 +118,12 @@ def _log_enrichment(done: dict[str, int]) -> None:
             log.info("looked up %s: %s", kind, count)
 
 
-async def _poll() -> None:
+async def _enrich_once() -> None:
     settings = Settings()
     _setup_logging(settings)
     factory = make_session_factory(make_engine(settings))
     async with httpx.AsyncClient(timeout=15.0) as http, session_scope(factory) as session:
-        report = await poll_all_users(session, _client(http, settings))
-        # What Last.fm delivered is saved before the slow lookups start, so that
-        # a run cut short there loses no listens.
-        await session.commit()
-        logging.getLogger("tidalwave").info("poll report: %s", report)
-        lastfm = not report or any(status != "unavailable" for status in report.values())
-        _log_enrichment(await _enrich(session, http, settings, limited=True, lastfm=lastfm))
-
-
-async def _backfill(username: str) -> None:
-    settings = Settings()
-    _setup_logging(settings)
-    factory = make_session_factory(make_engine(settings))
-    async with httpx.AsyncClient(timeout=15.0) as http, session_scope(factory) as session:
-        user = (
-            await session.execute(select(User).where(User.lastfm_username == username))
-        ).scalar_one()
-        inserted = await backfill_user(session, _client(http, settings), user)
-        await session.commit()
-        logging.getLogger("tidalwave").info("backfilled %s listens for %s", inserted, username)
+        _log_enrichment(await _enrich(session, http, settings, limited=True))
 
 
 async def _backfill_kinds(kinds: Sequence[Kind], username: str | None = None) -> None:
@@ -170,7 +134,7 @@ async def _backfill_kinds(kinds: Sequence[Kind], username: str | None = None) ->
         user_id: int | None = None
         if username is not None:
             user = (
-                await session.execute(select(User).where(User.lastfm_username == username))
+                await session.execute(select(User).where(User.username == username))
             ).scalar_one()
             user_id = user.id
         _log_enrichment(
@@ -193,22 +157,21 @@ async def _weekly_report() -> None:
         logging.getLogger("tidalwave").info("weekly report: %s", report)
 
 
-def poll() -> None:
-    asyncio.run(_poll())
-
-
-def backfill() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("username")
-    args = parser.parse_args()
-    asyncio.run(_backfill(args.username))
+def enrich() -> None:
+    argparse.ArgumentParser(
+        description=(
+            "Look up missing track lengths, covers, genres and release years on"
+            " MusicBrainz and Deezer, within the per-run budgets. Run every few minutes."
+        )
+    ).parse_args()
+    asyncio.run(_enrich_once())
 
 
 def backfill_enrichment() -> None:
     argparse.ArgumentParser(
         description=(
             "Look up every missing track length, cover, genre and release year on"
-            " Last.fm, MusicBrainz and Deezer, without the per-run budgets of the poll."
+            " MusicBrainz and Deezer, without the per-run budgets of the scheduled run."
         )
     ).parse_args()
     asyncio.run(_backfill_enrichment())
@@ -248,3 +211,55 @@ def weekly_report() -> None:
         )
     ).parse_args()
     asyncio.run(_weekly_report())
+
+
+async def _link_tidal(
+    session: AsyncSession, username: str, tidal_user_id: str, *, replace: bool = False
+) -> str | None:
+    """Connect the profile to the Tidal account; returns why it could not."""
+    user = await session.scalar(
+        select(User).where(func.lower(User.username) == username.lower())
+    )
+    if user is None:
+        return f"no profile is named {username!r}"
+    if user.tidal_user_id not in (None, tidal_user_id) and not replace:
+        return (
+            f"{user.username} is already connected to Tidal user {user.tidal_user_id};"
+            " pass --replace to change that"
+        )
+    try:
+        await attach_tidal(session, user, tidal_user_id)
+    except TidalIdInUse:
+        return f"Tidal user {tidal_user_id} belongs to another profile that has data"
+    return None
+
+
+async def _link_tidal_now(username: str, tidal_user_id: str, replace: bool) -> str | None:
+    settings = Settings()
+    _setup_logging(settings)
+    factory = make_session_factory(make_engine(settings))
+    async with session_scope(factory) as session:
+        problem = await _link_tidal(session, username, tidal_user_id, replace=replace)
+        if problem is None:
+            await session.commit()
+        return problem
+
+
+def link_tidal() -> None:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Connect a profile from before Tidal sign-in to a Tidal account, for a user"
+            " who can no longer open a session to do it from the banner."
+        )
+    )
+    parser.add_argument("username")
+    parser.add_argument("tidal_user_id")
+    parser.add_argument(
+        "--replace", action="store_true",
+        help="connect the profile even if it is connected to another Tidal account",
+    )
+    args = parser.parse_args()
+    problem = asyncio.run(_link_tidal_now(args.username, args.tidal_user_id, args.replace))
+    if problem is not None:
+        sys.exit(f"tidalwave-link-tidal: {problem}")
+    print(f"{args.username} now signs in with Tidal user {args.tidal_user_id}")

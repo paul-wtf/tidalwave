@@ -1,13 +1,10 @@
 import logging
+from datetime import UTC, datetime
 
 import respx
 
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave import cli
-
-
-def test_cli_exposes_poll_and_backfill_entrypoints():
-    assert callable(cli.poll)
-    assert callable(cli.backfill)
 
 
 def _scripts() -> dict[str, str]:
@@ -17,6 +14,54 @@ def _scripts() -> dict[str, str]:
     return tomllib.loads(
         (Path(__file__).parent.parent / "pyproject.toml").read_text()
     )["project"]["scripts"]
+
+
+def test_enrich_cli_registered_and_poll_and_backfill_gone():
+    assert callable(cli.enrich)
+    scripts = _scripts()
+    assert scripts["tidalwave-enrich"] == "tidalwave.cli:enrich"
+    assert "tidalwave-poll" not in scripts
+    assert "tidalwave-backfill" not in scripts
+    assert not hasattr(cli, "poll")
+    assert not hasattr(cli, "backfill")
+
+
+def test_link_tidal_cli_registered():
+    assert _scripts()["tidalwave-link-tidal"] == "tidalwave.cli:link_tidal"
+
+
+async def test_link_tidal_connects_a_profile(db_session):
+    user = await add_user(db_session, "oldtimer")
+    assert await cli._link_tidal(db_session, "oldtimer", "42") is None
+    assert user.tidal_user_id == "42"
+
+
+async def test_link_tidal_finds_the_name_in_any_case(db_session):
+    user = await add_user(db_session, "OldTimer")
+    assert await cli._link_tidal(db_session, "oldtimer", "42") is None
+    assert user.tidal_user_id == "42"
+
+
+async def test_link_tidal_replaces_an_existing_link_only_when_asked(db_session):
+    user = await add_user(db_session, "oldtimer", tidal_user_id="41")
+    assert await cli._link_tidal(db_session, "oldtimer", "42") == (
+        "oldtimer is already connected to Tidal user 41; pass --replace to change that"
+    )
+    assert user.tidal_user_id == "41"
+    assert await cli._link_tidal(db_session, "oldtimer", "42", replace=True) is None
+    assert user.tidal_user_id == "42"
+
+
+async def test_link_tidal_refuses_unknown_names_and_ids_in_use(db_session):
+    await add_user(db_session, "oldtimer")
+    other = await add_user(db_session, "other", tidal_user_id="42")
+    await upsert_listens(db_session, other.id, [
+        Scrobble(artist="A", track_title="T", album=None, played_at=datetime(2026, 12, 1, tzinfo=UTC)),
+    ])
+    assert await cli._link_tidal(db_session, "nobody", "7") == "no profile is named 'nobody'"
+    assert await cli._link_tidal(db_session, "oldtimer", "42") == (
+        "Tidal user 42 belongs to another profile that has data"
+    )
 
 
 def test_backfill_covers_cli_registered():
@@ -58,12 +103,9 @@ class _Session:
         return None
 
 
-def _record_steps(monkeypatch, events, report=None):
+def _record_steps(monkeypatch, events):
     def step(name, result=0):
         async def run(session, sources, **kwargs):
-            if name == "poll":
-                events.append("poll")
-                return report or {}
             if name == "years":
                 events.append(("years", sources._base, kwargs))
             else:
@@ -74,29 +116,26 @@ def _record_steps(monkeypatch, events, report=None):
 
     monkeypatch.setattr(cli, "make_engine", lambda settings: None)
     monkeypatch.setattr(cli, "make_session_factory", lambda engine: lambda: _Session(events))
-    monkeypatch.setattr(cli, "poll_all_users", step("poll"))
     monkeypatch.setattr(cli, "fill_missing_durations", step("lengths"))
     monkeypatch.setattr(cli, "fill_missing_covers", step("covers"))
     monkeypatch.setattr(cli, "fill_missing_artist_tags", step("genres"))
     monkeypatch.setattr(cli, "fill_missing_album_years", step("years"))
 
 
-async def test_poll_runs_the_chains_in_order_and_commits_after_each(monkeypatch):
+async def test_enrich_runs_the_chains_in_order_and_commits_after_each(monkeypatch):
     events: list[object] = []
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_URL", "http://mirror.test/ws/2")
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_BUDGET", "7")
     _record_steps(monkeypatch, events)
 
-    await cli._poll()
+    await cli._enrich_once()
 
-    chain = ["lastfm", "musicbrainz", "deezer"]
-    budgets = {"budgets": {"lastfm": 50, "musicbrainz": 7, "deezer": 50}}
+    chain = ["musicbrainz", "deezer"]
+    budgets = {"budgets": {"musicbrainz": 7, "deezer": 50}}
     assert events == [
-        "poll", "commit",
         ("lengths", chain, {**budgets, "user_id": None}), "commit",
         ("covers", chain, budgets), "commit",
-        ("genres", ["lastfm", "musicbrainz"],
-         {"budgets": {"lastfm": 50, "musicbrainz": 3, "deezer": 50}}), "commit",
+        ("genres", ["musicbrainz"], {"budgets": {"musicbrainz": 3, "deezer": 50}}), "commit",
         ("years", "http://mirror.test/ws/2", {"max_albums": 7}), "commit",
     ]
 
@@ -107,24 +146,10 @@ async def test_zero_budget_leaves_source_out(monkeypatch):
     monkeypatch.setenv("TIDALWAVE_MUSICBRAINZ_BUDGET", "0")
     _record_steps(monkeypatch, events)
 
-    await cli._poll()
+    await cli._enrich_once()
 
-    assert [e[1] for e in events if isinstance(e, tuple) and e[0] != "years"] == [
-        ["lastfm"], ["lastfm"], ["lastfm"],
-    ]
+    assert [e[1] for e in events if isinstance(e, tuple) and e[0] != "years"] == [[], [], []]
     assert not any(isinstance(e, tuple) and e[0] == "years" for e in events)
-
-
-async def test_unavailable_lastfm_is_left_out_of_enrichment(monkeypatch):
-    events: list[object] = []
-    _record_steps(monkeypatch, events, report={"a": "unavailable", "b": "unavailable"})
-
-    await cli._poll()
-
-    assert events[2] == (
-        "lengths", ["musicbrainz", "deezer"],
-        {"budgets": {"lastfm": 50, "musicbrainz": 20, "deezer": 50}, "user_id": None},
-    )
 
 
 async def test_backfill_enrichment_runs_without_budgets(monkeypatch):
@@ -134,44 +159,32 @@ async def test_backfill_enrichment_runs_without_budgets(monkeypatch):
     await cli._backfill_enrichment()
 
     assert events[0] == (
-        "lengths", ["lastfm", "musicbrainz", "deezer"], {"budgets": None, "user_id": None}
+        "lengths", ["musicbrainz", "deezer"], {"budgets": None, "user_id": None}
     )
     assert ("years", "https://musicbrainz.org/ws/2", {"max_albums": None}) in events
 
 
 @respx.mock
-async def test_poll_keeps_request_urls_with_keys_out_of_the_log(monkeypatch, caplog):
-    respx.get("https://ws.audioscrobbler.com/2.0/").respond(json={})
+async def test_enrich_keeps_request_urls_with_keys_out_of_the_log(monkeypatch, caplog):
+    respx.get("https://lookup.test/").respond(json={})
 
-    class Session:
-        async def commit(self):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return None
-
-    async def poll(session, client, **kwargs):
-        await client._http.get(
-            "https://ws.audioscrobbler.com/2.0/", params={"api_key": "API-KEY-1", "sk": "SESSION-KEY-1"}
+    async def lengths(session, sources, **kwargs):
+        await sources[0]._client._http.get(
+            "https://lookup.test/", params={"api_key": "API-KEY-1", "sk": "SESSION-KEY-1"}
         )
-        return {"alice": 1}
+        return 0
 
-    async def nothing(session, client, **kwargs):
+    async def nothing(session, sources, **kwargs):
         return 0
 
     monkeypatch.setattr(cli, "make_engine", lambda settings: None)
-    monkeypatch.setattr(cli, "make_session_factory", lambda engine: Session)
-    monkeypatch.setattr(cli, "poll_all_users", poll)
-    for step in ("fill_missing_durations", "fill_missing_covers", "fill_missing_artist_tags",
-                 "fill_missing_album_years"):
+    monkeypatch.setattr(cli, "make_session_factory", lambda engine: lambda: _Session([]))
+    monkeypatch.setattr(cli, "fill_missing_durations", lengths)
+    for step in ("fill_missing_covers", "fill_missing_artist_tags", "fill_missing_album_years"):
         monkeypatch.setattr(cli, step, nothing)
     caplog.set_level(logging.INFO)
 
-    await cli._poll()
+    await cli._enrich_once()
 
-    assert "poll report: {'alice': 1}" in caplog.text
     assert "API-KEY-1" not in caplog.text
     assert "SESSION-KEY-1" not in caplog.text

@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.models.db import Listen, ScrobbleToken
 from tidalwave.scrobble.tokens import (
     authenticate,
@@ -16,7 +16,7 @@ from tidalwave.scrobble.tokens import (
 
 
 async def _user(db_session, name="alice"):
-    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+    return await add_user(db_session, name)
 
 
 async def test_create_returns_token_once_and_stores_hash(db_session):

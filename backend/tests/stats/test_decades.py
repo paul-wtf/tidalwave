@@ -1,9 +1,7 @@
 from datetime import UTC, datetime
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import AlbumArt, AlbumYear
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.decades import decades
 from tidalwave.stats.scope import Scope
 
@@ -17,8 +15,8 @@ def _scope(user, **kw):
 
 
 async def _seed(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    other = await upsert_user_from_session(db_session, "bob", "sk2", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
+    other = await add_user(db_session, "bob")
     rows = [
         ("Bonnie Raitt", "Streetlights", _d(2024, 6, 1), None),
         ("Bonnie Raitt", "Streetlights", _d(2024, 6, 2), None),
@@ -78,7 +76,7 @@ async def test_decades_without_listens(db_session):
 
 
 async def test_decades_counts_album_art_mbid_as_pending(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Imported", track_title="t", album="Fav", played_at=_d(2024, 6, 1)),
     ])

@@ -5,10 +5,8 @@ import httpx
 import pytest
 import respx
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import Listen
-from tidalwave.models.domain import Scrobble
 from tidalwave.reports.weekly import last_full_week, send_weekly_reports, weekly_embed
 
 MONDAY_8_BERLIN = datetime(2026, 11, 9, 7, 0, tzinfo=UTC)
@@ -69,7 +67,7 @@ async def _seed_week(db_session, user):
 
 
 async def test_the_embed_sums_up_the_week_against_the_one_before(db_session):
-    alice = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    alice = await add_user(db_session, "alice")
     alice.timezone = "Europe/Berlin"
     await _seed_week(db_session, alice)
 
@@ -91,7 +89,7 @@ async def test_the_embed_sums_up_the_week_against_the_one_before(db_session):
 
 
 async def test_a_week_without_listens_gets_no_embed(db_session):
-    alice = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    alice = await add_user(db_session, "alice")
     await upsert_listens(db_session, alice.id, [_at(-3, "Kavinsky", "Nightcall")])
     await db_session.flush()
 
@@ -99,7 +97,7 @@ async def test_a_week_without_listens_gets_no_embed(db_session):
 
 
 async def test_first_week_and_unknown_durations_read_plainly(db_session):
-    alice = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    alice = await add_user(db_session, "alice")
     alice.timezone = "Europe/Berlin"
     await upsert_listens(db_session, alice.id, [
         _at(1, "*NSYNC", "Bye Bye Bye"), _at(1.5, "*NSYNC", "Bye Bye Bye"),
@@ -128,7 +126,7 @@ async def test_reports_go_to_every_webhook_and_one_failure_stops_nobody(db_sessi
     }
     users = {}
     for name in ["bob", "alice", "carol", "dave"]:
-        user = await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+        user = await add_user(db_session, name)
         user.discord_webhook_url = hooks.get(name)
         users[name] = user
     for name in ["bob", "alice", "dave"]:
@@ -159,7 +157,7 @@ HOOK = "https://discord.com/api/webhooks/1/token1"
 
 
 async def _subscriber(db_session, tz: str, *listens: datetime):
-    alice = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    alice = await add_user(db_session, "alice")
     alice.timezone = tz
     alice.discord_webhook_url = HOOK
     await upsert_listens(db_session, alice.id, [
@@ -264,7 +262,7 @@ async def test_a_database_error_for_one_user_spares_the_users_after_it(db_sessio
 
     users = {}
     for i, name in enumerate(["alice", "bob", "carol"], start=1):
-        user = await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+        user = await add_user(db_session, name)
         user.timezone = "UTC"
         user.discord_webhook_url = f"https://discord.com/api/webhooks/{i}/token{i}"
         await upsert_listens(db_session, user.id, [
@@ -278,7 +276,7 @@ async def test_a_database_error_for_one_user_spares_the_users_after_it(db_sessio
     real = weekly.weekly_embed
 
     async def broken_for_bob(session, user, **kwargs):
-        if user.lastfm_username == "bob":
+        if user.username == "bob":
             await session.execute(text("SELECT 1 / 0"))
         return await real(session, user, **kwargs)
 

@@ -27,10 +27,11 @@ async def fill_missing_album_years(
 ) -> int:
     """Look up the release year of listened albums without an ``album_years`` row.
 
-    Last.fm's album id is a MusicBrainz release id and its track id a MusicBrainz
-    track id, which leads to the release it sits on. The album id is asked
-    first, the track id when that yields no year. Albums whose listens carry
-    neither id are left alone.
+    The album id comes from the listens or from a MusicBrainz cover lookup and
+    is a MusicBrainz release id. The track id comes from the listens and is a
+    MusicBrainz track id, which leads to the release it sits on. The album id is
+    asked first, the track id when that yields no year. Albums without either
+    id are left alone.
 
     Failed lookups write nothing and are retried on the next run. Rate limiting
     ends the run. Returns the number of rows written.

@@ -3,11 +3,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumYear, ArtistTags, Share
-from tidalwave.models.domain import Scrobble
 
 
 def _auth_header(user_id: int) -> dict:
@@ -17,7 +15,7 @@ def _auth_header(user_id: int) -> dict:
 
 async def test_share_create_then_public_view(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Kavinsky", track_title="Nightcall", album=None,
                  played_at=datetime.fromtimestamp(0, tz=UTC)),
@@ -34,7 +32,7 @@ async def test_share_create_then_public_view(api, db_session):
 
 async def test_revoked_share_returns_404(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     token = (await client.post("/shares", headers=_auth_header(user.id))).json()["share_token"]
 
     await client.delete(f"/shares/{token}", headers=_auth_header(user.id))
@@ -43,14 +41,8 @@ async def test_revoked_share_returns_404(api, db_session):
 
 
 async def test_shared_full_dashboard_endpoints(api, db_session):
-    from datetime import UTC, datetime
-    from tidalwave.auth.service import upsert_user_from_session
-    from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-    from tidalwave.ingest.repository import upsert_listens
-    from tidalwave.models.domain import Scrobble
-
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Kavinsky", track_title="Nightcall", album="OutRun",
                  played_at=datetime(2024, 6, 17, 12, tzinfo=UTC)),
@@ -67,11 +59,8 @@ async def test_shared_full_dashboard_endpoints(api, db_session):
 
 
 async def test_shared_endpoints_404_when_revoked(api, db_session):
-    from tidalwave.auth.service import upsert_user_from_session
-    from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     auth = {"Cookie": f"{COOKIE_NAME}={SessionCodec('test-secret').encode(user.id)}"}
     token = (await client.post("/shares", headers=auth)).json()["share_token"]
     await client.delete(f"/shares/{token}", headers=auth)
@@ -83,7 +72,7 @@ async def test_shared_view_cannot_widen_share_range(api, db_session):
     from tidalwave.models.db import Share
 
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title="dec", album=None,
                  played_at=datetime(2025, 12, 15, tzinfo=UTC)),
@@ -103,7 +92,7 @@ async def test_shared_view_cannot_widen_share_range(api, db_session):
 
 async def test_shared_paths_unchanged(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     token = (await client.post("/shares", headers=_auth_header(user.id))).json()["share_token"]
     for path in ("top-artists", "top-tracks", "top-albums", "clock", "weekday", "history",
                  "metrics-over-time", "recent", "summary"):
@@ -112,7 +101,7 @@ async def test_shared_paths_unchanged(api, db_session):
 
 async def test_create_share_with_label_and_range(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     resp = await client.post(
         "/shares",
         headers=_auth_header(user.id),
@@ -133,7 +122,7 @@ async def test_create_share_with_label_and_range(api, db_session):
 
 async def test_create_share_from_local_dates_uses_owner_timezone(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     user.timezone = "Europe/Berlin"
     await db_session.flush()
     resp = await client.post(
@@ -149,7 +138,7 @@ async def test_create_share_from_local_dates_uses_owner_timezone(api, db_session
 
 async def test_create_share_start_without_end_freezes_end_at_now(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     before = datetime.now(UTC)
     resp = await client.post(
         "/shares", headers=_auth_header(user.id), json={"start": "2026-01-01"}
@@ -161,7 +150,7 @@ async def test_create_share_start_without_end_freezes_end_at_now(api, db_session
 
 async def test_create_share_without_body_still_works(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     resp = await client.post("/shares", headers=_auth_header(user.id))
     assert resp.status_code == 201
     body = resp.json()
@@ -173,7 +162,7 @@ async def test_create_share_without_body_still_works(api, db_session):
 
 async def test_create_share_rejects_inverted_range(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     for payload in (
         {"range_from": "2026-02-01T00:00:00Z", "range_to": "2026-01-01T00:00:00Z"},
         {"range_from": "2026-02-01T00:00:00Z", "range_to": "2026-02-01T00:00:00Z"},
@@ -185,7 +174,7 @@ async def test_create_share_rejects_inverted_range(api, db_session):
 
 async def test_create_share_rejects_mixed_forms(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     resp = await client.post(
         "/shares",
         headers=_auth_header(user.id),
@@ -196,8 +185,8 @@ async def test_create_share_rejects_mixed_forms(api, db_session):
 
 async def test_list_shares_excludes_revoked_and_other_users(api, db_session):
     client, app = api
-    alice = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    bob = await upsert_user_from_session(db_session, "bob", "sk2", mode="open", allowlist=[])
+    alice = await add_user(db_session, "alice")
+    bob = await add_user(db_session, "bob")
     first = (await client.post(
         "/shares", headers=_auth_header(alice.id), json={"label": "first"}
     )).json()
@@ -242,7 +231,7 @@ def _clamp_listens() -> list[Scrobble]:
 
 async def _clamped_share(api, db_session) -> str:
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     user.timezone = "Europe/Berlin"
     await upsert_listens(db_session, user.id, _clamp_listens())
     db_session.add_all([
@@ -335,7 +324,7 @@ async def test_shared_details_outside_the_range_are_404(api, db_session, path):
 
 async def test_shared_on_this_day_ignores_listens_outside_the_range(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     user.timezone = "Europe/Berlin"
     today = datetime.now(ZoneInfo("Europe/Berlin")).date()
     if (today.month, today.day) == (2, 29):
@@ -365,7 +354,7 @@ async def test_shared_on_this_day_ignores_listens_outside_the_range(api, db_sess
 
 async def test_create_share_rejects_overlong_label(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     resp = await client.post("/shares", headers=_auth_header(user.id), json={"label": "x" * 201})
     assert resp.status_code == 422
     resp = await client.post("/shares", headers=_auth_header(user.id), json={"label": "x" * 200})
@@ -374,7 +363,7 @@ async def test_create_share_rejects_overlong_label(api, db_session):
 
 async def test_create_share_stores_blank_label_as_null(api, db_session):
     client, app = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     for label in ("", "   \t"):
         resp = await client.post("/shares", headers=_auth_header(user.id), json={"label": label})
         assert resp.status_code == 201
@@ -389,7 +378,7 @@ MOVING_KEYS = ["rolling_7d", "rolling_30d", "rolling_365d", "this_week", "this_m
 @pytest.mark.parametrize("key", MOVING_KEYS)
 async def test_create_moving_share_stores_the_symbol(api, db_session, key):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     created = await client.post("/shares", json={"range_key": key}, headers=_auth_header(user.id))
     assert created.status_code == 201
     body = created.json()
@@ -401,7 +390,7 @@ async def test_create_moving_share_stores_the_symbol(api, db_session, key):
 
 async def test_fixed_shares_report_no_symbol(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     body = (await client.post("/shares", headers=_auth_header(user.id))).json()
     assert body["range_key"] is None
 
@@ -414,7 +403,7 @@ async def test_fixed_shares_report_no_symbol(api, db_session):
 ])
 async def test_create_moving_share_rejects_bad_input(api, db_session, body):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     resp = await client.post("/shares", json=body, headers=_auth_header(user.id))
     assert resp.status_code == 422
 
@@ -425,7 +414,7 @@ async def test_moving_share_resolves_its_range_at_request_time(api, db_session, 
     from tidalwave.stats import scope as scope_module
 
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     now = datetime.now(UTC)
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Recent", track_title="in", album="A", played_at=now - timedelta(days=3)),
@@ -452,7 +441,7 @@ async def test_moving_calendar_share_uses_the_owners_timezone(api, db_session, m
     from tidalwave.stats import scope as scope_module
 
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     user.timezone = "Europe/Berlin"
     await db_session.flush()
     await upsert_listens(db_session, user.id, [
@@ -471,7 +460,7 @@ async def test_moving_calendar_share_uses_the_owners_timezone(api, db_session, m
 @pytest.mark.parametrize("path", ["summary", "top-artists", "heatmap"])
 async def test_shared_endpoints_can_be_read_from_another_origin(api, db_session, path):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     token = (await client.post(
         "/shares", json={"range_key": "this_month"}, headers=_auth_header(user.id)
     )).json()["share_token"]
@@ -483,7 +472,7 @@ async def test_shared_endpoints_can_be_read_from_another_origin(api, db_session,
 
 async def test_only_shared_endpoints_send_cors_headers(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     headers = {**_auth_header(user.id), "Origin": "https://example.org"}
     for path in ("/stats/summary", "/shares", "/auth/me"):
         resp = await client.get(path, headers=headers)
@@ -493,7 +482,7 @@ async def test_only_shared_endpoints_send_cors_headers(api, db_session):
 
 async def test_shared_album_runs_stay_inside_the_share_range(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
 
     def run(artist, album, start, count):
         return [

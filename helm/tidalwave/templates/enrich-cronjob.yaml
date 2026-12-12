@@ -1,13 +1,13 @@
-{{- if .Values.poller.enabled }}
+{{- if .Values.enrichment.enabled }}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "tidalwave.fullname" . }}-poller
+  name: {{ include "tidalwave.fullname" . }}-enrich
   labels:
     {{- include "tidalwave.labels" . | nindent 4 }}
-    app.kubernetes.io/component: poller
+    app.kubernetes.io/component: enrich
 spec:
-  schedule: {{ .Values.poller.schedule | quote }}
+  schedule: {{ .Values.enrichment.schedule | quote }}
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
@@ -18,7 +18,7 @@ spec:
         metadata:
           labels:
             {{- include "tidalwave.selectorLabels" . | nindent 12 }}
-            app.kubernetes.io/component: poller
+            app.kubernetes.io/component: enrich
         spec:
           {{- with .Values.imagePullSecrets }}
           imagePullSecrets:
@@ -26,10 +26,10 @@ spec:
           {{- end }}
           restartPolicy: Never
           containers:
-            - name: poller
+            - name: enrich
               image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
               imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
-              command: ["tidalwave-poll"]
+              command: ["tidalwave-enrich"]
               envFrom:
                 - secretRef:
                     name: {{ include "tidalwave.secretName" . }}
@@ -37,18 +37,14 @@ spec:
                 - name: TIDALWAVE_LOG_LEVEL
                   value: {{ .Values.config.logLevel | quote }}
                 - name: TIDALWAVE_MUSICBRAINZ_BUDGET
-                  {{- if hasKey .Values.poller "releaseYearBudget" }}
-                  value: {{ .Values.poller.releaseYearBudget | quote }}
-                  {{- else }}
-                  value: {{ .Values.poller.musicbrainzBudget | quote }}
-                  {{- end }}
-                {{- with .Values.poller.musicbrainzUrl }}
+                  value: {{ .Values.enrichment.musicbrainzBudget | quote }}
+                {{- with .Values.enrichment.musicbrainzUrl }}
                 - name: TIDALWAVE_MUSICBRAINZ_URL
                   value: {{ . | quote }}
                 {{- end }}
                 - name: TIDALWAVE_DEEZER_BUDGET
-                  value: {{ .Values.poller.deezerBudget | quote }}
-                {{- with .Values.poller.deezerUrl }}
+                  value: {{ .Values.enrichment.deezerBudget | quote }}
+                {{- with .Values.enrichment.deezerUrl }}
                 - name: TIDALWAVE_DEEZER_URL
                   value: {{ . | quote }}
                 {{- end }}

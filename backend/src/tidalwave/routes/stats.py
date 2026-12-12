@@ -4,12 +4,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tidalwave.deps import get_lastfm_client, get_session
+from tidalwave.deps import get_session
 from tidalwave.imports.service import source_summary
-from tidalwave.lastfm.client import LastfmClient
 from tidalwave.stats import details, insights, queries
 from tidalwave.stats import album_runs as album_run_queries
 from tidalwave.stats import decades as decade_queries
@@ -343,19 +342,11 @@ def make_stats_router(scope_dep) -> APIRouter:
 
     @router.get("/now-playing")
     async def now_playing(
-        request: Request,
         scope: Scope = Depends(scope_dep),
         session: AsyncSession = Depends(get_session),
-        client: LastfmClient = Depends(get_lastfm_client),
     ) -> dict | None:
         if scope.shared and not scope.include_now_playing:
             return None
-        return await fetch_now_playing(
-            request.app.state.now_playing,
-            session,
-            client,
-            scope.user_id,
-            request.app.state.lastfm_availability,
-        )
+        return await fetch_now_playing(session, scope.user_id)
 
     return router

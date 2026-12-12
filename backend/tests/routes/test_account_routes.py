@@ -5,19 +5,16 @@ from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import mark_synced, upsert_listens
 from tidalwave.models.db import (
     AlbumArt,
     ArtistMerge,
     Listen,
     Share,
-    SyncState,
     TrackDuration,
     User,
 )
-from tidalwave.models.domain import Scrobble
 
 
 def _auth(user_id: int) -> dict:
@@ -29,8 +26,8 @@ async def _count(db_session, model) -> int:
 
 
 async def _seed(db_session):
-    alice = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
-    bob = await upsert_user_from_session(db_session, "bob", "sk", mode="open", allowlist=[])
+    alice = await add_user(db_session, "alice")
+    bob = await add_user(db_session, "bob")
     await upsert_listens(db_session, alice.id, [
         Scrobble(artist="Kavinsky", track_title="Nightcall", album="OutRun",
                  played_at=datetime(2026, 10, 2, 20, 15, tzinfo=UTC),
@@ -113,7 +110,7 @@ async def test_export_json_has_every_own_listen_in_time_order(api, db_session):
 
 async def test_export_of_an_empty_history(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "empty", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "empty")
     assert json.loads((await client.get("/auth/export?format=json", headers=_auth(user.id))).text) == {
         "listens": [], "merges": [], "album_merges": [], "track_merges": [],
     }
@@ -126,7 +123,7 @@ async def test_export_spans_more_than_one_batch(api, db_session, monkeypatch):
 
     monkeypatch.setattr(auth_module, "EXPORT_BATCH", 2)
     client, _ = api
-    user = await upsert_user_from_session(db_session, "many", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "many")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title=f"t{i}", album=None,
                  played_at=datetime(2026, 10, 1, 0, i, tzinfo=UTC))
@@ -148,8 +145,6 @@ async def test_delete_account_requires_login(api):
 async def test_delete_account_removes_everything_of_that_user_only(api, db_session):
     client, _ = api
     alice, bob = await _seed(db_session)
-    await mark_synced(db_session, alice.id)
-    await mark_synced(db_session, bob.id)
     db_session.add_all([
         Share(share_token="A" * 43, user_id=alice.id),
         Share(share_token="B" * 43, user_id=bob.id),
@@ -164,8 +159,8 @@ async def test_delete_account_removes_everything_of_that_user_only(api, db_sessi
     assert resp.status_code == 204
     assert f'{COOKIE_NAME}=""' in resp.headers["set-cookie"]
     db_session.expire_all()
-    assert [u.lastfm_username for u in (await db_session.execute(select(User))).scalars()] == ["bob"]
-    for model in (Listen, Share, SyncState):
+    assert [u.username for u in (await db_session.execute(select(User))).scalars()] == ["bob"]
+    for model in (Listen, Share):
         owners = (await db_session.execute(select(model.user_id))).scalars().all()
         assert owners == [bob_id], model.__name__
     assert await _count(db_session, AlbumArt) == 1

@@ -26,14 +26,17 @@ class SessionCodec:
         return uid if isinstance(uid, int) else None
 
 
-async def current_user(
+async def optional_user(
     request: Request,
     session: AsyncSession = Depends(get_session),
     settings=Depends(get_settings),
-) -> User:
+) -> User | None:
     token = request.cookies.get(COOKIE_NAME)
     uid = SessionCodec(settings.session_secret).decode(token) if token else None
-    user = await session.get(User, uid) if uid is not None else None
+    return await session.get(User, uid) if uid is not None else None
+
+
+async def current_user(user: User | None = Depends(optional_user)) -> User:
     if user is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user

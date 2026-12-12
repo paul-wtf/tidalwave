@@ -1,6 +1,6 @@
 import type { AlbumCount } from '#lib/api/client.ts';
 
-/** Edge of one tile in canvas pixels: the size Last.fm serves covers in. */
+/** Edge of one tile in canvas pixels. */
 export const TILE = 300;
 
 export const COLLAGE_SIZES = [3, 4, 5] as const;

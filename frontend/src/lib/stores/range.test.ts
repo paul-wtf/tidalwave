@@ -117,8 +117,7 @@ describe('range persistence', () => {
 
 describe('rangeQuery', () => {
   const user = (timezone: string | null) => ({
-    username: 'a', is_admin: false, timezone, disconnected: false,
-    last_synced_at: null, last_played_at: null
+    username: 'a', is_admin: false, timezone, tidal_user_id: '1'
   });
 
   it('compare is false only for all time', () => {

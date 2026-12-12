@@ -46,7 +46,7 @@ async def _pair_payload(session: AsyncSession, pair: ComparePair, user_id: int) 
     partner = await session.get(User, _partner_id(pair, user_id))
     return {
         "id": pair.id,
-        "partner": partner.lastfm_username if partner is not None else None,
+        "partner": partner.username if partner is not None else None,
         "created_at": pair.created_at,
     }
 
@@ -103,7 +103,7 @@ async def open_invite(
     inviter = await session.get(User, invite.user_id) if invite is not None else None
     if invite is None or inviter is None:
         raise HTTPException(status_code=404, detail="Invite not found")
-    return {"inviter": inviter.lastfm_username, "own": inviter.id == user.id}
+    return {"inviter": inviter.username, "own": inviter.id == user.id}
 
 
 @router.post("/invites/{token}/accept", status_code=201)

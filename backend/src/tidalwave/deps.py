@@ -7,8 +7,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tidalwave.config import Settings
-from tidalwave.lastfm.availability import LastfmAvailability
-from tidalwave.lastfm.client import LastfmClient
+from tidalwave.tidal.client import TidalAuth
 
 
 @lru_cache
@@ -27,15 +26,12 @@ def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     return request.app.state.session_factory
 
 
-def get_lastfm_availability(request: Request) -> LastfmAvailability:
-    return request.app.state.lastfm_availability
-
-
-def get_lastfm_client(
-    request: Request, settings: Settings = Depends(get_settings)
-) -> LastfmClient:
-    return LastfmClient(
+def get_tidal_auth(request: Request, settings: Settings = Depends(get_settings)) -> TidalAuth:
+    return TidalAuth(
         request.app.state.http,
-        api_key=settings.lastfm_api_key,
-        api_secret=settings.lastfm_api_secret,
+        client_id=settings.tidal_client_id,
+        client_secret=settings.tidal_client_secret,
+        auth_url=settings.tidal_auth_url,
+        token_url=settings.tidal_token_url,
+        api_url=settings.tidal_api_url,
     )

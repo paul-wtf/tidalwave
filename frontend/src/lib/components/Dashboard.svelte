@@ -104,9 +104,9 @@
     if (!sources || sources.imported === 0) return null;
     const names = sources.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
     const from = names.length === 1 ? `a ${names[0]} import` : `${names.join(' and ')} imports`;
-    if (sources.imported_before_lastfm > 0 && sources.lastfm_first) {
-      const before = formatLongDate(sources.lastfm_first, tz);
-      return `${formatCount(sources.imported_before_lastfm)} listens before ${before} come from ${from}.`;
+    if (sources.imported_before_live > 0 && sources.first_live) {
+      const before = formatLongDate(sources.first_live, tz);
+      return `${formatCount(sources.imported_before_live)} listens before ${before} come from ${from}.`;
     }
     return `${formatCount(sources.imported)} of these listens come from ${from}.`;
   });

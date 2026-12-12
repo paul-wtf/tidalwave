@@ -61,8 +61,8 @@ export async function signedIn(page: Page, { theme = 'mocha', username = 'paul',
     r.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
-        username, is_admin: admin, timezone: 'Europe/Berlin', disconnected: false,
-        last_synced_at: null, last_played_at: null, weekly_report_webhook: null
+        username, is_admin: admin, timezone: 'Europe/Berlin', tidal_user_id: '1',
+        weekly_report_webhook: null
       })
     })
   );

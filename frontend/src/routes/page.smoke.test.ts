@@ -9,7 +9,7 @@ describe('landing', () => {
       screen.getByRole('heading', { name: /your tidal listening/i })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /connect with last\.fm/i })
+      screen.getByRole('link', { name: /sign in with tidal/i })
     ).toBeInTheDocument();
   });
 });

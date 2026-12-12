@@ -3,13 +3,11 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.enrich.matching import Wanted
 from tidalwave.enrich.sources import LookupUnavailable
 from tidalwave.ingest.durations import fill_missing_durations
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Listen, TrackDuration
-from tidalwave.models.domain import Scrobble
 
 
 class FakeLengths:
@@ -35,7 +33,7 @@ def _sc(artist, title, ts, album=None):
 
 
 async def _user(db_session, name="alice"):
-    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+    return await add_user(db_session, name)
 
 
 async def _lengths(db_session):
@@ -55,8 +53,8 @@ async def test_first_source_wins_and_later_sources_skip_resolved_tracks(db_sessi
     await upsert_listens(db_session, user.id, [
         _sc("A", "song", 0), _sc("A", "song", 100), _sc("B", "other", 200),
     ])
-    first = FakeLengths("lastfm", {("A", "song"): 215})
-    second = FakeLengths("musicbrainz", {("A", "song"): 999, ("B", "other"): 180})
+    first = FakeLengths("musicbrainz", {("A", "song"): 215})
+    second = FakeLengths("deezer", {("A", "song"): 999, ("B", "other"): 180})
 
     updated = await fill_missing_durations(db_session, [first, second])
 
@@ -91,15 +89,15 @@ async def test_none_is_recorded_and_not_asked_again(db_session):
 async def test_unavailable_stops_only_that_source(db_session):
     user = await _user(db_session)
     await upsert_listens(db_session, user.id, [_sc("A", "song", 0), _sc("B", "other", 100)])
-    broken = FakeLengths("lastfm", fail={("A", "song"): LookupUnavailable("Pro Required"),
-                                          ("B", "other"): LookupUnavailable("Pro Required")})
+    broken = FakeLengths("musicbrainz", fail={("A", "song"): LookupUnavailable("rate limited"),
+                                               ("B", "other"): LookupUnavailable("rate limited")})
     fallback = FakeLengths("deezer", {("A", "song"): 200, ("B", "other"): 210})
 
     await fill_missing_durations(db_session, [broken, fallback])
 
     assert len(broken.asked) == 1
     assert await _lengths(db_session) == [("A", "song", 200), ("B", "other", 210)]
-    assert all("lastfm" not in asked for _, asked in (await _cache(db_session)).values())
+    assert all("musicbrainz" not in asked for _, asked in (await _cache(db_session)).values())
 
 
 async def test_transient_error_records_nothing(db_session):
@@ -144,19 +142,19 @@ async def test_one_failure_between_answers_does_not_drop_the_source(db_session):
     assert len(flaky.asked) == 6
 
 
-async def test_existing_lastfm_unknown_row_is_eligible_for_musicbrainz(db_session):
+async def test_existing_unknown_row_is_eligible_for_a_source_not_yet_asked(db_session):
     user = await _user(db_session)
     await upsert_listens(db_session, user.id, [_sc("A", "song", 0)])
     db_session.add(TrackDuration(artist="A", track_title="song", duration_sec=None,
-                                 sources_asked=["lastfm"]))
+                                 sources_asked=["deezer"]))
     await db_session.flush()
-    lastfm = FakeLengths("lastfm", {("A", "song"): 1})
+    deezer = FakeLengths("deezer", {("A", "song"): 1})
     musicbrainz = FakeLengths("musicbrainz", {("A", "song"): 230})
 
-    await fill_missing_durations(db_session, [lastfm, musicbrainz])
+    await fill_missing_durations(db_session, [deezer, musicbrainz])
 
-    assert lastfm.asked == []
-    assert await _cache(db_session) == {("A", "song"): (230, ["lastfm", "musicbrainz"])}
+    assert deezer.asked == []
+    assert await _cache(db_session) == {("A", "song"): (230, ["deezer", "musicbrainz"])}
     assert await _lengths(db_session) == [("A", "song", 230)]
 
 

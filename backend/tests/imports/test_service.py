@@ -8,7 +8,7 @@ import pytest
 from import_samples import SPOTIFY, listenbrainz_zip, spotify_zip
 from sqlalchemy import select, update
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.imports.service import (
     ImportBusy,
     run_import,
@@ -16,9 +16,7 @@ from tidalwave.imports.service import (
     start_import,
     undo_import,
 )
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Import, Listen, TrackDuration
-from tidalwave.models.domain import Scrobble
 from tidalwave.spellings.service import merge_spellings
 from tidalwave.stats.scope import Scope
 
@@ -35,7 +33,7 @@ def factory(db_session):
 
 
 async def _user(session, name="alice"):
-    return await upsert_user_from_session(session, name, f"sk-{name}", mode="open", allowlist=[])
+    return await add_user(session, name)
 
 
 def _copy(src: Path, tmp_path: Path) -> Path:
@@ -328,8 +326,8 @@ async def test_the_summary_counts_imported_listens_before_the_first_scrobble(
 
     assert summary == {
         "imported": 4,
-        "imported_before_lastfm": 3,
-        "lastfm_first": "2021-04-16T08:00:00+00:00",
+        "imported_before_live": 3,
+        "first_live": "2021-04-16T08:00:00+00:00",
         "sources": [{"source": "spotify", "listens": 4}],
     }
 
@@ -346,8 +344,8 @@ async def test_scrobble_listens_are_not_imported(db_session):
     scope = Scope(user_id=user.id, tz="UTC", since=None, until=None)
 
     assert await source_summary(db_session, scope) == {
-        "imported": 1, "imported_before_lastfm": 1,
-        "lastfm_first": "2026-12-02T00:00:00+00:00",
+        "imported": 1, "imported_before_live": 1,
+        "first_live": "2026-12-02T00:00:00+00:00",
         "sources": [{"source": "spotify", "listens": 1}],
     }
 
@@ -357,5 +355,5 @@ async def test_the_summary_is_empty_without_imports(db_session):
     scope = Scope(user_id=user.id, tz="UTC", since=None, until=None)
 
     assert await source_summary(db_session, scope) == {
-        "imported": 0, "imported_before_lastfm": 0, "lastfm_first": None, "sources": [],
+        "imported": 0, "imported_before_live": 0, "first_live": None, "sources": [],
     }

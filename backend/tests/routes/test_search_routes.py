@@ -1,10 +1,8 @@
 from datetime import UTC, datetime
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import AlbumArt, Share
-from tidalwave.models.domain import Scrobble
 
 
 def _auth(user_id: int) -> dict:
@@ -17,7 +15,7 @@ def _listen(artist: str, track: str, album: str | None, day: int, hour: int = 12
 
 
 async def _seed(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _listen("Daft Punk", "Around the World", "Homework", 1),
         _listen("Daft Punk", "Around the World", "Homework", 2),
@@ -86,7 +84,7 @@ async def test_search_treats_like_wildcards_literally(api, db_session):
 
 async def test_search_returns_at_most_five_per_kind(api, db_session):
     client, _ = api
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         _listen(f"Band {i}", f"Song {i}", f"Record {i}", 1 + i) for i in range(7)
     ])

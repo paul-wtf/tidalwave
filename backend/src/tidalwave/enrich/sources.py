@@ -3,13 +3,12 @@
 Each adapter answers ``None`` when its source knows nothing about the item,
 which the caller records so the source is not asked again. It raises
 ``LookupUnavailable`` when the source cannot answer for the rest of the run
-(rate limit, quota, Last.fm refusing the API key). Any other exception is a
+(rate limit, quota). Any other exception is a
 failed request: nothing is recorded and the item is retried on a later run.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol, TypeVar
@@ -27,15 +26,11 @@ from tidalwave.enrich.matching import (
     wanted_for,
 )
 from tidalwave.enrich.genres import pick_genres
-from tidalwave.lastfm.client import PRO_REQUIRED, LastfmError
 from tidalwave.models.domain import AlbumInfo
 from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited, ReleaseGroupHit
 
 log = logging.getLogger(__name__)
 
-_LASTFM_NOT_FOUND = 6
-_LASTFM_RATE_LIMITED = 29
-LASTFM_PAUSE = 0.1
 # A source that hangs costs a full client timeout per item; three in a row and
 # the rest of its budget goes unasked this run.
 MAX_FAILURES_IN_A_ROW = 3
@@ -46,21 +41,6 @@ R = TypeVar("R")
 
 class LookupUnavailable(Exception):
     """This source cannot answer for the rest of the run."""
-
-
-def lastfm_unavailable(e: LastfmError) -> bool:
-    return e.code in (_LASTFM_RATE_LIMITED, PRO_REQUIRED)
-
-
-async def _ask_lastfm(call: Awaitable[R]) -> R:
-    try:
-        return await call
-    except LastfmError as e:
-        if lastfm_unavailable(e):
-            raise LookupUnavailable(str(e)) from e
-        raise
-    finally:
-        await asyncio.sleep(LASTFM_PAUSE)
 
 
 async def ask_each(
@@ -79,7 +59,7 @@ async def ask_each(
         except LookupUnavailable as e:
             log.warning("%s unavailable for the rest of this run: %s", source, e)
             return
-        except (httpx.HTTPError, LastfmError, MusicBrainzBusy) as e:
+        except (httpx.HTTPError, MusicBrainzBusy) as e:
             log.warning("%s lookup failed for %s: %s", source, item, e)
             failures += 1
             if failures >= MAX_FAILURES_IN_A_ROW:
@@ -99,31 +79,12 @@ class LengthSource(Protocol):
     async def track_length(self, wanted: Wanted) -> int | None: ...
 
 
-class TrackInfoClient(Protocol):
-    async def get_track_info(self, artist: str, track: str) -> int | None: ...
-
-
 class RecordingSearch(Protocol):
     async def search_recordings(self, artist: str, title: str) -> list[TrackCandidate]: ...
 
 
 class TrackSearch(Protocol):
     async def search_tracks(self, artist: str, title: str) -> list[TrackCandidate]: ...
-
-
-class LastfmLengths:
-    name = "lastfm"
-
-    def __init__(self, client: TrackInfoClient) -> None:
-        self._client = client
-
-    async def track_length(self, wanted: Wanted) -> int | None:
-        try:
-            return await _ask_lastfm(self._client.get_track_info(wanted.artist, wanted.title))
-        except LastfmError as e:
-            if e.code == _LASTFM_NOT_FOUND:
-                return None
-            raise
 
 
 class MusicBrainzLengths:
@@ -151,26 +112,12 @@ class CoverSource(Protocol):
     ) -> AlbumInfo | None: ...
 
 
-class AlbumInfoClient(Protocol):
-    async def get_album_info(self, artist: str, album: str) -> AlbumInfo: ...
-
-
 class ReleaseGroupSearch(Protocol):
     async def search_release_groups(self, artist: str, album: str) -> list[ReleaseGroupHit]: ...
 
 
 class AlbumSearch(Protocol):
     async def search_albums(self, artist: str, album: str) -> list[AlbumHit]: ...
-
-
-class LastfmCovers:
-    name = "lastfm"
-
-    def __init__(self, client: AlbumInfoClient) -> None:
-        self._client = client
-
-    async def album_cover(self, artist: str, artist_raw: str | None, album: str) -> AlbumInfo:
-        return await _ask_lastfm(self._client.get_album_info(artist, album))
 
 
 class MusicBrainzCovers:
@@ -232,22 +179,8 @@ class GenreSource(Protocol):
     async def artist_genres(self, artist: str) -> list[str] | None: ...
 
 
-class TopTagsClient(Protocol):
-    async def get_artist_top_tags(self, artist: str) -> list[tuple[str, int]]: ...
-
-
 class ArtistGenresClient(Protocol):
     async def artist_genres(self, name: str) -> list[tuple[str, int]] | None: ...
-
-
-class LastfmGenres:
-    name = "lastfm"
-
-    def __init__(self, client: TopTagsClient) -> None:
-        self._client = client
-
-    async def artist_genres(self, artist: str) -> list[str]:
-        return pick_genres(artist, await _ask_lastfm(self._client.get_artist_top_tags(artist)))
 
 
 class MusicBrainzGenres:

@@ -8,31 +8,16 @@ from tidalwave.enrich.sources import (
     CAA,
     DeezerCovers,
     DeezerLengths,
-    LastfmCovers,
-    LastfmGenres,
-    LastfmLengths,
     LookupUnavailable,
     MusicBrainzCovers,
     MusicBrainzGenres,
     MusicBrainzLengths,
     ask_each,
 )
-from tidalwave.lastfm.client import LastfmError
 from tidalwave.models.domain import AlbumInfo
 from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited, ReleaseGroupHit
 
 W = wanted_for("Nova Rail", "Nova Rail", "Glass Hour", "Glass Hour")
-
-
-class FakeLastfm:
-    def __init__(self, result=None, error=None):
-        self.result, self.error, self.calls = result, error, []
-
-    async def get_track_info(self, artist, track):
-        self.calls.append((artist, track))
-        if self.error:
-            raise self.error
-        return self.result
 
 
 class FakeSearch:
@@ -57,27 +42,6 @@ def _cand(**kw):
               "length_sec": 201, "score": 100, "full_credits": True}
     values.update(kw)
     return TrackCandidate(**values)
-
-
-async def test_lastfm_adapter_asks_with_the_stored_artist():
-    client = FakeLastfm(215)
-    assert await LastfmLengths(client).track_length(W) == 215
-    assert client.calls == [("Nova Rail", "Glass Hour")]
-
-
-@pytest.mark.parametrize("code", [29, 33])
-async def test_lastfm_adapter_turns_rate_limit_and_pro_required_into_unavailable(code):
-    with pytest.raises(LookupUnavailable):
-        await LastfmLengths(FakeLastfm(error=LastfmError(code, "x"))).track_length(W)
-
-
-async def test_lastfm_adapter_not_found_is_none():
-    assert await LastfmLengths(FakeLastfm(error=LastfmError(6, "x"))).track_length(W) is None
-
-
-async def test_lastfm_adapter_reraises_other_errors():
-    with pytest.raises(LastfmError):
-        await LastfmLengths(FakeLastfm(error=LastfmError(8, "x"))).track_length(W)
 
 
 async def test_musicbrainz_adapter_uses_pick_length():
@@ -182,47 +146,6 @@ async def test_deezer_covers_take_the_first_matching_album():
     assert await DeezerCovers(FakeAlbums(albums=albums)).album_cover("A", None, "One") == AlbumInfo(
         image_url="https://dz/one.jpg")
     assert await DeezerCovers(FakeAlbums(albums=albums[:1])).album_cover("A", None, "One") is None
-
-
-async def test_lastfm_covers_map_unavailable():
-    class Client:
-        async def get_album_info(self, artist, album):
-            raise LastfmError(33, "Pro Required")
-
-    with pytest.raises(LookupUnavailable):
-        await LastfmCovers(Client()).album_cover("A", None, "One")
-
-
-async def test_lastfm_adapters_pause_between_requests(monkeypatch):
-    slept: list[float] = []
-
-    async def fake_sleep(seconds):
-        slept.append(seconds)
-
-    monkeypatch.setattr("tidalwave.enrich.sources.asyncio.sleep", fake_sleep)
-
-    class Client:
-        async def get_track_info(self, artist, track):
-            raise LastfmError(6, "not found")
-
-        async def get_album_info(self, artist, album):
-            return AlbumInfo()
-
-        async def get_artist_top_tags(self, artist):
-            return []
-
-    await LastfmLengths(Client()).track_length(W)
-    await LastfmCovers(Client()).album_cover("A", None, "One")
-    await LastfmGenres(Client()).artist_genres("A")
-    assert slept == [0.1, 0.1, 0.1]
-
-
-async def test_lastfm_genres_go_through_pick_genres():
-    class Client:
-        async def get_artist_top_tags(self, artist):
-            return [("Electronic", 100), ("seen live", 80), ("House", 50)]
-
-    assert await LastfmGenres(Client()).artist_genres("Daft Punk") == ["electronic", "house"]
 
 
 async def test_musicbrainz_genres_use_the_first_of_joined_artists():

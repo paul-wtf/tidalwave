@@ -3,11 +3,9 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy import select, text
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.ingest.years import fill_missing_album_years
 from tidalwave.models.db import AlbumArt, AlbumYear
-from tidalwave.models.domain import Scrobble
 from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited
 
 
@@ -38,7 +36,7 @@ def _sc(artist, album, ts, *, album_mbid=None, track_mbid=None, title="t"):
 
 
 async def _seed(db_session, scrobbles):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, scrobbles)
     return user
 

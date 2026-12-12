@@ -1,4 +1,4 @@
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.scrobble.tokens import authenticate
 
@@ -8,7 +8,7 @@ def _auth(user_id: int) -> dict:
 
 
 async def _user(db_session, name="alice"):
-    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+    return await add_user(db_session, name)
 
 
 async def test_routes_require_login(api):

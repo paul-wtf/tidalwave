@@ -95,7 +95,7 @@ async def _preview_tags(
     artists = await queries.top_artists(session, scope, limit=1)
     albums = await queries.top_albums(session, scope, limit=_COVER_CANDIDATES)
 
-    title = " · ".join(filter(None, [f"{owner.lastfm_username}'s listening", share.label]))
+    title = " · ".join(filter(None, [f"{owner.username}'s listening", share.label]))
     description = [_range_text(share, tz), f"{listens:,} {'listen' if listens == 1 else 'listens'}"]
     if artists:
         description.append(f"Top artist: {artists[0]['artist']}")

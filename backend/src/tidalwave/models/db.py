@@ -28,12 +28,11 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    lastfm_username: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
-    lastfm_session_key: Mapped[str] = mapped_column(Text, nullable=False)
+    username: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    # NULL for a profile from before sign-in moved to Tidal that has not been
+    # connected to a Tidal account yet.
+    tidal_user_id: Mapped[str | None] = mapped_column(String(64), unique=True)
     is_admin: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-    disconnected: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -43,6 +42,9 @@ class User(Base):
     discord_webhook_url: Mapped[str | None] = mapped_column(Text)
     # Monday, in the user's timezone, of the last week a report reached Discord for.
     weekly_report_week: Mapped[date | None] = mapped_column(Date)
+
+
+Index("uq_users_username_lower", func.lower(User.username), unique=True)
 
 
 def _same_as_artist(context) -> str:
@@ -86,7 +88,7 @@ class Listen(Base):
     track_mbid: Mapped[str | None] = mapped_column(String(36))
     artist_mbid: Mapped[str | None] = mapped_column(String(36))
     album_mbid: Mapped[str | None] = mapped_column(String(36))
-    # Track length in seconds, resolved from Last.fm track.getInfo. NULL = not
+    # Track length in seconds, resolved from MusicBrainz or Deezer. NULL = not
     # yet resolved or unknown; "time listened" sums this column.
     duration_sec: Mapped[int | None] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(
@@ -251,16 +253,6 @@ class ArtistTags(Base):
     )
 
 
-class SyncState(Base):
-    __tablename__ = "sync_state"
-
-    user_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    last_played_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
 class Share(Base):
     __tablename__ = "shares"
 
@@ -340,23 +332,19 @@ class TrackMerge(Base):
 
 
 class AllowlistEntry(Base):
-    """A Last.fm username an admin allowed to register at runtime, next to the
+    """An email address an admin allowed to register at runtime, next to the
     ones in TIDALWAVE_REGISTRATION_ALLOWLIST."""
 
     __tablename__ = "allowlist_entries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    lastfm_username: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 
-Index(
-    "uq_allowlist_entry_username",
-    func.lower(AllowlistEntry.lastfm_username),
-    unique=True,
-)
+Index("uq_allowlist_entry_email", func.lower(AllowlistEntry.email), unique=True)
 
 
 class CompareInvite(Base):

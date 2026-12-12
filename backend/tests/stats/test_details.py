@@ -2,10 +2,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import AlbumArt, Listen
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.details import album_detail, artist_detail, track_detail
 from tidalwave.stats.queries import top_artists, top_tracks
 from tidalwave.stats.scope import Scope
@@ -21,7 +19,7 @@ def _scope(user, **kw):
 
 
 async def _user(db_session, name="alice"):
-    return await upsert_user_from_session(db_session, name, "sk", mode="open", allowlist=[])
+    return await add_user(db_session, name)
 
 
 async def test_artist_detail_counts_range_but_first_listen_all_time(db_session):

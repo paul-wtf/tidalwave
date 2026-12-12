@@ -155,7 +155,7 @@
         </div>
       </div>
       <p>
-        Last.fm sometimes hands one artist over in several spellings, or splits remaster and deluxe
+        Scrobblers sometimes hand one artist over in several spellings, or split remaster and deluxe
         editions of albums and tracks. Merging them counts their listens under one name everywhere,
         including new scrobbles and imports. The original spelling stays stored, so every merge can
         be undone.

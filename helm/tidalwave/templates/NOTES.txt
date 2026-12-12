@@ -8,7 +8,7 @@ Application URL:
   http://{{ .Values.ingress.host }}
   {{- end }}
 
-Connect your Last.fm account at:
+Sign in with Tidal at:
   {{- if .Values.ingress.tls.enabled }}
   https://{{ .Values.ingress.host }}/auth/login
   {{- else }}

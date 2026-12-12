@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, ApiError, type AdminUser, type Allowlist } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
-  import { formatCount, formatLongDate, formatRelative } from '#lib/format.ts';
+  import { formatCount, formatLongDate } from '#lib/format.ts';
 
   let users = $state<AdminUser[]>([]);
   let allowlist = $state<Allowlist | null>(null);
@@ -53,35 +53,35 @@
 
   async function add(e: Event) {
     e.preventDefault();
-    const username = name.trim();
-    if (!username || !allowlist) return;
+    const email = name.trim();
+    if (!email || !allowlist) return;
     busy = true;
     error = null;
     try {
-      const entry = await api.addToAllowlist(username);
+      const entry = await api.addToAllowlist(email);
       allowlist.entries = [...allowlist.entries, entry].sort((a, b) =>
-        a.username.toLowerCase().localeCompare(b.username.toLowerCase())
+        a.email.toLowerCase().localeCompare(b.email.toLowerCase())
       );
       name = '';
     } catch (err) {
       const code = err instanceof ApiError ? err.status : 0;
       error =
-        code === 409 ? `${username} is already on the allowlist.`
-        : code === 422 ? `${username} is not a Last.fm username.`
-        : `Could not add ${username}.`;
+        code === 409 ? `${email} is already on the allowlist.`
+        : code === 422 ? 'That is not an email address.'
+        : `Could not add ${email}.`;
     } finally {
       busy = false;
     }
   }
 
-  async function unlist(username: string) {
+  async function unlist(email: string) {
     if (!allowlist) return;
     error = null;
     try {
-      await api.removeFromAllowlist(username);
-      allowlist.entries = allowlist.entries.filter((e) => e.username !== username);
+      await api.removeFromAllowlist(email);
+      allowlist.entries = allowlist.entries.filter((e) => e.email !== email);
     } catch {
-      error = `Could not remove ${username}.`;
+      error = `Could not remove ${email}.`;
     }
   }
 </script>
@@ -104,16 +104,15 @@
             <div class="who">
               <span class="name">{user.username}</span>
               {#if user.is_admin}<span class="tag">admin</span>{/if}
-              {#if user.disconnected}<span class="tag warn">disconnected</span>{/if}
+              {#if user.tidal_linked}
+                <span class="tag">Tidal</span>
+              {:else}
+                <span class="tag warn">not connected</span>
+              {/if}
             </div>
             <div class="facts">
               <span>{listens(user.listens)}</span>
               <span>Joined {formatLongDate(user.created_at, tz)}</span>
-              <span>
-                {user.last_synced_at
-                  ? `Polled ${formatRelative(user.last_synced_at, new Date())}`
-                  : 'Never polled'}
-              </span>
             </div>
             {#if user.username !== me && deleting !== user.id}
               <button type="button" class="ghost" onclick={() => startDeletion(user)}>Delete</button>
@@ -122,8 +121,8 @@
               <form class="danger" onsubmit={(e) => remove(e, user)}>
                 <p>
                   This deletes {user.username} with {listens(user.listens)}, their share links,
-                  comparisons and sync state. It cannot be undone. Their Last.fm account stays as
-                  it is, and they can sign up again while the allowlist lets them.
+                  and comparisons. It cannot be undone. Their Tidal account stays as it is, and
+                  they can sign up again while the allowlist lets them.
                 </p>
                 <label>
                   <span>Type {user.username} to confirm</span>
@@ -146,28 +145,32 @@
       <h2 id="allowlist-heading">Allowlist</h2>
       {#if allowlist.mode === 'open'}
         <p class="note">
-          Registration is open: anyone with a Last.fm account can sign up. The allowlist only
+          Registration is open: anyone with a Tidal account can sign up. The allowlist only
           applies with <code>TIDALWAVE_REGISTRATION_MODE=allowlist</code>.
         </p>
       {:else}
         <p class="note">
-          Only these Last.fm users can sign up. Removing a name keeps an existing account.
+          Only Tidal accounts with these verified email addresses can sign up. Removing an address
+          keeps an existing account.
         </p>
       {/if}
       {#if allowlist.entries.length === 0}
         <p class="empty">Nobody is on the allowlist yet.</p>
       {:else}
         <ul class="entries">
-          {#each allowlist.entries as entry (entry.username)}
-            <li aria-label={entry.username}>
-              <span class="name">{entry.username}</span>
+          {#each allowlist.entries as entry (entry.email)}
+            <li aria-label={entry.email}>
+              <span class="name">
+                {entry.email}
+                {#if entry.ignored}<span class="tag warn">ignored, not an email address</span>{/if}
+              </span>
               {#if entry.fixed}
                 <span class="source">from TIDALWAVE_REGISTRATION_ALLOWLIST</span>
               {:else}
                 {#if entry.added_at}
                   <span class="source">added {formatLongDate(entry.added_at, tz)}</span>
                 {/if}
-                <button type="button" class="ghost" onclick={() => unlist(entry.username)}>Remove</button>
+                <button type="button" class="ghost" onclick={() => unlist(entry.email)}>Remove</button>
               {/if}
             </li>
           {/each}
@@ -175,8 +178,8 @@
       {/if}
       <form class="add" onsubmit={add}>
         <label>
-          <span>Last.fm username</span>
-          <input type="text" bind:value={name} autocomplete="off" spellcheck="false" maxlength="64" />
+          <span>Email address</span>
+          <input type="email" bind:value={name} autocomplete="off" spellcheck="false" maxlength="254" />
         </label>
         <button type="submit" disabled={busy || !name.trim()}>Add</button>
       </form>
@@ -241,6 +244,11 @@
   }
   .tag.warn {
     background: var(--error-soft);
+  }
+  .name .tag {
+    margin-left: 0.4rem;
+    font-weight: 400;
+    white-space: nowrap;
   }
   .facts {
     grid-area: facts;

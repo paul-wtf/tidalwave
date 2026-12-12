@@ -2,7 +2,7 @@
   import { api } from '#lib/api/client.ts';
 </script>
 
-<a class="connect" href={api.loginUrl()}>Connect with Last.fm</a>
+<a class="connect" href={api.loginUrl()}>Sign in with Tidal</a>
 
 <style>
   .connect {

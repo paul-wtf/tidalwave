@@ -1,9 +1,7 @@
 from datetime import UTC, datetime
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import AlbumArt
-from tidalwave.models.domain import Scrobble
 from tidalwave.stats.race import artist_race
 from tidalwave.stats.scope import Scope
 
@@ -18,7 +16,7 @@ def _scope(user, tz="UTC", **kw):
 
 async def _user(db_session, plays):
     """plays: (artist, day of June 2024, listens that day)."""
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist=artist, track_title="t", album="LP", played_at=_d(2024, 6, day, 12, i))
         for artist, day, n in plays
@@ -70,7 +68,7 @@ async def test_race_starts_counting_at_the_range_and_carries_covers(db_session):
 
 
 async def test_race_buckets_in_the_users_timezone_and_by_month(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title="t", album=None, played_at=_d(2024, 6, 30, 23, 30)),
         Scrobble(artist="A", track_title="t", album=None, played_at=_d(2024, 7, 15)),
@@ -82,7 +80,7 @@ async def test_race_buckets_in_the_users_timezone_and_by_month(db_session):
 
 
 async def test_race_picks_the_bucket_from_the_span_when_none_is_given(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="A", track_title="t", album=None, played_at=_d(2024, 1, 1)),
         Scrobble(artist="A", track_title="t", album=None, played_at=_d(2024, 3, 1)),
@@ -97,7 +95,7 @@ async def test_race_picks_the_bucket_from_the_span_when_none_is_given(db_session
 
 
 async def test_race_without_listens(db_session):
-    user = await upsert_user_from_session(db_session, "alice", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "alice")
     assert await artist_race(db_session, _scope(user)) == {
         "bucket": "day", "sort": "listens", "periods": [], "artists": [],
     }

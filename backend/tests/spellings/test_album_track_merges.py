@@ -2,10 +2,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
-from tidalwave.ingest.repository import upsert_listens
+from seed import Scrobble, add_user, upsert_listens
 from tidalwave.models.db import Listen
-from tidalwave.models.domain import Scrobble
 from tidalwave.spellings.service import (
     album_alias_map,
     album_suggestions,
@@ -21,7 +19,7 @@ from tidalwave.spellings.service import (
 
 
 async def test_album_merge_suggestions_merge_and_unmerge(db_session):
-    user = await upsert_user_from_session(db_session, "m1", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "m1")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Daft Punk", track_title="One More Time", album="Discovery",
                  played_at=datetime(2026, 1, 1, 10, 0, tzinfo=UTC)),
@@ -71,7 +69,7 @@ async def test_album_merge_suggestions_merge_and_unmerge(db_session):
 
 
 async def test_track_merge_suggestions_merge_and_unmerge(db_session):
-    user = await upsert_user_from_session(db_session, "m2", "sk", mode="open", allowlist=[])
+    user = await add_user(db_session, "m2")
     await upsert_listens(db_session, user.id, [
         Scrobble(artist="Queen", track_title="Bohemian Rhapsody", album="A Night at the Opera",
                  played_at=datetime(2026, 1, 1, 10, 0, tzinfo=UTC)),

@@ -3,9 +3,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-from tidalwave.auth.service import upsert_user_from_session
+from seed import add_user
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.deps import get_lastfm_client
 from tidalwave.models.db import AlbumArt, ArtistMerge, Listen, ScrobbleToken
 from tidalwave.scrobble import now_playing as stored_now_playing
 from tidalwave.scrobble.tokens import create_token
@@ -14,17 +13,9 @@ T0 = 1796800000
 SUBMIT = "/listenbrainz/1/submit-listens"
 
 
-class NoLastfm:
-    calls = 0
-
-    async def get_recent_tracks(self, *args, **kwargs):
-        NoLastfm.calls += 1
-        raise AssertionError("Last.fm must not be asked")
-
-
 @pytest.fixture
 async def alice(db_session):
-    return await upsert_user_from_session(db_session, "alice", "SESSION", mode="open", allowlist=[])
+    return await add_user(db_session, "alice")
 
 
 @pytest.fixture
@@ -130,15 +121,6 @@ async def test_submit_accepts_the_token_as_query_parameter(api, token):
     assert resp.json() == {"status": "ok"}
 
 
-async def test_disconnected_user_can_still_submit(api, token, alice, db_session):
-    client, _ = api
-    alice.disconnected = True
-    await db_session.flush()
-    resp = await client.post(SUBMIT, json={"listen_type": "single", "payload": [_listen()]},
-                             headers={"Authorization": f"Token {token}"})
-    assert resp.json() == {"status": "ok"}
-
-
 async def _play_now(client, token, **meta):
     return await client.post(
         f"{SUBMIT}?return_msid=true",
@@ -148,8 +130,7 @@ async def _play_now(client, token, **meta):
 
 
 async def test_playing_now_shows_in_now_playing_route(api, token, alice, db_session):
-    client, app = api
-    app.dependency_overrides[get_lastfm_client] = lambda: NoLastfm()
+    client, _ = api
     db_session.add(AlbumArt(artist="Nova Rail", album="Glass Hour", image_url="https://img/gh.jpg"))
     await db_session.flush()
 
@@ -162,8 +143,7 @@ async def test_playing_now_shows_in_now_playing_route(api, token, alice, db_sess
 
 
 async def test_now_playing_uses_merge_aliases(api, token, alice, db_session):
-    client, app = api
-    app.dependency_overrides[get_lastfm_client] = lambda: NoLastfm()
+    client, _ = api
     db_session.add(ArtistMerge(user_id=alice.id, variant="Nova Rail, Kite Sun",
                                canonical="Nova Rail"))
     await db_session.flush()
@@ -175,9 +155,7 @@ async def test_now_playing_uses_merge_aliases(api, token, alice, db_session):
 
 
 async def test_single_without_length_clears_playing_now(api, token, alice, db_session):
-    client, app = api
-    app.dependency_overrides[get_lastfm_client] = lambda: NoLastfm()
-    app.state.lastfm_availability.mark_unavailable()
+    client, _ = api
     await _play_now(client, token)
     await client.post(SUBMIT, json={"listen_type": "single", "payload": [_listen()]},
                       headers={"Authorization": f"Token {token}"})
@@ -187,9 +165,8 @@ async def test_single_without_length_clears_playing_now(api, token, alice, db_se
 async def test_single_scrobbled_mid_track_keeps_playing_until_the_track_ends(
     api, token, alice, monkeypatch
 ):
-    client, app = api
-    app.state.lastfm_availability.mark_unavailable()
-    started = int(datetime.now(UTC).timestamp()) - 100
+    client, _ = api
+    started =int(datetime.now(UTC).timestamp()) - 100
     await _play_now(client, token)
     await client.post(
         SUBMIT,
@@ -204,8 +181,7 @@ async def test_single_scrobbled_mid_track_keeps_playing_until_the_track_ends(
 
 
 async def test_single_for_a_track_already_over_clears_playing_now(api, token, alice):
-    client, app = api
-    app.state.lastfm_availability.mark_unavailable()
+    client, _ = api
     await _play_now(client, token)
     await client.post(
         SUBMIT,
@@ -216,8 +192,7 @@ async def test_single_for_a_track_already_over_clears_playing_now(api, token, al
 
 
 async def test_playing_now_expires(api, token, alice, db_session, monkeypatch):
-    client, app = api
-    app.state.lastfm_availability.mark_unavailable()
+    client, _ = api
     await _play_now(client, token, additional_info={"duration_ms": 200000})
     later = datetime.now(UTC) + timedelta(seconds=201)
     monkeypatch.setattr(stored_now_playing, "_now", lambda: later)
@@ -225,8 +200,7 @@ async def test_playing_now_expires(api, token, alice, db_session, monkeypatch):
 
 
 async def test_playing_now_without_length_lasts_ten_minutes(api, token, alice, monkeypatch):
-    client, app = api
-    app.state.lastfm_availability.mark_unavailable()
+    client, _ = api
     await _play_now(client, token)
     nine = datetime.now(UTC) + timedelta(minutes=9)
     monkeypatch.setattr(stored_now_playing, "_now", lambda: nine)
