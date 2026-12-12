@@ -21,13 +21,24 @@ describe('ChooseName', () => {
     ).toBeInTheDocument();
   });
 
-  it('points existing users to the browser they used before', () => {
-    render(ChooseName, { suggestedName: 'Paula' });
+  it('points existing users to the browser they used before or to the admin', () => {
+    render(ChooseName, { suggestedName: 'Paula', tidalUserId: '42' });
     expect(
       screen.getByText(
-        'Already used tidalwave before signing in with Tidal? Open it in the browser you used then and connect your Tidal account from there, or ask the admin.'
+        'Already used tidalwave before signing in with Tidal? Open it in the browser you used then and connect your Tidal account from there, or ask the admin to connect your profile to Tidal user 42.'
       )
     ).toBeInTheDocument();
+  });
+
+  it('offers to sign in again when the pending sign-in has expired', async () => {
+    stubFetch((method, url) => {
+      if (method === 'POST' && url === '/auth/register') return new Response(null, { status: 404 });
+    });
+    render(ChooseName, { suggestedName: 'Paula', tidalUserId: '42' });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('link', { name: 'Sign in with Tidal again' })).toHaveAttribute(
+      'href', '/auth/login'
+    );
   });
 
   it('registers the name and loads the new session', async () => {

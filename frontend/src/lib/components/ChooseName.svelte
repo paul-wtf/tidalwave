@@ -2,11 +2,12 @@
   import { api, ApiError } from '#lib/api/client.ts';
   import { loadMe } from '#lib/stores/auth.ts';
 
-  let { suggestedName }: { suggestedName: string } = $props();
+  let { suggestedName, tidalUserId }: { suggestedName: string; tidalUserId?: string } = $props();
 
   let name = $derived(suggestedName);
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let expired = $state(false);
 
   async function submit(e: Event) {
     e.preventDefault();
@@ -17,10 +18,11 @@
       await loadMe();
     } catch (err) {
       const code = err instanceof ApiError ? err.status : 0;
+      expired = code === 404;
       error =
         code === 409 ? 'That name is taken.'
         : code === 422 ? 'Use 2 to 30 letters, digits, dots, dashes or underscores.'
-        : code === 404 ? 'That sign-in has expired. Please sign in with Tidal again.'
+        : code === 404 ? 'That sign-in has expired.'
         : 'Could not create your profile. Please try again.';
     } finally {
       busy = false;
@@ -32,7 +34,9 @@
   <h2>Choose your name</h2>
   <p class="existing">
     Already used tidalwave before signing in with Tidal? Open it in the browser you used then and
-    connect your Tidal account from there, or ask the admin.
+    connect your Tidal account from there, or ask the admin{tidalUserId
+      ? ` to connect your profile to Tidal user ${tidalUserId}`
+      : ''}.
   </p>
   <form onsubmit={submit}>
     <label>
@@ -42,7 +46,12 @@
     <p class="help">
       2 to 30 letters, digits, dots, dashes or underscores. It shows on pages you share.
     </p>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    {#if error}
+      <p class="error" role="alert">
+        {error}
+        {#if expired}<a href={api.loginUrl()}>Sign in with Tidal again</a>{/if}
+      </p>
+    {/if}
     <button type="submit" disabled={busy || !name.trim()}>Continue</button>
   </form>
 </div>

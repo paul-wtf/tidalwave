@@ -259,8 +259,11 @@ that came from it. The database migration runs as the chart's pre-upgrade hook.
   no session left:
   `kubectl exec deploy/<release>-backend -- tidalwave-link-tidal <name> <tidal-user-id>`,
   for example `tidalwave-link-tidal listener 42`. The user finds the Tidal user
-  id on the sign-in error page (shown when the allowlist refuses the account)
-  and, once signed in, in the user menu.
+  id on the page that asks a new account for its name, on the sign-in error
+  page when the allowlist refuses the account, and, once signed in, in the
+  user menu. Names match without regard to case. A profile that is already
+  connected to another Tidal account keeps it unless the command gets
+  `--replace`.
 - Attaching, from the banner or with the command, takes a Tidal user id away
   from another profile only if that profile is empty: no listens, scrobble
   tokens, shares or imports. The empty profile is deleted. If it holds data,
