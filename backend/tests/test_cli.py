@@ -36,6 +36,22 @@ async def test_link_tidal_connects_a_profile(db_session):
     assert user.tidal_user_id == "42"
 
 
+async def test_link_tidal_finds_the_name_in_any_case(db_session):
+    user = await add_user(db_session, "OldTimer")
+    assert await cli._link_tidal(db_session, "oldtimer", "42") is None
+    assert user.tidal_user_id == "42"
+
+
+async def test_link_tidal_replaces_an_existing_link_only_when_asked(db_session):
+    user = await add_user(db_session, "oldtimer", tidal_user_id="41")
+    assert await cli._link_tidal(db_session, "oldtimer", "42") == (
+        "oldtimer is already connected to Tidal user 41; pass --replace to change that"
+    )
+    assert user.tidal_user_id == "41"
+    assert await cli._link_tidal(db_session, "oldtimer", "42", replace=True) is None
+    assert user.tidal_user_id == "42"
+
+
 async def test_link_tidal_refuses_unknown_names_and_ids_in_use(db_session):
     await add_user(db_session, "oldtimer")
     other = await add_user(db_session, "other", tidal_user_id="42")

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Literal, TypeVar
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tidalwave.auth.profiles import TidalIdInUse, attach_tidal
@@ -213,11 +213,20 @@ def weekly_report() -> None:
     asyncio.run(_weekly_report())
 
 
-async def _link_tidal(session: AsyncSession, username: str, tidal_user_id: str) -> str | None:
+async def _link_tidal(
+    session: AsyncSession, username: str, tidal_user_id: str, *, replace: bool = False
+) -> str | None:
     """Connect the profile to the Tidal account; returns why it could not."""
-    user = await session.scalar(select(User).where(User.username == username))
+    user = await session.scalar(
+        select(User).where(func.lower(User.username) == username.lower())
+    )
     if user is None:
         return f"no profile is named {username!r}"
+    if user.tidal_user_id not in (None, tidal_user_id) and not replace:
+        return (
+            f"{user.username} is already connected to Tidal user {user.tidal_user_id};"
+            " pass --replace to change that"
+        )
     try:
         await attach_tidal(session, user, tidal_user_id)
     except TidalIdInUse:
@@ -225,12 +234,12 @@ async def _link_tidal(session: AsyncSession, username: str, tidal_user_id: str) 
     return None
 
 
-async def _link_tidal_now(username: str, tidal_user_id: str) -> str | None:
+async def _link_tidal_now(username: str, tidal_user_id: str, replace: bool) -> str | None:
     settings = Settings()
     _setup_logging(settings)
     factory = make_session_factory(make_engine(settings))
     async with session_scope(factory) as session:
-        problem = await _link_tidal(session, username, tidal_user_id)
+        problem = await _link_tidal(session, username, tidal_user_id, replace=replace)
         if problem is None:
             await session.commit()
         return problem
@@ -245,8 +254,12 @@ def link_tidal() -> None:
     )
     parser.add_argument("username")
     parser.add_argument("tidal_user_id")
+    parser.add_argument(
+        "--replace", action="store_true",
+        help="connect the profile even if it is connected to another Tidal account",
+    )
     args = parser.parse_args()
-    problem = asyncio.run(_link_tidal_now(args.username, args.tidal_user_id))
+    problem = asyncio.run(_link_tidal_now(args.username, args.tidal_user_id, args.replace))
     if problem is not None:
         sys.exit(f"tidalwave-link-tidal: {problem}")
     print(f"{args.username} now signs in with Tidal user {args.tidal_user_id}")
