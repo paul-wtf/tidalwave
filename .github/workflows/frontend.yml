@@ -119,16 +119,16 @@ jobs:
         working-directory: backend
         env:
           TIDALWAVE_DATABASE_URL: "postgresql+asyncpg://tidalwave:tidalwave@127.0.0.1:5432/tidalwave"
-          TIDALWAVE_LASTFM_API_KEY: "ci-placeholder"
-          TIDALWAVE_LASTFM_API_SECRET: "ci-placeholder"
+          TIDALWAVE_TIDAL_CLIENT_ID: "ci-placeholder"
+          TIDALWAVE_TIDAL_CLIENT_SECRET: "ci-placeholder"
           TIDALWAVE_SESSION_SECRET: "ci-placeholder-secret"
           TIDALWAVE_PUBLIC_BASE_URL: "http://127.0.0.1:8080"
           TIDALWAVE_REGISTRATION_MODE: "open"
         run: |
           nohup env \
             TIDALWAVE_DATABASE_URL="$TIDALWAVE_DATABASE_URL" \
-            TIDALWAVE_LASTFM_API_KEY="$TIDALWAVE_LASTFM_API_KEY" \
-            TIDALWAVE_LASTFM_API_SECRET="$TIDALWAVE_LASTFM_API_SECRET" \
+            TIDALWAVE_TIDAL_CLIENT_ID="$TIDALWAVE_TIDAL_CLIENT_ID" \
+            TIDALWAVE_TIDAL_CLIENT_SECRET="$TIDALWAVE_TIDAL_CLIENT_SECRET" \
             TIDALWAVE_SESSION_SECRET="$TIDALWAVE_SESSION_SECRET" \
             TIDALWAVE_PUBLIC_BASE_URL="$TIDALWAVE_PUBLIC_BASE_URL" \
             TIDALWAVE_REGISTRATION_MODE="$TIDALWAVE_REGISTRATION_MODE" \

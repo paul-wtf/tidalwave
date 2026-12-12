@@ -25,15 +25,16 @@ frontend:
   tolerations: []
   affinity: {}
 
-# -- Poller CronJob (runs `tidalwave-poll`)
-poller:
+# -- Enrichment CronJob (runs `tidalwave-enrich`): looks up track lengths,
+# covers, genres and release years for new listens. Called `poller` before
+# 0.6, when it also read Last.fm.
+enrichment:
   enabled: true
   # -- Cron schedule; default every 5 minutes
   schedule: "*/5 * * * *"
   # -- MusicBrainz requests one run makes per kind of lookup (track lengths,
   # covers, genres; for release years: albums). MusicBrainz allows one request
   # per second, so this bounds how long a run takes. 0 turns the lookups off.
-  # The former `releaseYearBudget` is still read when set.
   musicbrainzBudget: 20
   # -- MusicBrainz API base URL, for a mirror. Empty: https://musicbrainz.org/ws/2
   musicbrainzUrl: ""
@@ -68,12 +69,14 @@ ingress:
 # -- Application config (non-sensitive)
 config:
   logLevel: INFO
-  # -- External URL of the site; used to build the Last.fm OAuth callback and
+  # -- External URL of the site; used to build the Tidal redirect URI and
   # to decide whether the session cookie is marked Secure (https).
   publicBaseUrl: ""
-  # -- "open" (anyone may register on connect) or "allowlist"
+  # -- "open" (anyone with a Tidal account may register) or "allowlist"
   registrationMode: allowlist
-  # -- Comma-separated Last.fm usernames allowed to register (allowlist mode)
+  # -- Comma-separated email addresses allowed to register (allowlist mode).
+  # Only a Tidal account with that address, verified, gets in. Entries that
+  # are not email addresses are ignored.
   registrationAllowlist: ""
   # -- Serve /s/<token> from the backend so chat apps get a link preview
   # (owner, range, listens, top artist, cover). Routes /s/ to the backend,
@@ -92,12 +95,14 @@ config:
 # -- Sensitive credentials
 secrets:
   databaseUrl: ""
-  lastfmApiKey: ""
-  lastfmApiSecret: ""
+  # -- Client id and secret of the app registered at developer.tidal.com, with
+  # the redirect URI <publicBaseUrl>/auth/tidal/callback and scope user.read
+  tidalClientId: ""
+  tidalClientSecret: ""
   sessionSecret: ""
   # -- Use an existing Secret instead of creating one. It must contain keys:
-  # TIDALWAVE_DATABASE_URL, TIDALWAVE_LASTFM_API_KEY,
-  # TIDALWAVE_LASTFM_API_SECRET, TIDALWAVE_SESSION_SECRET
+  # TIDALWAVE_DATABASE_URL, TIDALWAVE_TIDAL_CLIENT_ID,
+  # TIDALWAVE_TIDAL_CLIENT_SECRET, TIDALWAVE_SESSION_SECRET
   existingSecret: ""
 
 # -- Alembic migrations (pre-install/pre-upgrade hook)
