@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     # Public base URL used to build the Last.fm callback (cb=) parameter.
     public_base_url: str = "http://localhost:8080"
 
+    tidal_client_id: str = ""
+    tidal_client_secret: str = ""
+    tidal_auth_url: str = "https://login.tidal.com/authorize"
+    tidal_token_url: str = "https://auth.tidal.com/v1/oauth2/token"
+    tidal_api_url: str = "https://openapi.tidal.com/v2"
+
     # Where the backend fetches the frontend's index.html to serve /s/<token>
     # with link-preview tags. Empty: /s/<token> answers with a small page that
     # carries the tags and forwards to /?share=<token>.

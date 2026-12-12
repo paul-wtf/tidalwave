@@ -16,6 +16,18 @@ def test_allowlist_parses_csv(monkeypatch):
     assert s.registration_allowlist == ["alice", "bob"]
 
 
+def test_tidal_app_settings(monkeypatch):
+    s = Settings()
+    assert (s.tidal_client_id, s.tidal_client_secret) == ("", "")
+    assert s.tidal_auth_url == "https://login.tidal.com/authorize"
+    assert s.tidal_token_url == "https://auth.tidal.com/v1/oauth2/token"
+    assert s.tidal_api_url == "https://openapi.tidal.com/v2"
+    monkeypatch.setenv("TIDALWAVE_TIDAL_CLIENT_ID", "cid")
+    monkeypatch.setenv("TIDALWAVE_TIDAL_CLIENT_SECRET", "secret")
+    s = Settings()
+    assert (s.tidal_client_id, s.tidal_client_secret) == ("cid", "secret")
+
+
 def test_invalid_registration_mode_rejected(monkeypatch):
     monkeypatch.setenv("TIDALWAVE_REGISTRATION_MODE", "nonsense")
     with pytest.raises(ValueError):
