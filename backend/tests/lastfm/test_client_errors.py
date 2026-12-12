@@ -36,9 +36,9 @@ async def test_a_server_error_names_no_key(client, response):
     respx.get(API).mock(return_value=response)
 
     with pytest.raises(httpx.HTTPStatusError) as info:
-        await client.get_recent_tracks("alice", session_key="SESSION-KEY-1")
+        await client.get_session("TOKEN-1")
 
     printed = _printed(info.value)
     assert str(response.status_code) in printed
     assert "API-KEY-1" not in printed
-    assert "SESSION-KEY-1" not in printed
+    assert "TOKEN-1" not in printed

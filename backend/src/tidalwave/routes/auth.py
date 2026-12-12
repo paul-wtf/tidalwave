@@ -6,12 +6,11 @@ import json
 import re
 from collections.abc import AsyncIterator
 from datetime import UTC
-import time
 from typing import Literal
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select, text, tuple_
@@ -22,10 +21,7 @@ from tidalwave.auth.service import delete_account, upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec, current_user
 from tidalwave.models.db import AlbumMerge, ArtistMerge, Listen, TrackMerge, User
 from tidalwave.config import Settings
-from tidalwave.deps import get_lastfm_availability, get_lastfm_client, get_session, get_settings
-from tidalwave.ingest.poller import ingest_one_user, ingest_user_now
-from tidalwave.ingest.repository import get_sync_state
-from tidalwave.lastfm.availability import LastfmAvailability
+from tidalwave.deps import get_lastfm_client, get_session, get_settings
 from tidalwave.lastfm.client import LastfmClient, LastfmError
 from tidalwave.reports.discord import WebhookFailed, mask, post, valid_webhook
 from tidalwave.reports.weekly import connected_embed
@@ -45,8 +41,6 @@ async def login(settings: Settings = Depends(get_settings)) -> RedirectResponse:
 @router.get("/callback")
 async def callback(
     token: str,
-    background: BackgroundTasks,
-    request: Request,
     client: LastfmClient = Depends(get_lastfm_client),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
@@ -63,10 +57,6 @@ async def callback(
         )
     except RegistrationDenied as e:
         raise HTTPException(status_code=403, detail="Registration not allowed") from e
-
-    background.add_task(
-        ingest_user_now, request.app.state.session_factory, client, user.id
-    )
 
     codec = SessionCodec(settings.session_secret)
     resp = RedirectResponse("/", status_code=307)
@@ -99,60 +89,21 @@ class WebhookUpdate(BaseModel):
     url: str
 
 
-async def _me_payload(session: AsyncSession, user: User) -> dict:
-    state = await get_sync_state(session, user.id)
+def _me_payload(user: User) -> dict:
     return {
         "username": user.lastfm_username,
         "is_admin": user.is_admin,
         "timezone": user.timezone,
         "disconnected": user.disconnected,
-        "last_synced_at": state.last_synced_at.isoformat() if state and state.last_synced_at else None,
-        "last_played_at": state.last_played_at.isoformat() if state and state.last_played_at else None,
         "weekly_report_webhook": (
             mask(user.discord_webhook_url) if user.discord_webhook_url else None
         ),
     }
 
 
-_SYNC_COOLDOWN_SEC = 60.0
-_last_manual_sync: dict[int, float] = {}
-
-
-@router.post("/sync")
-async def sync_now(
-    user: User = Depends(current_user),
-    session: AsyncSession = Depends(get_session),
-    client: LastfmClient = Depends(get_lastfm_client),
-    lastfm: LastfmAvailability = Depends(get_lastfm_availability),
-) -> dict:
-    if user.disconnected:
-        raise HTTPException(status_code=409, detail="Reconnect Last.fm before syncing")
-    if not lastfm.available():
-        return {**(await _me_payload(session, user)), "added": 0, "sync_status": "unavailable"}
-    now = time.monotonic()
-    last = _last_manual_sync.get(user.id)
-    if last is not None and now - last < _SYNC_COOLDOWN_SEC:
-        retry_after = max(1, int(_SYNC_COOLDOWN_SEC - (now - last)))
-        raise HTTPException(
-            status_code=429,
-            detail="Please wait before syncing again",
-            headers={"Retry-After": str(retry_after)},
-        )
-    _last_manual_sync[user.id] = now
-    outcome = await ingest_one_user(session, client, user)
-    await session.flush()
-    if outcome == "unavailable":
-        lastfm.mark_unavailable()
-    added = outcome if isinstance(outcome, int) else 0
-    status = "ok" if isinstance(outcome, int) else outcome
-    return {**(await _me_payload(session, user)), "added": added, "sync_status": status}
-
-
 @router.get("/me")
-async def me(
-    user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
-) -> dict:
-    return await _me_payload(session, user)
+async def me(user: User = Depends(current_user)) -> dict:
+    return _me_payload(user)
 
 
 @router.patch("/me")
@@ -172,7 +123,7 @@ async def update_me(
         raise HTTPException(status_code=422, detail="Unknown timezone")
     user.timezone = body.timezone
     await session.flush()
-    return await _me_payload(session, user)
+    return _me_payload(user)
 
 
 @router.put("/me/webhook")
@@ -188,7 +139,7 @@ async def set_webhook(
         )
     user.discord_webhook_url = url
     await session.flush()
-    return await _me_payload(session, user)
+    return _me_payload(user)
 
 
 @router.delete("/me/webhook")
@@ -197,7 +148,7 @@ async def clear_webhook(
 ) -> dict:
     user.discord_webhook_url = None
     await session.flush()
-    return await _me_payload(session, user)
+    return _me_payload(user)
 
 
 @router.post("/me/webhook/test", status_code=204)

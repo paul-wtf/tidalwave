@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
 from tidalwave.deps import get_settings
-from tidalwave.ingest.repository import advance_sync_state, upsert_listens
+from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import Listen, Share, SyncState, User
 from tidalwave.models.domain import Scrobble
 
@@ -52,7 +52,7 @@ async def test_admin_routes_refuse_users_who_are_not_admins(api, db_session, met
     assert resp.status_code == 403
 
 
-async def test_users_lists_everyone_with_listens_and_last_poll(api, db_session):
+async def test_users_lists_everyone_with_listens(api, db_session):
     client, _ = api
     admin, bob = await _users(db_session)
     await upsert_listens(db_session, bob.id, [
@@ -61,9 +61,6 @@ async def test_users_lists_everyone_with_listens_and_last_poll(api, db_session):
         Scrobble(artist="Kavinsky", track_title="Roadgame", album=None,
                  played_at=datetime(2026, 11, 1, 13, tzinfo=UTC)),
     ])
-    await advance_sync_state(
-        db_session, bob.id, last_played_at=datetime(2026, 11, 1, 13, tzinfo=UTC)
-    )
     await db_session.flush()
 
     resp = await client.get("/auth/admin/users", headers=_auth(admin.id))
@@ -73,10 +70,9 @@ async def test_users_lists_everyone_with_listens_and_last_poll(api, db_session):
     assert set(rows) == {"paul", "bob"}
     assert rows["paul"]["is_admin"] is True
     assert rows["paul"]["listens"] == 0
-    assert rows["paul"]["last_synced_at"] is None
     assert rows["bob"]["is_admin"] is False
     assert rows["bob"]["listens"] == 2
-    assert rows["bob"]["last_synced_at"] is not None
+    assert all("last_synced_at" not in row for row in rows.values())
     assert rows["bob"]["id"] == bob.id
     assert datetime.fromisoformat(rows["bob"]["created_at"]).tzinfo is not None
     assert rows["bob"]["disconnected"] is False
@@ -93,9 +89,7 @@ async def test_admin_deletes_another_user_with_all_their_data(api, db_session):
         Scrobble(artist="Kavinsky", track_title="Nightcall", album=None,
                  played_at=datetime(2026, 11, 1, 12, tzinfo=UTC)),
     ])
-    await advance_sync_state(
-        db_session, bob.id, last_played_at=datetime(2026, 11, 1, 12, tzinfo=UTC)
-    )
+    db_session.add(SyncState(user_id=bob.id, last_played_at=datetime(2026, 11, 1, 12, tzinfo=UTC)))
     db_session.add(Share(share_token="t" * 43, user_id=bob.id))
     await db_session.flush()
     bob_id, admin_id = bob.id, admin.id
@@ -210,17 +204,11 @@ async def test_removing_an_unknown_entry_is_404(api, db_session, env_allowlist):
     assert resp.status_code == 404
 
 
-async def test_a_user_added_at_runtime_can_register(api, db_session, env_allowlist, monkeypatch):
+async def test_a_user_added_at_runtime_can_register(api, db_session, env_allowlist):
     from tidalwave.deps import get_lastfm_client
-    from tidalwave.routes import auth as auth_module
 
     client, app = api
     admin, _ = await _users(db_session)
-
-    async def _noop(*args, **kwargs):
-        pass
-
-    monkeypatch.setattr(auth_module, "ingest_user_now", _noop)
 
     class FakeLastfm:
         async def get_session(self, token):

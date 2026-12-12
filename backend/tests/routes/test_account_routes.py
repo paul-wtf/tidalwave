@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from tidalwave.auth.service import upsert_user_from_session
 from tidalwave.auth.session import COOKIE_NAME, SessionCodec
-from tidalwave.ingest.repository import mark_synced, upsert_listens
+from tidalwave.ingest.repository import upsert_listens
 from tidalwave.models.db import (
     AlbumArt,
     ArtistMerge,
@@ -148,9 +148,9 @@ async def test_delete_account_requires_login(api):
 async def test_delete_account_removes_everything_of_that_user_only(api, db_session):
     client, _ = api
     alice, bob = await _seed(db_session)
-    await mark_synced(db_session, alice.id)
-    await mark_synced(db_session, bob.id)
     db_session.add_all([
+        SyncState(user_id=alice.id),
+        SyncState(user_id=bob.id),
         Share(share_token="A" * 43, user_id=alice.id),
         Share(share_token="B" * 43, user_id=bob.id),
         AlbumArt(artist="Kavinsky", album="OutRun", image_url="https://img/outrun.jpg"),

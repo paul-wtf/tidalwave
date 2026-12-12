@@ -86,7 +86,7 @@ class Listen(Base):
     track_mbid: Mapped[str | None] = mapped_column(String(36))
     artist_mbid: Mapped[str | None] = mapped_column(String(36))
     album_mbid: Mapped[str | None] = mapped_column(String(36))
-    # Track length in seconds, resolved from Last.fm track.getInfo. NULL = not
+    # Track length in seconds, resolved from MusicBrainz or Deezer. NULL = not
     # yet resolved or unknown; "time listened" sums this column.
     duration_sec: Mapped[int | None] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(

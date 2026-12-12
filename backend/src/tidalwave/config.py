@@ -39,14 +39,14 @@ class Settings(BaseSettings):
     linkhop_url: str = ""
 
     # Track lengths, covers, genres and release years are looked up here. The
-    # budget is the number of requests per kind of lookup in one poll run (for
+    # budget is the number of requests per kind of lookup in one enrichment run (for
     # release years: albums). MusicBrainz allows one request per second, so the
     # budget bounds how long a run takes. 0 turns the lookups off.
     musicbrainz_url: str = "https://musicbrainz.org/ws/2"
     musicbrainz_budget: int = Field(default=20, ge=0)
 
     # Fallback for track lengths and covers that MusicBrainz does not know:
-    # at most this many items per kind of lookup in one poll run. 0 turns it off.
+    # at most this many items per kind of lookup in one enrichment run. 0 turns it off.
     deezer_url: str = "https://api.deezer.com"
     deezer_budget: int = Field(default=50, ge=0)
 

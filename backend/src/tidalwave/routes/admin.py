@@ -12,7 +12,7 @@ from tidalwave.auth.service import delete_account
 from tidalwave.auth.session import admin_user
 from tidalwave.config import Settings
 from tidalwave.deps import get_session, get_settings
-from tidalwave.models.db import Listen, SyncState, User
+from tidalwave.models.db import Listen, User
 
 router = APIRouter(prefix="/auth/admin", tags=["admin"])
 
@@ -43,9 +43,8 @@ async def list_users(
         select(Listen.user_id, func.count().label("n")).group_by(Listen.user_id).subquery()
     )
     rows = await session.execute(
-        select(User, func.coalesce(listens.c.n, 0), SyncState.last_synced_at)
+        select(User, func.coalesce(listens.c.n, 0))
         .outerjoin(listens, listens.c.user_id == User.id)
-        .outerjoin(SyncState, SyncState.user_id == User.id)
         .order_by(User.created_at, User.id)
     )
     return [
@@ -56,9 +55,8 @@ async def list_users(
             "disconnected": user.disconnected,
             "created_at": user.created_at,
             "listens": int(count),
-            "last_synced_at": synced,
         }
-        for user, count, synced in rows.all()
+        for user, count in rows.all()
     ]
 
 

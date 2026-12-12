@@ -328,8 +328,8 @@ async def test_the_summary_counts_imported_listens_before_the_first_scrobble(
 
     assert summary == {
         "imported": 4,
-        "imported_before_lastfm": 3,
-        "lastfm_first": "2021-04-16T08:00:00+00:00",
+        "imported_before_live": 3,
+        "first_live": "2021-04-16T08:00:00+00:00",
         "sources": [{"source": "spotify", "listens": 4}],
     }
 
@@ -346,8 +346,8 @@ async def test_scrobble_listens_are_not_imported(db_session):
     scope = Scope(user_id=user.id, tz="UTC", since=None, until=None)
 
     assert await source_summary(db_session, scope) == {
-        "imported": 1, "imported_before_lastfm": 1,
-        "lastfm_first": "2026-12-02T00:00:00+00:00",
+        "imported": 1, "imported_before_live": 1,
+        "first_live": "2026-12-02T00:00:00+00:00",
         "sources": [{"source": "spotify", "listens": 1}],
     }
 
@@ -357,5 +357,5 @@ async def test_the_summary_is_empty_without_imports(db_session):
     scope = Scope(user_id=user.id, tz="UTC", since=None, until=None)
 
     assert await source_summary(db_session, scope) == {
-        "imported": 0, "imported_before_lastfm": 0, "lastfm_first": None, "sources": [],
+        "imported": 0, "imported_before_live": 0, "first_live": None, "sources": [],
     }

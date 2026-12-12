@@ -30,11 +30,11 @@ from tidalwave.stats.scope import Scope, iso_in
 log = logging.getLogger(__name__)
 
 ACTIVE = ("pending", "running")
-# Last.fm stores when a track started, Spotify when it ended (start is derived
-# from ms_played, which leaves out pauses), and clocks of players drift. Ten
-# minutes covers the length of almost any track on top of that, while two
-# plays of one song in a row stay apart: each existing listen can absorb at
-# most one imported play.
+# Live listens (scrobbles, or Last.fm in the past) store when a track started,
+# Spotify when it ended (start is derived from ms_played, which leaves out
+# pauses), and clocks of players drift. Ten minutes covers the length of almost
+# any track on top of that, while two plays of one song in a row stay apart:
+# each existing listen can absorb at most one imported play.
 DEDUP_WINDOW = timedelta(minutes=10)
 LIVE_SOURCES = ("lastfm", "scrobble")
 BATCH_SIZE = 2000
@@ -320,15 +320,15 @@ async def run_import(
 
 async def source_summary(session: AsyncSession, scope: Scope) -> dict:
     """Where the listens in range come from: the imported ones per source, and
-    how many of them are older than the first live listen (Last.fm or a
-    scrobbler). The keys keep their Last.fm names for the frontend."""
-    lastfm_first = (await session.execute(
+    how many of them are older than the first live listen (scrobbles, or
+    Last.fm in the past)."""
+    first_live = (await session.execute(
         bounded(select(func.min(Listen.played_at)), scope).where(Listen.source.in_(LIVE_SOURCES))
     )).scalar_one()
     imported = Listen.source.not_in(LIVE_SOURCES)
     before = (
-        and_(imported, Listen.played_at < lastfm_first)
-        if lastfm_first is not None else imported
+        and_(imported, Listen.played_at < first_live)
+        if first_live is not None else imported
     )
     rows = (await session.execute(
         _scope(select(Listen.source, func.count(), func.count().filter(before)), scope)
@@ -338,7 +338,7 @@ async def source_summary(session: AsyncSession, scope: Scope) -> dict:
     )).all()
     return {
         "imported": sum(r[1] for r in rows),
-        "imported_before_lastfm": sum(r[2] for r in rows),
-        "lastfm_first": iso_in(lastfm_first, scope.tz) if lastfm_first is not None else None,
+        "imported_before_live": sum(r[2] for r in rows),
+        "first_live": iso_in(first_live, scope.tz) if first_live is not None else None,
         "sources": [{"source": r[0], "listens": r[1]} for r in rows],
     }

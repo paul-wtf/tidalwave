@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import datetime
+from collections.abc import Mapping
 
-from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tidalwave.models.db import AlbumArt, Listen, SyncState
+from tidalwave.models.db import Listen
 from tidalwave.models.domain import Scrobble
 
 # Postgres binds at most 32767 parameters per statement. Dividing by the column
@@ -71,71 +69,3 @@ async def upsert_listens(
         result = await session.execute(stmt)
         inserted += len(result.fetchall())
     return inserted
-
-
-async def get_sync_state(session: AsyncSession, user_id: int) -> SyncState | None:
-    return (
-        await session.execute(select(SyncState).where(SyncState.user_id == user_id))
-    ).scalar_one_or_none()
-
-
-async def advance_sync_state(
-    session: AsyncSession, user_id: int, *, last_played_at: datetime
-) -> None:
-    stmt = (
-        pg_insert(SyncState)
-        .values(user_id=user_id, last_played_at=last_played_at, last_synced_at=func.now())
-        .on_conflict_do_update(
-            index_elements=[SyncState.user_id],
-            set_={"last_played_at": last_played_at, "last_synced_at": func.now()},
-        )
-    )
-    await session.execute(stmt)
-
-
-async def mark_synced(session: AsyncSession, user_id: int) -> None:
-    stmt = (
-        pg_insert(SyncState)
-        .values(user_id=user_id, last_synced_at=func.now())
-        .on_conflict_do_update(
-            index_elements=[SyncState.user_id], set_={"last_synced_at": func.now()}
-        )
-    )
-    await session.execute(stmt)
-
-
-async def upsert_album_art(
-    session: AsyncSession,
-    scrobbles: Sequence[Scrobble],
-    *,
-    aliases: Mapping[str, str] | None = None,
-) -> None:
-    """Record (artist, album) pairs, under the original spelling and under the
-    name it is merged into; a known URL is never overwritten by a missing one."""
-    aliases = aliases or {}
-    pairs: dict[tuple[str, str], tuple[str | None, str | None]] = {}
-    for s in scrobbles:
-        if s.album is None:
-            continue
-        for artist in {s.artist, aliases.get(s.artist, s.artist)}:
-            key = (artist, s.album)
-            prev_url, prev_mbid = pairs.get(key, (None, None))
-            pairs[key] = (s.image_url or prev_url, s.album_mbid or prev_mbid)
-    if not pairs:
-        return
-    rows = [
-        {"artist": a, "album": b, "image_url": url, "mbid": mbid}
-        for (a, b), (url, mbid) in pairs.items()
-    ]
-    chunk_size = _PG_MAX_BIND_PARAMS // 4
-    for start in range(0, len(rows), chunk_size):
-        stmt = pg_insert(AlbumArt).values(rows[start : start + chunk_size])
-        stmt = stmt.on_conflict_do_update(
-            constraint="uq_album_art",
-            set_={
-                "image_url": func.coalesce(stmt.excluded.image_url, AlbumArt.image_url),
-                "mbid": func.coalesce(stmt.excluded.mbid, AlbumArt.mbid),
-                "fetched_at": func.now(),
-            },
-        )
-        await session.execute(stmt)

@@ -9,7 +9,7 @@ from tidalwave.models.db import AlbumArt, Listen
 from tidalwave.stats.queries import _scope
 from tidalwave.stats.scope import Scope, iso_in
 
-# Fallback when an album's track count is not yet known from Last.fm album.getInfo;
+# Fallback when an album's track count is not yet known from the cover lookups;
 # known albums require at least 80% of their tracks (min 3, excluding 1-2 track singles).
 RUN_MIN_TRACKS = 6
 RUN_MAX_GAP = timedelta(minutes=10)
