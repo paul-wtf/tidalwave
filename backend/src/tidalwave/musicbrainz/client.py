@@ -16,7 +16,7 @@ USER_AGENT = f"tidalwave/{version('tidalwave')} (https://github.com/paul-wtf/tid
 # MusicBrainz allows one request per second per client; the margin covers jitter.
 MIN_INTERVAL = 1.1
 
-BUSY_ATTEMPTS = 3
+BUSY_ATTEMPTS = 5
 MAX_RETRY_AFTER = 5
 
 _YEAR = re.compile(r"\d{4}")
@@ -31,6 +31,10 @@ _UNKNOWN_ID = (400, 404)
 
 
 class MusicBrainzRateLimited(Exception):
+    pass
+
+
+class MusicBrainzBusy(Exception):
     pass
 
 
@@ -73,9 +77,11 @@ class MusicBrainzClient:
             # The search servers shed load with a 503 and "Retry-After: 1" even
             # for a client well under the rate limit.
             retry_after = _seconds(resp.headers.get("Retry-After"))
-            if attempt == BUSY_ATTEMPTS or retry_after is None or retry_after > MAX_RETRY_AFTER:
+            if retry_after is None or retry_after > MAX_RETRY_AFTER:
                 raise MusicBrainzRateLimited
-            await asyncio.sleep(retry_after)
+            if attempt == BUSY_ATTEMPTS:
+                raise MusicBrainzBusy
+            await asyncio.sleep(max(retry_after, attempt))
         if resp.status_code in _UNKNOWN_ID:
             return None
         resp.raise_for_status()

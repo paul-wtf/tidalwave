@@ -8,7 +8,7 @@ from tidalwave.ingest.repository import upsert_listens
 from tidalwave.ingest.years import fill_missing_album_years
 from tidalwave.models.db import AlbumArt, AlbumYear
 from tidalwave.models.domain import Scrobble
-from tidalwave.musicbrainz.client import MusicBrainzRateLimited
+from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited
 
 
 class FakeMusicBrainz:
@@ -116,6 +116,18 @@ async def test_failed_lookup_writes_no_row_and_is_retried(db_session):
     client.errors.clear()
     assert await fill_missing_album_years(db_session, client) == 1
     assert (await _rows(db_session))[("A", "One")] == 1998
+
+
+async def test_a_busy_musicbrainz_skips_the_album_with_a_warning(db_session, caplog):
+    await _seed(db_session, [
+        _sc("A", "One", 2, album_mbid="rel-busy"),
+        _sc("B", "Two", 1, album_mbid="rel-ok"),
+    ])
+    client = FakeMusicBrainz(releases={"rel-ok": 2001}, errors={"rel-busy": MusicBrainzBusy()})
+
+    assert await fill_missing_album_years(db_session, client) == 1
+    assert await _rows(db_session) == {("B", "Two"): 2001}
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 
 async def test_rate_limiting_stops_the_run(db_session):

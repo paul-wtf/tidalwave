@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tidalwave.models.db import AlbumArt, AlbumYear, Listen
-from tidalwave.musicbrainz.client import MusicBrainzRateLimited
+from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,9 @@ async def fill_missing_album_years(
         except MusicBrainzRateLimited:
             log.warning("MusicBrainz is rate limiting, stopping this run")
             break
+        except MusicBrainzBusy:
+            log.warning("MusicBrainz too busy for %s by %s, skipping it", album, artist)
+            continue
         except Exception:
             log.exception("MusicBrainz lookup errored for %s by %s", album, artist)
             continue

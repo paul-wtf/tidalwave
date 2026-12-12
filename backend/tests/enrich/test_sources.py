@@ -15,10 +15,11 @@ from tidalwave.enrich.sources import (
     MusicBrainzCovers,
     MusicBrainzGenres,
     MusicBrainzLengths,
+    ask_each,
 )
 from tidalwave.lastfm.client import LastfmError
 from tidalwave.models.domain import AlbumInfo
-from tidalwave.musicbrainz.client import MusicBrainzRateLimited, ReleaseGroupHit
+from tidalwave.musicbrainz.client import MusicBrainzBusy, MusicBrainzRateLimited, ReleaseGroupHit
 
 W = wanted_for("Nova Rail", "Nova Rail", "Glass Hour", "Glass Hour")
 
@@ -88,6 +89,44 @@ async def test_musicbrainz_adapter_uses_pick_length():
 async def test_musicbrainz_adapter_rate_limit_is_unavailable():
     with pytest.raises(LookupUnavailable):
         await MusicBrainzLengths(FakeSearch(error=MusicBrainzRateLimited())).track_length(W)
+
+
+class BusyFor(FakeSearch):
+    def __init__(self, busy_titles):
+        super().__init__([_cand()])
+        self.busy_titles = busy_titles
+
+    async def search_recordings(self, artist, title):
+        if title in self.busy_titles:
+            raise MusicBrainzBusy
+        return [_cand(title=title)]
+
+
+async def test_a_busy_musicbrainz_skips_the_item_and_goes_on():
+    items = [wanted_for("Nova Rail", "Nova Rail", t, None) for t in ("One", "Two", "Three")]
+    recorded: list[tuple[str, int | None]] = []
+
+    async def record(item, length):
+        recorded.append((item.title, length))
+
+    lengths = MusicBrainzLengths(BusyFor({"Two"}))
+    await ask_each("musicbrainz", items, lengths.track_length, record)
+
+    assert recorded == [("One", 201), ("Three", 201)]
+
+
+async def test_musicbrainz_busy_three_times_in_a_row_ends_the_run():
+    items = [wanted_for("Nova Rail", "Nova Rail", t, None) for t in ("A", "B", "C", "D")]
+    recorded: list[str] = []
+
+    async def record(item, length):
+        recorded.append(item.title)
+
+    await ask_each(
+        "musicbrainz", items, MusicBrainzLengths(BusyFor({"A", "B", "C"})).track_length, record
+    )
+
+    assert recorded == []
 
 
 class FakeAlbums:
