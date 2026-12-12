@@ -41,7 +41,7 @@ describe('Genres', () => {
   it('shows no ranking before the first tags have arrived', () => {
     const { container } = render(Genres, { genres: { genres: [], artists: 40, tagged_artists: 0 } });
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Genres are still being fetched from Last.fm, a few artists with every sync.'
+      'Genres are still being looked up, a few artists every few minutes.'
     );
     expect(container.querySelector('li')).toBeNull();
   });
@@ -50,6 +50,6 @@ describe('Genres', () => {
     const { rerender } = render(Genres, { genres: { genres: [], artists: 0, tagged_artists: 0 } });
     expect(screen.getByText('No data yet.')).toBeInTheDocument();
     rerender({ genres: { genres: [], artists: 3, tagged_artists: 3 } });
-    expect(screen.getByText('Last.fm has no genre tags for these artists.')).toBeInTheDocument();
+    expect(screen.getByText('No genres are known for these artists yet.')).toBeInTheDocument();
   });
 });

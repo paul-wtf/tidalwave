@@ -6,8 +6,6 @@
 
   let { token }: { token?: string } = $props();
 
-  // The backend caches Last.fm's answer for 15 seconds, so asking more often
-  // than this would mostly return the same thing.
   const POLL_MS = 30_000;
 
   let track = $state<NowPlaying | null>(null);

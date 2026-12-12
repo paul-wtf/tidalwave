@@ -7,16 +7,17 @@ import type { AdminUser, Allowlist } from '#lib/api/client.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
 
 const users: AdminUser[] = [
-  { id: 1, username: 'paul', is_admin: true, disconnected: false, created_at: '2026-06-17T10:00:00Z',
-    listens: 12345, last_synced_at: new Date(Date.now() - 4 * 60_000).toISOString() },
-  { id: 2, username: 'bob', is_admin: false, disconnected: true, created_at: '2026-10-01T10:00:00Z',
-    listens: 0, last_synced_at: null }
+  { id: 1, username: 'paul', is_admin: true, tidal_linked: true, created_at: '2026-06-17T10:00:00Z',
+    listens: 12345 },
+  { id: 2, username: 'bob', is_admin: false, tidal_linked: false, created_at: '2026-10-01T10:00:00Z',
+    listens: 0 }
 ];
 const allowlist: Allowlist = {
   mode: 'allowlist',
   entries: [
-    { username: 'carol', fixed: false, added_at: '2026-11-01T00:00:00Z' },
-    { username: 'Dave', fixed: true, added_at: null }
+    { email: 'carol@example.org', fixed: false, ignored: false, added_at: '2026-11-01T00:00:00Z' },
+    { email: 'Dave@example.org', fixed: true, ignored: false, added_at: null },
+    { email: 'legacyname', fixed: true, ignored: true, added_at: null }
   ]
 };
 
@@ -34,16 +35,19 @@ describe('AdminPage', () => {
     auth.set({ user: { username: 'paul', is_admin: true, timezone: 'UTC' } as never, loading: false });
   });
 
-  it('lists users with listens, last poll and their role', async () => {
+  it('lists users with listens, their role and whether Tidal is connected', async () => {
     stub(() => undefined);
     render(AdminPage);
     const paul = await screen.findByRole('listitem', { name: 'paul' });
     expect(paul).toHaveTextContent('12,345 listens');
-    expect(paul).toHaveTextContent('Polled 4 min ago');
     expect(paul).toHaveTextContent('admin');
+    expect(within(paul).getByText('Tidal')).toBeInTheDocument();
+    expect(within(paul).queryByText('not connected')).toBeNull();
     const bob = screen.getByRole('listitem', { name: 'bob' });
-    expect(bob).toHaveTextContent('Never polled');
-    expect(bob).toHaveTextContent('disconnected');
+    expect(within(bob).getByText('not connected')).toBeInTheDocument();
+    expect(within(bob).queryByText('Tidal')).toBeNull();
+    expect(screen.queryByText(/polled/i)).toBeNull();
+    expect(screen.queryByText('disconnected')).toBeNull();
   });
 
   it('offers no delete button for yourself', async () => {
@@ -82,37 +86,64 @@ describe('AdminPage', () => {
   it('shows environment entries as fixed and the others as removable', async () => {
     const seen = stub(() => undefined);
     render(AdminPage);
-    const dave = await screen.findByRole('listitem', { name: 'Dave' });
+    const dave = await screen.findByRole('listitem', { name: 'Dave@example.org' });
     expect(dave).toHaveTextContent('from TIDALWAVE_REGISTRATION_ALLOWLIST');
     expect(within(dave).queryByRole('button')).toBeNull();
-    const carol = screen.getByRole('listitem', { name: 'carol' });
+    const carol = screen.getByRole('listitem', { name: 'carol@example.org' });
     await userEvent.click(within(carol).getByRole('button', { name: 'Remove' }));
-    expect(seen).toContain('DELETE /auth/admin/allowlist/carol');
-    await vi.waitFor(() => expect(screen.queryByRole('listitem', { name: 'carol' })).toBeNull());
+    expect(seen).toContain('DELETE /auth/admin/allowlist/carol%40example.org');
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('listitem', { name: 'carol@example.org' })).toBeNull()
+    );
   });
 
-  it('adds a name to the allowlist', async () => {
+  it('marks entries that are not email addresses as ignored', async () => {
+    stub(() => undefined);
+    render(AdminPage);
+    const old = await screen.findByRole('listitem', { name: 'legacyname' });
+    expect(within(old).getByText('ignored, not an email address')).toBeInTheDocument();
+    const dave = screen.getByRole('listitem', { name: 'Dave@example.org' });
+    expect(within(dave).queryByText('ignored, not an email address')).toBeNull();
+  });
+
+  it('adds an email address to the allowlist', async () => {
     const seen = stub((method, url, body) =>
       method === 'POST' && url === '/auth/admin/allowlist'
-        ? Response.json({ username: JSON.parse(body!).username, fixed: false, added_at: '2026-11-12T00:00:00Z' }, { status: 201 })
+        ? Response.json(
+            { email: JSON.parse(body!).email, fixed: false, ignored: false, added_at: '2026-11-12T00:00:00Z' },
+            { status: 201 }
+          )
         : undefined
     );
     render(AdminPage);
-    await screen.findByRole('listitem', { name: 'Dave' });
-    await userEvent.type(screen.getByLabelText('Last.fm username'), 'erin');
+    await screen.findByRole('listitem', { name: 'Dave@example.org' });
+    const field = screen.getByLabelText('Email address');
+    expect(field).toHaveAttribute('type', 'email');
+    await userEvent.type(field, 'erin@example.org');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(seen).toContain('POST /auth/admin/allowlist');
-    expect(await screen.findByRole('listitem', { name: 'erin' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Last.fm username')).toHaveValue('');
+    expect(await screen.findByRole('listitem', { name: 'erin@example.org' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Email address')).toHaveValue('');
   });
 
-  it('says when a name is already listed', async () => {
+  it('says when an email address is already listed', async () => {
     stub((method) => (method === 'POST' ? new Response('{}', { status: 409 }) : undefined));
     render(AdminPage);
-    await screen.findByRole('listitem', { name: 'Dave' });
-    await userEvent.type(screen.getByLabelText('Last.fm username'), 'dave');
+    await screen.findByRole('listitem', { name: 'Dave@example.org' });
+    await userEvent.type(screen.getByLabelText('Email address'), 'dave@example.org');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('dave is already on the allowlist.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'dave@example.org is already on the allowlist.'
+    );
+  });
+
+  it('says when the server does not take the address as an email', async () => {
+    stub((method) => (method === 'POST' ? new Response('{}', { status: 422 }) : undefined));
+    render(AdminPage);
+    await screen.findByRole('listitem', { name: 'Dave@example.org' });
+    await userEvent.type(screen.getByLabelText('Email address'), 'a@b');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is not an email address.');
   });
 
   it('explains that the allowlist does nothing in open mode', async () => {

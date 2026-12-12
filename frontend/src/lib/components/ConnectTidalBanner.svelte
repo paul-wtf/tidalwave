@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { api } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
 </script>
 
-{#if $auth.user?.disconnected}
+{#if $auth.user && $auth.user.tidal_user_id == null}
   <div class="banner" role="alert">
-    <span>Last.fm access was revoked. Reconnect to keep tracking.</span>
-    <a href="/auth/login">Reconnect</a>
+    <span>Connect your Tidal account to keep signing in.</span>
+    <a href={api.loginUrl('attach')}>Connect Tidal</a>
   </div>
 {/if}
 

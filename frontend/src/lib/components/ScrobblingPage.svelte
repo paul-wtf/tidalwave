@@ -84,8 +84,8 @@
   <section class="glass intro">
     <h1>Scrobbling</h1>
     <p>
-      Send your plays straight to tidalwave. Last.fm no longer lets apps read listening history
-      without a paid plan.
+      Scrobblers send your plays straight to tidalwave. Pick one below and point it at the server
+      address with your token.
     </p>
     <ul class="servers">
       {#each servers as server (server.client)}

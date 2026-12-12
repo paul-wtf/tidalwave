@@ -10,7 +10,7 @@
   import RangeSelector from '#lib/components/RangeSelector.svelte';
   import ShareManager from '#lib/components/ShareManager.svelte';
   import UserMenu from '#lib/components/UserMenu.svelte';
-  import ReconnectBanner from '#lib/components/ReconnectBanner.svelte';
+  import ConnectTidalBanner from '#lib/components/ConnectTidalBanner.svelte';
   import Landing from '#lib/components/Landing.svelte';
   import type { Snippet } from 'svelte';
 
@@ -42,13 +42,13 @@
 {#if $auth.loading}
   <p class="centered">Loading…</p>
 {:else if $auth.user}
-  <ReconnectBanner />
+  <ConnectTidalBanner />
   {@render children?.()}
 {:else}
   {#if invited}
     <p class="invited">
-      Someone invited you to compare your listening. Connect your Last.fm account, and the invite
-      opens right after.
+      Someone invited you to compare your listening. Sign in with Tidal, and the invite opens right
+      after.
     </p>
   {/if}
   <Landing />

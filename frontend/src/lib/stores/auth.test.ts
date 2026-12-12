@@ -4,8 +4,7 @@ import { auth, loadMe } from './auth';
 import { api } from '#lib/api/client.ts';
 
 const ME = {
-  username: 'alice', is_admin: true, timezone: null, disconnected: false,
-  last_synced_at: null, last_played_at: null
+  username: 'alice', is_admin: true, timezone: null, tidal_user_id: '42'
 };
 
 describe('auth store', () => {

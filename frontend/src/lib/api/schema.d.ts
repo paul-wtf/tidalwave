@@ -107,21 +107,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/callback": {
+    "/auth/tidal/callback": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Callback */
-        get: operations["callback_auth_callback_get"];
+        /** Tidal Callback */
+        get: operations["tidal_callback_auth_tidal_callback_get"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/auth/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Sign In */
+        get: operations["pending_sign_in_auth_pending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register */
+        post: operations["register_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename Me */
+        patch: operations["rename_me_auth_me_username_patch"];
         trace?: never;
     };
     "/auth/logout": {
@@ -156,23 +207,6 @@ export interface paths {
         get: operations["config_auth_config_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Sync Now */
-        post: operations["sync_now_auth_sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -302,7 +336,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/auth/admin/allowlist/{username}": {
+    "/auth/admin/allowlist/{email}": {
         parameters: {
             query?: never;
             header?: never;
@@ -313,7 +347,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Allowlist Entry */
-        delete: operations["remove_allowlist_entry_auth_admin_allowlist__username__delete"];
+        delete: operations["remove_allowlist_entry_auth_admin_allowlist__email__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1594,8 +1628,8 @@ export interface components {
     schemas: {
         /** AllowlistAdd */
         AllowlistAdd: {
-            /** Username */
-            username: string;
+            /** Email */
+            email: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1613,6 +1647,11 @@ export interface components {
             canonical: string;
             /** Variants */
             variants: string[];
+        };
+        /** NameBody */
+        NameBody: {
+            /** Username */
+            username: string;
         };
         /** ScopedMergeCreate */
         ScopedMergeCreate: {
@@ -1853,6 +1892,70 @@ export interface operations {
     };
     login_auth_login_get: {
         parameters: {
+            query?: {
+                intent?: "signin" | "attach";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tidal_callback_auth_tidal_callback_get: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pending_sign_in_auth_pending_get: {
+        parameters: {
             query?: never;
             header?: never;
             path?: never;
@@ -1866,21 +1969,60 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
     };
-    callback_auth_callback_get: {
+    register_auth_register_post: {
         parameters: {
-            query: {
-                token: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_me_auth_me_username_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -1888,7 +2030,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -1923,28 +2067,6 @@ export interface operations {
         };
     };
     config_auth_config_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    sync_now_auth_sync_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -2256,12 +2378,12 @@ export interface operations {
             };
         };
     };
-    remove_allowlist_entry_auth_admin_allowlist__username__delete: {
+    remove_allowlist_entry_auth_admin_allowlist__email__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                username: string;
+                email: string;
             };
             cookie?: never;
         };

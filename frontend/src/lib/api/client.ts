@@ -16,21 +16,24 @@ export interface Me {
   username: string;
   is_admin: boolean;
   timezone: string | null;
-  disconnected: boolean;
-  last_synced_at: string | null;
-  last_played_at: string | null;
+  tidal_user_id: string | null;
   weekly_report_webhook?: string | null;
 }
+export interface PendingRegistration { suggested_name: string; tidal_user_id: string; }
 export interface AdminUser {
   id: number;
   username: string;
   is_admin: boolean;
-  disconnected: boolean;
+  tidal_linked: boolean;
   created_at: string;
   listens: number;
-  last_synced_at: string | null;
 }
-export interface AllowlistEntry { username: string; fixed: boolean; added_at: string | null; }
+export interface AllowlistEntry {
+  email: string;
+  fixed: boolean;
+  ignored: boolean;
+  added_at: string | null;
+}
 export interface Allowlist { mode: 'open' | 'allowlist'; entries: AllowlistEntry[]; }
 export interface ComparePair { id: number; partner: string | null; created_at: string; }
 export interface CompareInvite { token: string; created_at: string; }
@@ -52,10 +55,6 @@ export interface ScopeInfo {
   floor: string | null;
   ceiling: string | null;
   tz: string;
-}
-export interface SyncResult extends Me {
-  added: number;
-  sync_status: string;
 }
 export type SortBy = 'listens' | 'time';
 export type ListenSource =
@@ -256,8 +255,8 @@ export interface ImportJob {
 }
 export interface Sources {
   imported: number;
-  imported_before_lastfm: number;
-  lastfm_first: string | null;
+  imported_before_live: number;
+  first_live: string | null;
   sources: { source: string; listens: number }[];
 }
 export interface YearListen {
@@ -390,7 +389,7 @@ async function send(path: string, method: string): Promise<void> {
 const part = encodeURIComponent;
 
 export const api = {
-  loginUrl: () => '/auth/login',
+  loginUrl: (intent?: 'attach') => (intent ? `/auth/login?intent=${intent}` : '/auth/login'),
 
   async me(): Promise<Me | null> {
     const res = await fetch('/auth/me', { credentials: 'include' });
@@ -399,7 +398,14 @@ export const api = {
     return (await res.json()) as Me;
   },
   config: () => request<{ linkhop_url: string | null }>('/auth/config'),
-  syncNow: () => request<SyncResult>('/auth/sync', { method: 'POST' }),
+  async pending(): Promise<PendingRegistration | null> {
+    const res = await fetch('/auth/pending', { credentials: 'include' });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ApiError(res.status, '/auth/pending');
+    return (await res.json()) as PendingRegistration;
+  },
+  register: (username: string) => request<Me>('/auth/register', json('POST', { username })),
+  renameMe: (username: string) => request<Me>('/auth/me/username', json('PATCH', { username })),
   updateMe: (body: { timezone: string }) => request<Me>('/auth/me', json('PATCH', body)),
   exportUrl: (format: 'csv' | 'json', part: 'listens' | 'merges' = 'listens') =>
     `/auth/export?format=${format}${part === 'merges' ? '&part=merges' : ''}`,
@@ -423,10 +429,10 @@ export const api = {
   adminUsers: () => request<AdminUser[]>('/auth/admin/users'),
   deleteUser: (id: number) => send(`/auth/admin/users/${id}`, 'DELETE'),
   allowlist: () => request<Allowlist>('/auth/admin/allowlist'),
-  addToAllowlist: (username: string) =>
-    request<AllowlistEntry>('/auth/admin/allowlist', json('POST', { username })),
-  removeFromAllowlist: (username: string) =>
-    send(`/auth/admin/allowlist/${part(username)}`, 'DELETE'),
+  addToAllowlist: (email: string) =>
+    request<AllowlistEntry>('/auth/admin/allowlist', json('POST', { email })),
+  removeFromAllowlist: (email: string) =>
+    send(`/auth/admin/allowlist/${part(email)}`, 'DELETE'),
 
   comparisons: () => request<Comparisons>('/comparisons'),
   createInvite: () => request<CompareInvite>('/comparisons/invites', { method: 'POST' }),

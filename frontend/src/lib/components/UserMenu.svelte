@@ -1,7 +1,6 @@
 <script lang="ts">
   import { api, ApiError } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
-  import { formatRelative } from '#lib/format.ts';
   import { compactHeader, shareOpen } from '#lib/stores/header.ts';
   import { theme, toggleTheme } from '#lib/stores/theme.ts';
 
@@ -13,11 +12,10 @@
   let typed = $state('');
   let webhook = $state('');
   let report = $state<{ text: string; failed: boolean } | null>(null);
-  let syncing = $state(false);
-  let syncNote = $state<string | null>(null);
-  let syncUnavailable = $state(false);
+  let nameError = $state<string | null>(null);
 
   const user = $derived($auth.user);
+  let name = $derived(user?.username ?? '');
   const zones = $derived.by(() => {
     const all = new Set<string>(
       typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
@@ -26,9 +24,6 @@
     if (user?.timezone) all.add(user.timezone);
     return [...all].sort();
   });
-  const syncText = $derived(
-    user?.last_synced_at ? `Synced ${formatRelative(user.last_synced_at, new Date())}` : 'Importing your history…'
-  );
 
   function onWindowClick(e: MouseEvent) {
     // composedPath, because a button that swaps itself out is already detached
@@ -49,6 +44,24 @@
     } catch {
       select.value = user?.timezone ?? 'UTC';
       error = 'Could not change the timezone.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function rename(e: Event) {
+    e.preventDefault();
+    busy = true;
+    nameError = null;
+    try {
+      const updated = await api.renameMe(name.trim());
+      auth.update((s) => ({ ...s, user: updated }));
+    } catch (err) {
+      const code = err instanceof ApiError ? err.status : 0;
+      nameError =
+        code === 409 ? 'That name is taken.'
+        : code === 422 ? 'Use 2 to 30 letters, digits, dots, dashes or underscores.'
+        : 'Could not change the name.';
     } finally {
       busy = false;
     }
@@ -130,26 +143,6 @@
     shareOpen.set(true);
   }
 
-  async function triggerSync() {
-    syncing = true;
-    syncNote = null;
-    syncUnavailable = false;
-    error = null;
-    try {
-      const res = await api.syncNow();
-      auth.update((s) => ({ ...s, user: res }));
-      if (res.sync_status === 'unavailable') syncUnavailable = true;
-      else syncNote = res.added > 0 ? `Synced +${res.added} new.` : 'Up to date.';
-    } catch (err) {
-      syncNote =
-        err instanceof ApiError && err.status === 429
-          ? 'Synced recently — try again in a minute.'
-          : 'Could not sync right now.';
-    } finally {
-      syncing = false;
-    }
-  }
-
   async function logout() {
     error = null;
     try {
@@ -182,19 +175,9 @@
     </button>
     {#if open}
       <div class="panel" id="user-menu-panel">
-        <div class="sync-row">
-          <p class="sync">{syncText}</p>
-          <button type="button" class="sync-btn" onclick={triggerSync} disabled={syncing || busy}>
-            {syncing ? 'Syncing…' : 'Sync now'}
-          </button>
-        </div>
-        {#if syncNote}<p class="sync-note" role="status">{syncNote}</p>{/if}
-        {#if syncUnavailable}
-          <p class="sync-note" role="status">
-            Last.fm no longer lets tidalwave read your listens.
-            <a href="/scrobbling" onclick={() => (open = false)}>Set up scrobbling</a> instead.
-          </p>
-        {/if}
+        <p class="tidal">
+          {user.tidal_user_id ? `Tidal user ${user.tidal_user_id}` : 'Not connected to Tidal yet'}
+        </p>
         {#if $compactHeader}
           <div class="row">
             <button type="button" onclick={openShares}>Share links</button>
@@ -203,6 +186,22 @@
             </button>
           </div>
         {/if}
+        <form class="name" onsubmit={rename}>
+          <label>
+            <span>Name</span>
+            <input
+              type="text"
+              bind:value={name}
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="30"
+            />
+          </label>
+          <button type="submit" disabled={busy || !name.trim() || name.trim() === user.username}>
+            Rename
+          </button>
+        </form>
+        {#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
         <label>
           <span>Timezone</span>
           <select value={user.timezone ?? 'UTC'} onchange={changeTimezone} disabled={busy}>
@@ -257,9 +256,8 @@
         {#if deleting}
           <form class="danger" onsubmit={deleteAccount}>
             <p>
-              This deletes your tidalwave account with all your listens, your share links, your
-              comparisons and your sync state. It cannot be undone. Your Last.fm account stays as
-              it is.
+              This deletes your tidalwave account with all your listens, your share links and your
+              comparisons. It cannot be undone. Your Tidal account stays as it is.
             </p>
             <label>
               <span>Type {user.username} to confirm</span>
@@ -289,22 +287,6 @@
   .menu {
     position: relative;
   }
-  .sync-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
-  .sync-btn {
-    padding: 0.2rem 0.55rem;
-    font-size: 0.72rem;
-    flex-shrink: 0;
-  }
-  .sync-note {
-    margin: -0.3rem 0 0;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-  }
   .panel {
     position: fixed;
     top: var(--bar-h);
@@ -322,10 +304,20 @@
     border-radius: var(--r-sm);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
   }
-  .sync {
+  .tidal {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.82rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+  .name {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.4rem;
+  }
+  .name label {
+    flex: 1;
+    min-width: 0;
   }
   .error {
     margin: 0;

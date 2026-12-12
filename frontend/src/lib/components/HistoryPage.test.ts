@@ -29,9 +29,7 @@ describe('HistoryPage', () => {
         username: 'paul',
         is_admin: false,
         timezone: 'UTC',
-        disconnected: false,
-        last_synced_at: null,
-        last_played_at: null
+        tidal_user_id: '1'
       },
       loading: false
     });

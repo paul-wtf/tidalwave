@@ -37,7 +37,7 @@
   {#if genres.artists === 0}
     <p class="empty">No data yet.</p>
   {:else if genres.tagged_artists === 0}
-    <p class="note" role="status">Genres are still being fetched from Last.fm, a few artists with every sync.</p>
+    <p class="note" role="status">Genres are still being looked up, a few artists every few minutes.</p>
   {:else}
     {#if pending}
       <p class="note" role="status">
@@ -46,7 +46,7 @@
       </p>
     {/if}
     {#if top.length === 0}
-      {#if !pending}<p class="empty">Last.fm has no genre tags for these artists.</p>{/if}
+      {#if !pending}<p class="empty">No genres are known for these artists yet.</p>{/if}
     {:else}
       <ol>
         {#each top as g (g.genre)}

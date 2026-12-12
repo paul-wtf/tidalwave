@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { get } from 'svelte/store';
@@ -12,25 +12,72 @@ import { shareOpen } from '#lib/stores/header.ts';
 import { theme } from '#lib/stores/theme.ts';
 
 const me = (over: Partial<Me> = {}): Me => ({
-  username: 'paul', is_admin: false, timezone: 'UTC', disconnected: false,
-  last_synced_at: null, last_played_at: null, ...over
+  username: 'paul', is_admin: false, timezone: 'UTC', tidal_user_id: '4711', ...over
 });
 
 afterEach(() => vi.useRealTimers());
 
 describe('UserMenu', () => {
-  it('shows the import state when nothing has synced yet', async () => {
+  it('has no sync controls', async () => {
     auth.set({ user: me(), loading: false });
     render(UserMenu);
     await userEvent.click(screen.getByRole('button', { name: /paul/ }));
-    expect(screen.getByText('Importing your history…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /sync/i })).toBeNull();
+    expect(screen.queryByText(/synced|importing your history/i)).toBeNull();
   });
 
-  it('shows the relative sync time', async () => {
-    auth.set({ user: me({ last_synced_at: new Date(Date.now() - 3 * 60_000).toISOString() }), loading: false });
+  it('shows the Tidal user id', async () => {
+    auth.set({ user: me(), loading: false });
     render(UserMenu);
     await userEvent.click(screen.getByRole('button', { name: /paul/ }));
-    expect(screen.getByText('Synced 3 min ago')).toBeInTheDocument();
+    expect(screen.getByText('Tidal user 4711')).toBeInTheDocument();
+  });
+
+  it('says when no Tidal account is connected yet', async () => {
+    auth.set({ user: me({ tidal_user_id: null }), loading: false });
+    render(UserMenu);
+    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    expect(screen.getByText('Not connected to Tidal yet')).toBeInTheDocument();
+  });
+
+  it('renames the user and updates the store', async () => {
+    auth.set({ user: me(), loading: false });
+    const seen = stubFetch((method, url, body) => {
+      if (method === 'PATCH' && url === '/auth/me/username') {
+        expect(JSON.parse(body!)).toEqual({ username: 'paula' });
+        return Response.json(me({ username: 'paula' }));
+      }
+    });
+    render(UserMenu);
+    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    const field = screen.getByLabelText('Name');
+    expect(field).toHaveValue('paul');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'paula');
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect(seen).toContain('PATCH /auth/me/username');
+    await vi.waitFor(() => expect(get(auth).user?.username).toBe('paula'));
+  });
+
+  it.each([
+    [409, 'That name is taken.'],
+    [422, 'Use 2 to 30 letters, digits, dots, dashes or underscores.']
+  ])('explains a %s answer to the rename', async (status, text) => {
+    auth.set({ user: me(), loading: false });
+    stubFetch(() => new Response('{}', { status }));
+    render(UserMenu);
+    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    await userEvent.type(screen.getByLabelText('Name'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(get(auth).user?.username).toBe('paul');
+  });
+
+  it('keeps Rename disabled until the name changes', async () => {
+    auth.set({ user: me(), loading: false });
+    render(UserMenu);
+    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeDisabled();
   });
 
   it('links to the scrobbling page', async () => {
@@ -38,21 +85,6 @@ describe('UserMenu', () => {
     render(UserMenu);
     await userEvent.click(screen.getByRole('button', { name: /paul/ }));
     expect(screen.getByRole('link', { name: 'Scrobbling' })).toHaveAttribute('href', '/scrobbling');
-  });
-
-  it('points to scrobbling when Last.fm no longer lets tidalwave read', async () => {
-    auth.set({ user: me(), loading: false });
-    mockApi({ 'POST /auth/sync': { ...me(), added: 0, sync_status: 'unavailable' } });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Sync now' }));
-    const note = await screen.findByRole('status');
-    expect(note).toHaveTextContent(
-      'Last.fm no longer lets tidalwave read your listens. Set up scrobbling instead.'
-    );
-    expect(within(note).getByRole('link', { name: 'Set up scrobbling' })).toHaveAttribute(
-      'href', '/scrobbling'
-    );
   });
 
   it('closes on Escape', async () => {
@@ -144,7 +176,8 @@ describe('UserMenu', () => {
     expect(screen.queryByLabelText(/Type paul to confirm/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
-    expect(screen.getByText(/all your listens, your share links, your comparisons and your sync state/)).toBeInTheDocument();
+    expect(screen.getByText(/all your listens, your share links and your comparisons/)).toBeInTheDocument();
+    expect(screen.getByText(/Your Tidal account stays as it is/)).toBeInTheDocument();
     const confirm = screen.getByRole('button', { name: 'Delete account for good' });
     expect(confirm).toBeDisabled();
     const field = screen.getByLabelText(/Type paul to confirm/);

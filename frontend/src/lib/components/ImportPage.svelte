@@ -112,10 +112,11 @@
     <section class="glass intro">
       <h1>Import older history</h1>
       <p>
-        Bring in what you listened to before Last.fm scrobbled it. Plays that Last.fm already has
-        are recognised and left out, and only plays Last.fm would have counted are added: at least
-        30 seconds, and half the track or four minutes when its length is known. Merged spellings
-        apply to imported plays too.
+        Bring in what you listened to before tidalwave received your plays. Live listens, meaning
+        plays scrobbled to tidalwave or, from earlier years, taken from Last.fm, are recognised and
+        left out. Only plays that would have counted as live listens are added: at least 30 seconds,
+        and half the track or four minutes when its length is known. Merged spellings apply to
+        imported plays too.
       </p>
       <ul class="formats">
         <li>
@@ -189,8 +190,8 @@
               {#if confirming === job.id}
                 <div class="danger">
                   <p>
-                    This removes the {n(job.added)} listens this import added. Listens from Last.fm
-                    and from other imports stay. You can import the file again later.
+                    This removes the {n(job.added)} listens this import added. Live listens
+                    and listens from other imports stay. You can import the file again later.
                   </p>
                   <div class="row">
                     <button type="button" onclick={() => (confirming = null)}>Cancel</button>

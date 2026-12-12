@@ -3,8 +3,7 @@ import { api, statsApi } from './client';
 import { mockApi } from '#lib/test/mockApi.ts';
 
 const ME = {
-  username: 'alice', is_admin: true, timezone: 'Europe/Berlin', disconnected: false,
-  last_synced_at: null, last_played_at: null
+  username: 'alice', is_admin: true, timezone: 'Europe/Berlin', tidal_user_id: '42'
 };
 
 describe('api client', () => {
@@ -28,6 +27,31 @@ describe('api client', () => {
     expect(vi.mocked(fetch)).toHaveBeenCalledWith('/auth/me', expect.objectContaining({
       method: 'PATCH', body: JSON.stringify({ timezone: 'Europe/Berlin' })
     }));
+  });
+
+  it('loginUrl() starts the attach flow only on request', () => {
+    expect(api.loginUrl()).toBe('/auth/login');
+    expect(api.loginUrl('attach')).toBe('/auth/login?intent=attach');
+  });
+
+  it('pending() returns the waiting registration, or null on 404', async () => {
+    const waiting = { suggested_name: 'Paula', tidal_user_id: '9' };
+    mockApi({ '/auth/pending': waiting });
+    expect(await api.pending()).toEqual(waiting);
+    mockApi({});
+    expect(await api.pending()).toBeNull();
+  });
+
+  it('register() posts the name and renameMe() patches it', async () => {
+    const { requests, bodies } = mockApi({ '/auth/register': ME, '/auth/me/username': ME });
+    await api.register('alice');
+    await api.renameMe('alice2');
+    expect(requests).toEqual([
+      { method: 'POST', url: '/auth/register' },
+      { method: 'PATCH', url: '/auth/me/username' }
+    ]);
+    expect(bodies['POST /auth/register']).toBe(JSON.stringify({ username: 'alice' }));
+    expect(bodies['PATCH /auth/me/username']).toBe(JSON.stringify({ username: 'alice2' }));
   });
 
   it('createShare() posts the body and returns the share', async () => {
@@ -80,12 +104,14 @@ describe('api client: admin, comparisons and reports', () => {
   it('admin calls go to /auth/admin', async () => {
     const { requests, bodies } = mockApi({
       '/auth/admin/users': [], '/auth/admin/allowlist': { mode: 'allowlist', entries: [] },
-      'POST /auth/admin/allowlist': { username: 'carol', fixed: false, added_at: 'x' },
+      'POST /auth/admin/allowlist': { email: 'carol@example.org', fixed: false, ignored: false, added_at: 'x' },
       'DELETE /auth/admin/users/7': null, 'DELETE /auth/admin/allowlist/a%2Fb': null
     });
     await api.adminUsers();
     await api.allowlist();
-    expect(await api.addToAllowlist('carol')).toEqual({ username: 'carol', fixed: false, added_at: 'x' });
+    expect(await api.addToAllowlist('carol@example.org')).toEqual({
+      email: 'carol@example.org', fixed: false, ignored: false, added_at: 'x'
+    });
     await api.deleteUser(7);
     await api.removeFromAllowlist('a/b');
     expect(requests).toEqual([
@@ -95,7 +121,7 @@ describe('api client: admin, comparisons and reports', () => {
       { method: 'DELETE', url: '/auth/admin/users/7' },
       { method: 'DELETE', url: '/auth/admin/allowlist/a%2Fb' }
     ]);
-    expect(bodies['POST /auth/admin/allowlist']).toBe(JSON.stringify({ username: 'carol' }));
+    expect(bodies['POST /auth/admin/allowlist']).toBe(JSON.stringify({ email: 'carol@example.org' }));
   });
 
   it('comparison calls go to /comparisons with the range', async () => {
