@@ -5,7 +5,7 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
-      - 'backend/src/tidalwave/**'
+      - 'backend/openapi.json'
       - '.github/workflows/frontend.yml'
   push:
     branches: [main, master]
@@ -34,20 +34,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - uses: astral-sh/setup-uv@v7
-        with:
-          python-version: '3.12'
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
-
       - name: Install frontend deps
         run: pnpm install --frozen-lockfile
-
-      - name: Export backend openapi.json
-        working-directory: backend
-        run: |
-          uv sync --locked --no-dev
-          uv run --no-sync python -c "from tidalwave.main import app; import json; json.dump(app.openapi(), open('openapi.json','w'))"
 
       - name: Generate API schema
         run: pnpm gen:api
@@ -86,11 +74,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-go@v5
         with:
-          python-version: '3.12'
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: Install frontend deps
         run: pnpm install --frozen-lockfile
@@ -103,22 +90,24 @@ jobs:
         working-directory: backend
         run: docker compose up -d --wait
 
-      - name: Install backend
+      - name: Build backend
         working-directory: backend
-        run: uv sync --locked --no-dev
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o ./tidalwave ./cmd/tidalwave
 
       - name: Initialise backend schema
         working-directory: backend
         env:
-          TIDALWAVE_DATABASE_URL: "postgresql+asyncpg://tidalwave:tidalwave@127.0.0.1:5432/tidalwave"
-        run: uv run --no-sync alembic upgrade head
+          TIDALWAVE_DATABASE_URL: "postgresql://tidalwave:tidalwave@127.0.0.1:5432/tidalwave"
+        run: ./tidalwave migrate
 
       # TIDALWAVE_DATABASE_URL: docker compose bindet Postgres nur auf 127.0.0.1,
       # deshalb erzwingen wir hier explizit IPv4.
-      - name: Start backend (uvicorn)
+      - name: Start backend
         working-directory: backend
         env:
-          TIDALWAVE_DATABASE_URL: "postgresql+asyncpg://tidalwave:tidalwave@127.0.0.1:5432/tidalwave"
+          TIDALWAVE_DATABASE_URL: "postgresql://tidalwave:tidalwave@127.0.0.1:5432/tidalwave"
           TIDALWAVE_TIDAL_CLIENT_ID: "ci-placeholder"
           TIDALWAVE_TIDAL_CLIENT_SECRET: "ci-placeholder"
           TIDALWAVE_SESSION_SECRET: "ci-placeholder-secret"
@@ -132,12 +121,12 @@ jobs:
             TIDALWAVE_SESSION_SECRET="$TIDALWAVE_SESSION_SECRET" \
             TIDALWAVE_PUBLIC_BASE_URL="$TIDALWAVE_PUBLIC_BASE_URL" \
             TIDALWAVE_REGISTRATION_MODE="$TIDALWAVE_REGISTRATION_MODE" \
-            uv run --no-sync uvicorn tidalwave.main:app --host 127.0.0.1 --port 8080 \
-            > uvicorn.log 2>&1 < /dev/null &
+            ./tidalwave serve -addr 127.0.0.1:8080 \
+            > backend.log 2>&1 < /dev/null &
           disown
           if ! npx --yes wait-on -t 60000 http-get://127.0.0.1:8080/health; then
-            echo "::group::uvicorn.log"
-            cat uvicorn.log || true
+            echo "::group::backend.log"
+            cat backend.log || true
             echo "::endgroup::"
             exit 1
           fi
@@ -171,7 +160,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: backend-log
-          path: backend/uvicorn.log
+          path: backend/backend.log
 
       - name: Upload vite log
         if: failure()
@@ -205,14 +194,6 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      # Needed to export openapi.json before generating the TS client that
-      # ships in the image build context.
-      - uses: astral-sh/setup-uv@v7
-        with:
-          python-version: '3.12'
-          enable-cache: true
-          cache-dependency-glob: "backend/uv.lock"
-
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -228,12 +209,6 @@ jobs:
         env:
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: echo "VERSION=${TAG_NAME#v}" >> "$GITHUB_ENV"
-
-      - name: Export backend openapi.json
-        working-directory: backend
-        run: |
-          uv sync --locked --no-dev
-          uv run --no-sync python -c "from tidalwave.main import app; import json; json.dump(app.openapi(), open('openapi.json','w'))"
 
       - name: Generate schema for image build
         working-directory: frontend

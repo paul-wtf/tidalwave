@@ -3,7 +3,6 @@ package db_test
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -154,9 +153,6 @@ func TestMigrateWrongAlembicRevisionFails(t *testing.T) {
 }
 
 func TestMigrateAdoptsAlembicDatabase(t *testing.T) {
-	if os.Getenv("TIDALWAVE_TEST_ALEMBIC") != "1" {
-		t.Skip("set TIDALWAVE_TEST_ALEMBIC=1 to test Alembic adoption")
-	}
 	ctx := context.Background()
 
 	freshURL, err := testdb.DeriveDBURL(testdb.BaseURL(), "tidalwave_test_goose_ref")
@@ -184,15 +180,29 @@ func TestMigrateAdoptsAlembicDatabase(t *testing.T) {
 	}
 
 	_, thisFile, _, _ := runtime.Caller(0)
-	backendDir := filepath.Join(filepath.Dir(thisFile), "..", "..")
-	alembicBin := filepath.Join(backendDir, ".venv", "bin", "alembic")
-	saURL := strings.Replace(alembicURL, "postgresql://", "postgresql+asyncpg://", 1)
+	baselinePath := filepath.Join(filepath.Dir(thisFile), "migrations", "00001_baseline.sql")
+	baselineBytes, err := os.ReadFile(baselinePath)
+	if err != nil {
+		t.Fatalf("read baseline sql: %v", err)
+	}
+	baselineSQL := strings.TrimPrefix(string(baselineBytes), "-- +goose Up\n")
 
-	cmd := exec.CommandContext(ctx, alembicBin, "upgrade", "head")
-	cmd.Dir = backendDir
-	cmd.Env = append(os.Environ(), "TIDALWAVE_DATABASE_URL="+saURL)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("alembic upgrade head failed: %v\n%s", err, out)
+	seedConn, err := pgx.Connect(ctx, alembicURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seedConn.Exec(ctx, baselineSQL); err != nil {
+		seedConn.Close(ctx)
+		t.Fatalf("seed alembic schema: %v", err)
+	}
+	if _, err := seedConn.Exec(ctx, `CREATE TABLE public.alembic_version (version_num varchar(32) PRIMARY KEY)`); err != nil {
+		seedConn.Close(ctx)
+		t.Fatalf("create alembic_version: %v", err)
+	}
+	_, err = seedConn.Exec(ctx, `INSERT INTO public.alembic_version VALUES ($1)`, db.ExpectedAlembicHead)
+	seedConn.Close(ctx)
+	if err != nil {
+		t.Fatalf("seed alembic_version: %v", err)
 	}
 
 	if err := db.Migrate(ctx, alembicURL); err != nil {

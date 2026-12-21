@@ -26,7 +26,7 @@ func importsFixtureDir(t *testing.T) string {
 	if !ok {
 		t.Fatal("cannot locate caller")
 	}
-	return filepath.Join(filepath.Dir(file), "..", "..", "tests", "fixtures", "imports")
+	return filepath.Join(filepath.Dir(file), "..", "imports", "testdata")
 }
 
 func readSpotifyFixture(t *testing.T) []byte {

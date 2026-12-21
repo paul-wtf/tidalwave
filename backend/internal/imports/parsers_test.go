@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	fixturesDir     = filepath.Join("..", "..", "tests", "fixtures", "imports")
+	fixturesDir     = "testdata"
 	spotifyFixture  = filepath.Join(fixturesDir, "Streaming_History_Audio_2021_0.json")
 	spotifyVideo    = filepath.Join(fixturesDir, "Streaming_History_Video_2021.json")
 	listenbrainzDir = filepath.Join(fixturesDir, "listenbrainz")

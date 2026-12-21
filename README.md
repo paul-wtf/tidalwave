@@ -6,7 +6,7 @@ them as they happen: the ListenBrainz plugin of the TidaLuna client on the
 desktop and Pano Scrobbler on Android post each play to tidalwave with a
 personal token. Older history comes in through imports (Spotify, ListenBrainz,
 Apple Music or a Tidal data export). Users sign in with their Tidal account. A
-FastAPI backend aggregates the plays into per-user stats in Postgres and a
+Go backend aggregates the plays into per-user stats in Postgres and a
 SvelteKit dashboard shows them. Access is gated and multi-user from day one:
 each user sees only their own data. See the
 [design spec](docs/superpowers/specs/2026-06-17-tidalwave-listening-tracker-design.md)
@@ -66,12 +66,12 @@ for the detail pages and Insights.
 ## Architecture
 
 ```
-TidaLuna / Pano Scrobbler ──POST /listenbrainz──► FastAPI ──upsert──┐
+TidaLuna / Pano Scrobbler ──POST /listenbrainz──► Go API ──upsert──┐
                                                                     ▼
 MusicBrainz, Deezer ◄──lookups── enrich (CronJob) ──fills──► Postgres (listens)
                                                                     │ aggregates
                                                                     ▼
-                                                 FastAPI /stats ◄── SvelteKit
+                                                  Go API /stats ◄── SvelteKit
 ```
 
 Scrobblers post to `/listenbrainz` with a token. The enrich CronJob fills in
@@ -82,27 +82,26 @@ queried directly from Postgres.
 
 ## Stack
 
-| Layer      | Tech                                                              |
-| ---------- | ----------------------------------------------------------------- |
-| Backend    | Python 3.12 (uv), FastAPI, SQLAlchemy 2 (async), asyncpg, Alembic |
-| Frontend   | SvelteKit (`adapter-static`), TypeScript, Vite                    |
-| Database   | Postgres 16 (CNPG in production)                                  |
-| Tests      | pytest, Playwright (E2E), Vitest (components)                     |
-| Packaging  | Docker images, Helm chart                                         |
-| Deployment | FluxCD → RKE2 + Traefik + cert-manager + external-dns             |
+| Layer      | Tech                                                         |
+| ---------- | ------------------------------------------------------------ |
+| Backend    | Go 1.27 (`net/http`), pgx/v5, Goose                          |
+| Frontend   | SvelteKit (`adapter-static`), TypeScript, Vite               |
+| Database   | Postgres 16 (CNPG in production)                             |
+| Tests      | `go test`, Playwright (E2E), Vitest (components)             |
+| Packaging  | Docker images, Helm chart                                    |
+| Deployment | FluxCD → RKE2 + Traefik + cert-manager + external-dns        |
 
 ## Local development
 
 ### Backend
 
-Requires [uv](https://docs.astral.sh/uv/) and a running PostgreSQL instance
+Requires Go 1.27+ and a running PostgreSQL instance
 (`docker-compose up -d` starts one on `localhost:5432`):
 
 ```bash
 cd backend
-uv sync
-uv run alembic upgrade head
-uv run uvicorn tidalwave.main:app --port 8080
+go run ./cmd/tidalwave migrate
+go run ./cmd/tidalwave serve
 ```
 
 The API is available at `http://localhost:8080`.
@@ -146,7 +145,7 @@ latter to check the allowlist. The client id and secret of the app go into
 helm install tidalwave helm/tidalwave \
   --namespace tidalwave --create-namespace \
   --set config.publicBaseUrl=https://tidalwave.example.com \
-  --set secrets.databaseUrl='postgresql+asyncpg://user:pass@host:5432/tidalwave' \
+  --set secrets.databaseUrl='postgresql://user:pass@host:5432/tidalwave' \
   --set secrets.tidalClientId=<client-id> \
   --set secrets.tidalClientSecret=<client-secret> \
   --set secrets.sessionSecret=<random-string> \
@@ -158,7 +157,7 @@ Required values:
 | Value | Description |
 | --- | --- |
 | `config.publicBaseUrl` | Public HTTPS URL; used to build the Tidal redirect URI `<url>/auth/tidal/callback`. |
-| `secrets.databaseUrl` | Async SQLAlchemy URL (`postgresql+asyncpg://...`). |
+| `secrets.databaseUrl` | PostgreSQL connection URL (`postgresql://...`; `postgresql+asyncpg://...` is also accepted). |
 | `secrets.tidalClientId` | Client id of the Tidal app. |
 | `secrets.tidalClientSecret` | Client secret of the Tidal app. |
 | `secrets.sessionSecret` | Strong random secret for signing session cookies. |
@@ -176,7 +175,7 @@ Service inside the cluster. With `--set config.sharePreviews=false` share
 pages come straight from the frontend and carry no preview.
 
 Enrichment runs as a Kubernetes CronJob named `<release>-enrich`
-(`*/5 * * * *` by default), which runs `tidalwave-enrich`. Adjust the schedule
+(`*/5 * * * *` by default), which runs `/tidalwave enrich`. Adjust the schedule
 with `--set enrichment.schedule='*/10 * * * *'` or disable it with
 `--set enrichment.enabled=false`. Each run looks up missing track lengths,
 album covers, artist genres and release years on MusicBrainz, and track
@@ -186,11 +185,11 @@ request per second; for release years the budget counts albums), Deezer up to
 `enrichment.deezerBudget` items (50). The job therefore needs to reach
 `musicbrainz.org`, `coverartarchive.org` and `api.deezer.com`. A budget of 0
 turns that source off; `enrichment.musicbrainzUrl` and `enrichment.deezerUrl`
-point at mirrors. `tidalwave-backfill-enrichment` runs the same lookups once
+point at mirrors. `tidalwave backfill-enrichment` runs the same lookups once
 without budgets, for a backlog.
 
 The weekly report is off by default. `--set weeklyReport.enabled=true` adds a
-CronJob that runs `tidalwave-weekly-report` on the backend image every hour,
+CronJob that runs `/tidalwave weekly-report` on the backend image every hour,
 at minute 7 (`weeklyReport.schedule`, `weeklyReport.timeZone`, UTC by
 default; the `timeZone` field needs Kubernetes 1.27). A run sends the report
 of every user whose Monday has reached 08:00 in their own timezone and who
@@ -257,8 +256,8 @@ that came from it. The database migration runs as the chart's pre-upgrade hook.
   account to that profile.
 - An admin can attach a Tidal account to a profile instead, for a user who has
   no session left:
-  `kubectl exec deploy/<release>-backend -- tidalwave-link-tidal <name> <tidal-user-id>`,
-  for example `tidalwave-link-tidal listener 42`. The user finds the Tidal user
+  `kubectl exec deploy/<release>-backend -- /tidalwave link-tidal <name> <tidal-user-id>`,
+  for example `/tidalwave link-tidal listener 42`. The user finds the Tidal user
   id on the page that asks a new account for its name, on the sign-in error
   page when the allowlist refuses the account, and, once signed in, in the
   user menu. Names match without regard to case. A profile that is already

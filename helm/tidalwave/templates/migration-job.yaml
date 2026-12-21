@@ -27,8 +27,7 @@ spec:
         - name: migrate
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
-          command: ["alembic", "upgrade", "head"]
-          workingDir: /app
+          command: ["/tidalwave", "migrate"]
           envFrom:
             - secretRef:
                 name: {{ include "tidalwave.secretName" . }}

@@ -1,10 +1,12 @@
 # tidalwave backend
 
-tidalwave is a self-hosted, multi-user listening tracker for Tidal. Tidal does not expose a listening-history API, so plays reach tidalwave from scrobblers, which post to the ListenBrainz-compatible endpoint under `/listenbrainz`, and from imports of older history. The backend is a FastAPI service backed by PostgreSQL. It handles sign-in with Tidal, scrobble ingestion, imports, stats aggregation, and shareable read-only links.
+tidalwave is a self-hosted, multi-user listening tracker for Tidal. Tidal does not expose a listening-history API, so plays reach tidalwave from scrobblers, which post to the ListenBrainz-compatible endpoint under `/listenbrainz`, and from imports of older history. The backend is a Go service backed by PostgreSQL (`pgx/v5`, Goose migrations). It handles sign-in with Tidal, scrobble ingestion, imports, stats aggregation, and shareable read-only links.
+
+`backend/openapi.json` is the hand-maintained OpenAPI 3.1 contract shared with the frontend (`pnpm gen:api`). Route tests validate responses against it and verify that every path and method in `openapi.json` is registered.
 
 ## Local development
 
-**Prerequisites:** [uv](https://docs.astral.sh/uv/) and a running PostgreSQL instance.
+**Prerequisites:** Go 1.27+ and a running PostgreSQL instance.
 
 The easiest way to get Postgres is via Docker Compose:
 
@@ -12,23 +14,24 @@ The easiest way to get Postgres is via Docker Compose:
 docker-compose up -d        # starts postgres:16 on localhost:5432
 ```
 
-Then install dependencies, run migrations, and start the dev server:
+Then run migrations and start the server:
 
 ```bash
-uv sync
-uv run alembic upgrade head
-uv run uvicorn tidalwave.main:app --reload --port 8080
+go run ./cmd/tidalwave migrate
+go run ./cmd/tidalwave serve
 ```
 
-The API is now available at `http://localhost:8080`.
+The API is now available at `http://localhost:8080`. Pass `-addr 127.0.0.1:8080` to `serve` to bind a different address.
+
+`tidalwave migrate` applies embedded Goose migrations. On an existing database last migrated by Alembic (`b9c3e5f17a42`), it records Goose versions 0 and 1, drops `alembic_version`, and runs any newer migrations.
 
 ## Environment variables
 
-All settings are read from environment variables prefixed with `TIDALWAVE_` (or from a `.env` file in the working directory).
+All settings are read from environment variables prefixed with `TIDALWAVE_`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `TIDALWAVE_DATABASE_URL` | `postgresql+asyncpg://tidalwave:tidalwave@localhost:5432/tidalwave` | Async SQLAlchemy connection URL for PostgreSQL. |
+| `TIDALWAVE_DATABASE_URL` | `postgresql+asyncpg://tidalwave:tidalwave@localhost:5432/tidalwave` | PostgreSQL connection URL. A `+asyncpg` driver prefix is stripped automatically. |
 | `TIDALWAVE_TIDAL_CLIENT_ID` | *(empty)* | Client id of the app registered at https://developer.tidal.com. |
 | `TIDALWAVE_TIDAL_CLIENT_SECRET` | *(empty)* | Client secret of that app. |
 | `TIDALWAVE_TIDAL_AUTH_URL` | `https://login.tidal.com/authorize` | Tidal's authorization endpoint, where `/auth/login` sends the browser. |
@@ -46,7 +49,7 @@ All settings are read from environment variables prefixed with `TIDALWAVE_` (or 
 | `TIDALWAVE_DEEZER_BUDGET` | `50` | Items per kind of lookup that one enrichment run asks Deezer for. `0` turns Deezer off. |
 | `TIDALWAVE_IMPORT_MAX_BYTES` | `104857600` | Largest history file a user may upload to `/imports`, 100 MB by default. Larger uploads get 413. A zip may unpack to twenty times this. |
 | `TIDALWAVE_IMPORT_DIR` | *(empty)* | Directory where uploads wait while they are imported; each file is deleted when its import ends. Empty: the system temp directory. |
-| `TIDALWAVE_LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
+| `TIDALWAVE_LOG_LEVEL` | `INFO` | Structured JSON log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 
 ## Sign in with Tidal
 
@@ -247,12 +250,12 @@ on another origin can read a share. No other route sends CORS headers.
 
 ## Enrichment and backfills
 
-These are console scripts installed by `uv sync` (see `[project.scripts]` in `pyproject.toml`).
+All maintenance commands are subcommands of the single `tidalwave` binary (or `go run ./cmd/tidalwave <subcommand>` locally).
 
 Enrichment looks up what listens still lack: track lengths, album covers, artist genres and album release years. MusicBrainz is asked first for all four, then Deezer for the lengths and covers MusicBrainz did not have. `TIDALWAVE_MUSICBRAINZ_BUDGET` and `TIDALWAVE_DEEZER_BUDGET` limit how many items one run looks up, and `0` turns a source off.
 
 ```bash
-tidalwave-enrich
+tidalwave enrich
 ```
 
 This is intended to be run on a schedule, e.g. every 5 minutes via cron or the chart's Kubernetes CronJob `<release>-enrich`. It reads no listens from anywhere; it only fills in what scrobbles and imports have already stored.
@@ -260,45 +263,45 @@ This is intended to be run on a schedule, e.g. every 5 minutes via cron or the c
 For a backlog, run the same lookups without the per-run budgets. A budget of `0` still turns its source off.
 
 ```bash
-tidalwave-backfill-enrichment
+tidalwave backfill-enrichment
 ```
 
 Track lengths, for all users or for one:
 
 ```bash
-tidalwave-backfill-durations [<username>]
+tidalwave backfill-durations [<username>]
 ```
 
 Album covers, for every album that has none yet:
 
 ```bash
-tidalwave-backfill-covers
+tidalwave backfill-covers
 ```
 
 Genre tags, for every artist that has none yet:
 
 ```bash
-tidalwave-backfill-tags
+tidalwave backfill-tags
 ```
 
 Release years, for every album that has not been asked for yet, at one request per second. MusicBrainz is asked with the album or track id that a listen carries, or that a cover lookup found. Albums with neither id stay without a year.
 
 ```bash
-tidalwave-backfill-years
+tidalwave backfill-years
 ```
 
 Linking a profile to a Tidal account connects an existing profile to a Tidal user id, for a user who cannot do it from the "Connect Tidal" banner:
 
 ```bash
-tidalwave-link-tidal <username> <tidal-user-id>
+tidalwave link-tidal <username> <tidal-user-id>
 ```
 
-For example `tidalwave-link-tidal listener 42`. The username matches without regard to case. The command exits with an error for an unknown username, when the profile is already connected to a different Tidal account (unless `--replace` is given), and when the Tidal user id belongs to another profile that has data. A profile that holds the id and is empty (no listens, scrobble tokens, shares or imports) is deleted and gives it up. A user finds the Tidal user id on the page that asks a new account for its name, on the sign-in error page and in the user menu. In a cluster: `kubectl exec deploy/<release>-backend -- tidalwave-link-tidal <username> <tidal-user-id>`.
+For example `tidalwave link-tidal listener 42`. The username matches without regard to case. The command exits with an error for an unknown username, when the profile is already connected to a different Tidal account (unless `--replace` is given), and when the Tidal user id belongs to another profile that has data. A profile that holds the id and is empty (no listens, scrobble tokens, shares or imports) is deleted and gives it up. A user finds the Tidal user id on the page that asks a new account for its name, on the sign-in error page and in the user menu. In a cluster: `kubectl exec deploy/<release>-backend -- /tidalwave link-tidal <username> <tidal-user-id>`.
 
 The weekly report posts one Discord embed per user with a saved webhook. It covers the last full ISO week (Monday to Sunday) in the user's timezone: listening time and listens with the change against the week before, the top artist, the top track and the artists first heard that week. A week without listens sends nothing. A failing webhook is logged and the run goes on with the next user; the command exits 0 either way. The message links to `TIDALWAVE_PUBLIC_BASE_URL`.
 
 ```bash
-tidalwave-weekly-report
+tidalwave weekly-report
 ```
 
 The command is meant to run every hour. A run only posts for users whose local time is Monday, 08:00 or later, and who have not had the report for the week that has just ended; `users.weekly_report_week` holds the Monday of the last week a report went out for, and it is set once Discord has accepted the post. A failed post is tried again by the next run that Monday. So each user gets every week once, at the first run after 08:00 on their Monday, whatever their timezone. A user whose whole Monday passes without a run gets no report for that week. There is no report by mail, since tidalwave has no SMTP configuration.
@@ -307,20 +310,14 @@ All commands read configuration from the same `TIDALWAVE_*` environment variable
 
 ## Tests
 
-Tests require a running PostgreSQL instance. They drop and recreate every table, so they run in a database of their own: the name of the configured database with `_test` appended, `tidalwave_test` for the application default (`postgresql+asyncpg://tidalwave:tidalwave@localhost:5432/tidalwave`). The data of a local `tidalwave` database stays as it is. Point the suite at another server or database with:
+Tests require a running PostgreSQL instance. Each Go package creates its own `tidalwave_test_<pkg>` database, runs Goose migrations once, and rolls back each test transaction. Point the suite at a PostgreSQL server with:
 
 ```bash
-export TIDALWAVE_TEST_DATABASE_URL=postgresql+asyncpg://...
-```
-
-A name that already ends in `_test` is used as given. The suite creates the test database when it is missing, which needs a role that may create databases. Without that right, create it once:
-
-```bash
-createdb -O tidalwave tidalwave_test
+export TIDALWAVE_TEST_DATABASE_URL=postgresql://tidalwave:tidalwave@localhost:5432/tidalwave_test
 ```
 
 Run the suite:
 
 ```bash
-uv run pytest
+CGO_ENABLED=0 go test ./... -count=1
 ```
