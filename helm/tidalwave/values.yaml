@@ -7,7 +7,12 @@ backend:
     tag: ""
     pullPolicy: IfNotPresent
   replicas: 1
-  resources: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -20,12 +25,17 @@ frontend:
     tag: ""
     pullPolicy: IfNotPresent
   replicas: 1
-  resources: {}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}
 
-# -- Enrichment CronJob (runs `tidalwave-enrich`): looks up track lengths,
+# -- Enrichment CronJob (runs `/tidalwave enrich`): looks up track lengths,
 # covers, genres and release years for new listens. Called `poller` before
 # 0.6, when it also read Last.fm.
 enrichment:
@@ -44,7 +54,7 @@ enrichment:
   # -- Deezer API base URL. Empty: https://api.deezer.com
   deezerUrl: ""
 
-# -- Weekly report CronJob (runs `tidalwave-weekly-report`). Posts last
+# -- Weekly report CronJob (runs `/tidalwave weekly-report`). Posts last
 # week's listening to every user who saved a Discord webhook, so the job
 # needs to reach discord.com. Each run sends the reports of the users whose
 # Monday has reached 08:00 in their own timezone and who have not had that
@@ -105,7 +115,7 @@ secrets:
   # TIDALWAVE_TIDAL_CLIENT_SECRET, TIDALWAVE_SESSION_SECRET
   existingSecret: ""
 
-# -- Alembic migrations (pre-install/pre-upgrade hook)
+# -- Database migrations (Goose pre-install/pre-upgrade hook; adopts Alembic b9c3e5f17a42)
 migration:
   enabled: true
 

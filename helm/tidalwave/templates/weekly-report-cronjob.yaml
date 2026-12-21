@@ -31,7 +31,7 @@ spec:
             - name: weekly-report
               image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
               imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
-              command: ["tidalwave-weekly-report"]
+              command: ["/tidalwave", "weekly-report"]
               envFrom:
                 - secretRef:
                     name: {{ include "tidalwave.secretName" . }}
