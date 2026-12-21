@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -50,7 +51,7 @@ func main() {
 
 	switch cmd {
 	case "serve":
-		err = runServe(ctx, settings)
+		err = runServe(ctx, args, settings)
 	case "migrate":
 		err = db.Migrate(ctx, settings.DatabaseURL)
 	case "enrich", "link-tidal", "backfill-durations", "backfill-covers", "backfill-tags", "backfill-years", "backfill-enrichment", "weekly-report":
@@ -81,7 +82,13 @@ func runCLI(ctx context.Context, cmd string, args []string, settings config.Sett
 	return cli.RunSubcommand(ctx, cmd, args, pool, client, settings, os.Stdout, os.Stderr)
 }
 
-func runServe(ctx context.Context, settings config.Settings) error {
+func runServe(ctx context.Context, args []string, settings config.Settings) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	addr := fs.String("addr", ":8080", "listen address")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
 	pool, err := db.OpenPool(ctx, settings.DatabaseURL)
 	if err != nil {
 		return err
@@ -90,7 +97,7 @@ func runServe(ctx context.Context, settings config.Settings) error {
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	srv := &http.Server{
-		Addr:    ":8080",
+		Addr:    *addr,
 		Handler: httpapi.NewServer(settings, pool, client),
 	}
 

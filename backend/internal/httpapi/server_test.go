@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -91,9 +90,6 @@ func TestCORSBehaviour(t *testing.T) {
 }
 
 func TestRouteParity(t *testing.T) {
-	if os.Getenv("TIDALWAVE_ROUTE_PARITY") != "1" {
-		t.Skip("set TIDALWAVE_ROUTE_PARITY=1 once all routes are registered")
-	}
 	srv := newTestServer(t)
 	routes := testdb.OpenAPIRoutes(t)
 	var missing []string
