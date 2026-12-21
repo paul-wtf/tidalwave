@@ -49,6 +49,13 @@ spec:
             - name: TIDALWAVE_FRONTEND_URL
               value: "http://{{ include "tidalwave.fullname" . }}-frontend"
             {{- end }}
+            {{- if ((.Values.backend.resources).limits).memory }}
+            - name: GOMEMLIMIT
+              valueFrom:
+                resourceFieldRef:
+                  containerName: backend
+                  resource: limits.memory
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /health
