@@ -12,6 +12,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/paul-wtf/tidalwave/backend/internal/cli"
 	"github.com/paul-wtf/tidalwave/backend/internal/config"
 	"github.com/paul-wtf/tidalwave/backend/internal/db"
 	"github.com/paul-wtf/tidalwave/backend/internal/httpapi"
@@ -53,15 +54,31 @@ func main() {
 	case "migrate":
 		err = db.Migrate(ctx, settings.DatabaseURL)
 	case "enrich", "link-tidal", "backfill-durations", "backfill-covers", "backfill-tags", "backfill-years", "backfill-enrichment", "weekly-report":
-		err = fmt.Errorf("subcommand %q not yet implemented (args: %v)", cmd, args)
+		err = runCLI(ctx, cmd, args, settings)
 	default:
 		err = fmt.Errorf("unknown subcommand %q", cmd)
 	}
 
 	if err != nil {
+		var exitErr *cli.ExitError
+		if errors.As(err, &exitErr) {
+			fmt.Fprintln(os.Stderr, exitErr.Message)
+			os.Exit(exitErr.Code)
+		}
 		slog.Error("command failed", "cmd", cmd, "err", err)
 		os.Exit(1)
 	}
+}
+
+func runCLI(ctx context.Context, cmd string, args []string, settings config.Settings) error {
+	pool, err := db.OpenPool(ctx, settings.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	return cli.RunSubcommand(ctx, cmd, args, pool, client, settings, os.Stdout, os.Stderr)
 }
 
 func runServe(ctx context.Context, settings config.Settings) error {
