@@ -2,8 +2,8 @@ apiVersion: v2
 name: tidalwave
 description: Self-hosted multi-user Tidal listening tracker
 type: application
-version: 0.7.0
-appVersion: "0.7.0"
+version: 0.8.0
+appVersion: "0.8.0"
 home: https://github.com/paul-wtf/tidalwave
 sources:
   - https://github.com/paul-wtf/tidalwave
