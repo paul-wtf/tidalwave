@@ -110,7 +110,7 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if userID == admin.ID {
-		WriteError(w, http.StatusConflict, "Delete your own account from the user menu")
+		WriteError(w, http.StatusConflict, "Delete your own account from the account panel")
 		return
 	}
 	user, err := auth.LoadUserByID(r.Context(), s.DB, userID)
