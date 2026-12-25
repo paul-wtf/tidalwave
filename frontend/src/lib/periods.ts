@@ -1,25 +1,25 @@
 import type { Bucket, MetricPoint, StatsParams } from '#lib/api/client.ts';
-import { addDays, diffDays, localDate, spanDays, type Span } from '#lib/days.ts';
+import { addDays, localDate, parseYmd, spanDays, type Span } from '#lib/days.ts';
 import {
-  calendarSpan, monthStart, namedSpan, selectionSpan, weekStart, yearStart,
-  type CalendarKey, type RangeSel
+  calendarSpan, monthStart, namedSpan, selectionSpan, weekStart, type CalendarKey, type RangeSel
 } from '#lib/stores/range.ts';
 import { dayCount } from '#lib/strip.ts';
 
 function unitsBefore(key: CalendarKey, today: string): [StatsParams, StatsParams] {
   const { start, end, calendar } = calendarSpan(key, today);
-  const unitStart = (back: number) => {
-    if (calendar === 'week') return addDays(start, -7 * back);
-    return calendar === 'month' ? monthStart(start, -back) : yearStart(start, -back);
+  const months = calendar === 'year' ? 12 : 1;
+  const unitStart = (back: number) =>
+    calendar === 'week' ? addDays(start, -7 * back) : monthStart(start, -months * back);
+  /** The day after the same date in an earlier unit, or the end of its month if that is shorter. */
+  const afterToday = (back: number) => {
+    if (calendar === 'week') return addDays(today, 1 - 7 * back);
+    const month = monthStart(today, -months * back);
+    const cut = addDays(month, parseYmd(today)[2]);
+    const next = monthStart(month, 1);
+    return cut < next ? cut : next;
   };
-  const elapsed = diffDays(start, today) + 1;
-  const before = (back: number): StatsParams => {
-    const from = unitStart(back);
-    const next = unitStart(back - 1);
-    if (end) return { start: from, end: next };
-    const cut = addDays(from, elapsed);
-    return { start: from, end: cut < next ? cut : next };
-  };
+  const before = (back: number): StatsParams =>
+    ({ start: unitStart(back), end: end ? unitStart(back - 1) : afterToday(back) });
   return [before(1), before(2)];
 }
 

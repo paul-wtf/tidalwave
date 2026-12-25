@@ -49,6 +49,15 @@ describe('previousBounds', () => {
       { start: '2026-02-01', end: '2026-03-01' }, { start: '2026-01-01', end: '2026-02-01' }]);
   });
 
+  it('ends this year on the same date in the years before, also around a leap day', () => {
+    const ends = (day: string) =>
+      prev({ kind: 'calendar', key: 'this_year' }, at(`${day}T12:00:00Z`))!.map((p) => p.end);
+    expect(ends('2028-03-10')).toEqual(['2027-03-11', '2026-03-11']);
+    expect(ends('2028-02-29')).toEqual(['2027-03-01', '2026-03-01']);
+    expect(ends('2029-03-10')).toEqual(['2028-03-11', '2027-03-11']);
+    expect(ends('2028-12-31')).toEqual(['2028-01-01', '2027-01-01']);
+  });
+
   it('counts from the local day', () => {
     expect(previousBounds(
       { kind: 'rolling', key: '7d' }, 'Pacific/Auckland', XMAS
