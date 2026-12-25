@@ -22,7 +22,8 @@ describe('ListeningClock', () => {
     card.unmount();
     const bare = render(ListeningClock, { hours, bare: true });
     expect(bare.container.querySelector('figure')).not.toHaveClass('glass');
-    expect(bare.container.querySelector('figcaption')).toHaveClass('eyebrow');
+    // .eyebrow lowercases, which would turn a zone into "europe/berlin"
+    expect(bare.container.querySelector('figcaption')).not.toHaveClass('eyebrow');
   });
 
   it('draws a ring with one segment per hour', () => {

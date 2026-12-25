@@ -18,7 +18,7 @@ describe('WeekdayChart', () => {
     card.unmount();
     const bare = render(WeekdayChart, { props: { days, bare: true } });
     expect(bare.container.querySelector('figure')).not.toHaveClass('glass');
-    expect(bare.container.querySelector('figcaption')).toHaveClass('eyebrow');
+    expect(bare.container.querySelector('figcaption')).not.toHaveClass('eyebrow');
   });
 
   it('keeps the caption and the summary outside the image, where screen readers reach them', () => {

@@ -6,7 +6,7 @@
 </script>
 
 <figure class:glass={!bare} class:bare>
-  <figcaption class:eyebrow={bare}>By weekday</figcaption>
+  <figcaption>By weekday</figcaption>
   <div class="plot" role="img" aria-label="Listens by weekday">
     <div class="yaxis" aria-hidden="true">
       <span>{max}</span>
@@ -51,6 +51,7 @@
     margin-bottom: 8px;
     font: inherit;
     font-size: 0.7rem;
+    letter-spacing: 0.02em;
     color: var(--text-dim);
   }
   .bare .barchart,

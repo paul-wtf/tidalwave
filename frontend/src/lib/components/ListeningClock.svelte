@@ -34,7 +34,7 @@
 </script>
 
 <figure class:glass={!bare} class:bare>
-  <figcaption class:eyebrow={bare}>By hour ({tz ?? 'local time'})</figcaption>
+  <figcaption>By hour ({tz ?? 'local time'})</figcaption>
   <svg viewBox="-100 -100 200 200" role="img" aria-label="Listens by hour of day on a 24-hour dial">
     {#each segments as s (s.h)}
       <path class="track" d={s.track} />
@@ -80,6 +80,7 @@
     margin-bottom: 6px;
     font: inherit;
     font-size: 0.7rem;
+    letter-spacing: 0.02em;
     color: var(--text-dim);
     overflow-wrap: anywhere;
   }
