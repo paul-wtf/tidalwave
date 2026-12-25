@@ -67,6 +67,9 @@ for (const [width, beside] of [[1300, false], [1440, true]] as const) {
 test('the headline of Overview keeps clear of the moon and dims the line behind it', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 });
   await signedIn(page);
+  const long = 'Lift Your Skinny Fists Like Antennas to Heaven, and once more from the start';
+  await page.route(/\/stats\/now-playing/, (r) =>
+    r.fulfill({ json: { track: long, artist: long, image_url: null } }));
   await page.goto('/');
   for (const [range, flip] of [['30d', 'right'], ['90d', 'left']] as const) {
     await page.getByRole('button', { name: range, exact: true }).click();
@@ -75,7 +78,7 @@ test('the headline of Overview keeps clear of the moon and dims the line behind 
     await expect(head).toHaveAttribute('aria-busy', 'false');
     const box = async (selector: string) => (await head.locator(selector).boundingBox())!;
     const disc = await box('.disc');
-    for (const row of ['.number', '.sentence', '.meta']) {
+    for (const row of ['.number', '.sentence', '.meta', '.now']) {
       const text = await box(row);
       if (flip === 'right') expect(text.x).toBeGreaterThan(disc.x + disc.width);
       else expect(text.x + text.width).toBeLessThan(disc.x);

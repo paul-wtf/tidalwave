@@ -480,7 +480,8 @@
   .more {
     margin-top: 12px;
   }
-  .more > :global(*) {
+  /* .main lifts this above a max-width that the child sets itself. */
+  .main .more > :global(*) {
     max-width: var(--text-room);
   }
 
