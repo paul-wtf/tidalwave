@@ -236,11 +236,15 @@ describe('PageHead', () => {
       });
     });
 
-    it('is measured again when a row goes', async () => {
+    it('is measured again when a note comes or goes on its own', async () => {
       place();
-      const { one, rerender } = draw(TEXT);
-      await rerender({ meta: [] });
+      const { one } = draw(TEXT);
+      await waitFor(() => expect(covered(one('mask')!)).toHaveLength(4));
+      const [more, note] = [one('.more')!, one('.note')!];
+      note.remove();
       await waitFor(() => expect(covered(one('mask')!)).toHaveLength(3));
+      more.append(note);
+      await waitFor(() => expect(covered(one('mask')!)).toHaveLength(4));
     });
 
     it('has a mask of its own in each head', async () => {
