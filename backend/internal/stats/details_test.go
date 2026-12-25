@@ -183,6 +183,36 @@ func TestTrackDetailAlbumIsMostListened(t *testing.T) {
 	}
 }
 
+func TestTrackDetailCoverComesFromTheMostPlayedAlbumWithArt(t *testing.T) {
+	tx := testdb.BeginTx(t, "stats_core")
+	ctx := context.Background()
+	userID := addUser(t, ctx, tx, "alice")
+	insertListens(t, ctx, tx, userID, []listenSeed{
+		{artist: "A", trackTitle: "t", album: strPtr("Bootleg"), playedAt: utc(2024, time.January, 1, 0, 0, 0)},
+		{artist: "A", trackTitle: "t", album: strPtr("Bootleg"), playedAt: utc(2024, time.January, 2, 0, 0, 0)},
+		{artist: "A", trackTitle: "t", album: strPtr("Single"), playedAt: utc(2024, time.January, 3, 0, 0, 0)},
+		{artist: "A", trackTitle: "u", album: strPtr("Bootleg"), playedAt: utc(2024, time.January, 4, 0, 0, 0)},
+	})
+	insertAlbumArt(t, ctx, tx, "A", "Single", strPtr("http://img/s"), nil, nil)
+
+	d, err := GetTrackDetail(ctx, tx, utcScope(userID), "A", "t")
+	if err != nil {
+		t.Fatalf("GetTrackDetail: %v", err)
+	}
+	if d.Album == nil || *d.Album != "Bootleg" || d.ImageURL == nil || *d.ImageURL != "http://img/s" {
+		t.Fatalf("album=%v image_url=%v, want Bootleg with the Single's art", d.Album, d.ImageURL)
+	}
+	top, err := TopTracks(ctx, tx, utcScope(userID), 1, nil, nil, nil, SortListens)
+	if err != nil || len(top) != 1 || !reflect.DeepEqual(top[0].ImageURL, d.ImageURL) {
+		t.Fatalf("top=%+v err=%v, want the track page's cover", top, err)
+	}
+
+	u, err := GetTrackDetail(ctx, tx, utcScope(userID), "A", "u")
+	if err != nil || u.ImageURL != nil {
+		t.Fatalf("u=%+v err=%v, want no cover", u, err)
+	}
+}
+
 func TestAlbumAndArtistDetailImagesAndMetadata(t *testing.T) {
 	tx := testdb.BeginTx(t, "stats_core")
 	ctx := context.Background()

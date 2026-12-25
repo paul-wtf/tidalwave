@@ -20,7 +20,7 @@ describe('shared dashboard page', () => {
 
     render(SharedPage, { props: { data: { token: 'TOK' } } });
     await waitFor(() => expect(screen.getByText('7')).toBeInTheDocument());
-    expect(screen.getByText('Kavinsky')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Kavinsky' })).toBeInTheDocument();
   });
 
   it('shows a not-found message when the token is invalid', async () => {

@@ -597,7 +597,10 @@ afterwards and are not visible in the mockups:
   months.
 - List pages use a head of 350 px, like Insights.
 - The strip's date labels: the 1st and 15th read "Nov 1" and "Nov 15", months
-  read "Nov", and January 1 reads as the year in every tier.
+  read "Nov", and January 1 reads as the year in every tier. Where that year
+  would stand under the same year in the history row, it reads as its month
+  instead ("Jan", or "Jan 1" in views of up to 120 days), except in views over
+  1200 days, which label years only.
 
 ## Left to the builder
 

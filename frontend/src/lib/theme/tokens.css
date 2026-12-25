@@ -96,8 +96,10 @@
   --accent-cyan: #89dceb;
 
   --success: #a6e3a1;
+  --success-text: var(--success);
   --warning: #f9e2af;
   --error: #f38ba8;
+  --error-text: var(--error);
   --error-soft: rgba(243, 139, 168, 0.16);
 
   /* "Wallpaper": firewatch ridgelines, same recipe as paul.wtf — near-tonal
@@ -169,8 +171,11 @@
   --accent-cyan: #04a5e5;
 
   --success: #40a02b;
+  /* As with --accent-text: the same hue, darkened until text clears 4.5:1. */
+  --success-text: #2d701e;
   --warning: #df8e1d;
   --error: #d20f39;
+  --error-text: #c30e35;
   --error-soft: rgba(210, 15, 57, 0.1);
 
   /* Same ridgeline paths as Mocha, recoloured per the zen style guide
@@ -313,10 +318,10 @@ h1, h2, h3 {
   }
 }
 
-/* Dashboard layout — shared by the private and shared-link views.
+/* Dashboard layout — every page except Overview.
    A vertical stack of full-width blocks; the .row blocks lay their cards out
-   horizontally so the three top-lists and the two charts sit side by side
-   instead of stacking into one long scroll. */
+   horizontally so the charts sit side by side instead of stacking into one
+   long scroll. */
 .dashboard {
   max-width: 1180px;
   margin: 0 auto;
@@ -329,17 +334,11 @@ h1, h2, h3 {
   display: grid;
   gap: 1.1rem;
 }
-.dashboard .tops {
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-}
 .dashboard .charts {
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 .dashboard .stats {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
-.dashboard .trends {
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
 }
 
 .eyebrow {

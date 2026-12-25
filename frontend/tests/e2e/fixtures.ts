@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { addDays, localDate } from '../../src/lib/days.ts';
+import { addDays, diffDays, localDate } from '../../src/lib/days.ts';
 
 const DAY = 86_400_000;
 const TZ = 'Europe/Berlin';
@@ -61,31 +61,83 @@ const totals = {
   total_seconds: 291_600, unknown_duration_listens: 0
 };
 
+const HISTORY_DAYS = 400;
+
+/** Counted back from today and not from the calendar, so that the peak of a range stays in its place. */
+const listensOn = (day: string) => {
+  const back = diffDays(day, dayAgo(0));
+  const n = 2550 - back;
+  const busy = [5, 6].includes(back % 7);
+  return Math.round(18 + 9 * Math.sin(n / 40) + ((n * 29) % 17) + (busy ? 24 : 0));
+};
+
+const BUCKET_START: Record<string, (day: string) => string> = {
+  day: (day) => day,
+  week: (day) => addDays(day, -((new Date(day).getUTCDay() + 6) % 7)),
+  month: (day) => `${day.slice(0, 8)}01`
+};
+
+/** Like the API, with explicit bounds, and without the buckets that have no listens. */
+function metricsOverTime(query: URLSearchParams) {
+  const oldest = dayAgo(HISTORY_DAYS - 1);
+  const start = query.get('start') ?? oldest;
+  const end = query.get('end') ?? dayAgo(-1);
+  const byPeriod = new Map<string, { listens: number; artists: number; albums: number; seconds: number }>();
+  for (let day = start < oldest ? oldest : start; day < end && day <= dayAgo(0); day = addDays(day, 1)) {
+    const period = `${BUCKET_START[query.get('bucket') ?? 'day'](day)}T00:00:00`;
+    const sum = byPeriod.get(period) ?? { listens: 0, artists: 0, albums: 0, seconds: 0 };
+    const listens = listensOn(day);
+    byPeriod.set(period, {
+      listens: sum.listens + listens,
+      artists: sum.artists + 5 + (listens % 11),
+      albums: sum.albums + 4,
+      seconds: sum.seconds + listens * (190 + (listens % 7) * 12)
+    });
+  }
+  return [...byPeriod].map(([period, sums]) => ({ period, ...sums }));
+}
+
+const limited = (rows: unknown[]) => (query: URLSearchParams) =>
+  rows.slice(0, Number(query.get('limit') ?? rows.length));
+
+const LONG = 'Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamteng';
+const TOP = [
+  ['Daft Punk', 'Discovery', 'Aerodynamic'],
+  ['Kavinsky', 'OutRun', 'Nightcall'],
+  ['Angus & Julia Stone', 'Down the Way', 'Big Jet Plane'],
+  [LONG, LONG, LONG],
+  ['Godspeed You! Black Emperor', 'Lift Your Skinny Fists Like Antennas to Heaven', 'Storm'],
+  ['Billy Joel', 'The Stranger', 'Vienna'],
+  ['Massive Attack', 'Mezzanine', 'Teardrop'],
+  ['Air', 'Moon Safari', 'La femme d’argent'],
+  ['Boards of Canada', 'Geogaddi', 'Dawn Chorus'],
+  ['Portishead', 'Dummy', 'Roads'],
+  ['Röyksopp', 'Melody A.M.', 'Eple'],
+  ['Zero 7', 'Simple Things', 'Destiny']
+];
+
 export const overview: Record<string, unknown> = {
   summary: { ...totals, previous: { ...totals, total_listens: 1200, total_seconds: 300_000 } },
-  'metrics-over-time': Array.from({ length: 30 }, (_, i) => ({
-    period: `${dayAgo(29 - i)}T00:00:00`, listens: 20 + ((i * 37) % 60), artists: 5 + ((i * 7) % 11),
-    albums: 4, seconds: 5000 + ((i * 911) % 9000)
-  })),
-  'top-artists': ['Daft Punk', 'Kavinsky', 'Angus & Julia Stone', 'Billy Joel', 'Godspeed You! Black Emperor']
-    .map((artist, i) => ({ artist, count: 200 - i * 31, image_url: null })),
-  'top-tracks': [['Aerodynamic', 'Daft Punk'], ['Nightcall', 'Kavinsky'], ['Big Jet Plane', 'Angus & Julia Stone'], ['Vienna', 'Billy Joel'], ['Storm', 'Godspeed You! Black Emperor']]
-    .map(([track, artist], i) => ({ track, artist, count: 60 - i * 9, image_url: null })),
-  'top-albums': [['Discovery', 'Daft Punk'], ['OutRun', 'Kavinsky'], ['Down the Way', 'Angus & Julia Stone'], ['The Stranger', 'Billy Joel'], ['Lift Your Skinny Fists Like Antennas to Heaven', 'Godspeed You! Black Emperor']]
-    .map(([album, artist], i) => ({ album, artist, count: 90 - i * 13, image_url: null })),
+  'metrics-over-time': metricsOverTime,
+  'top-artists': limited(TOP.map(([artist], i) => ({ artist, count: 200 - i * 15, image_url: null }))),
+  'top-tracks': limited(TOP.map(([artist, , track], i) => ({ track, artist, count: 60 - i * 4, image_url: null }))),
+  'top-albums': limited(TOP.map(([artist, album], i) => ({ album, artist, count: 90 - i * 7, image_url: null }))),
   clock,
   weekday: [120, 131, 128, 140, 190, 301, 274],
-  recent: Array.from({ length: 12 }, (_, i) => ({
+  recent: limited(Array.from({ length: 12 }, (_, i) => ({
     id: i + 1, track: `Track ${i + 1}`, artist: 'Daft Punk', album: 'Discovery',
     played_at: new Date(Date.now() - (i + 1) * 9 * 60_000).toISOString(), image_url: null
-  })),
+  }))),
   sources: { imported: 0, imported_before_live: 0, first_live: null, sources: [] },
   'now-playing': null
 };
 
+/** A body that is a function answers by the query. */
 async function answer(page: Page, base: string, bodies: Record<string, unknown>) {
   for (const [path, body] of Object.entries(bodies)) {
-    await page.route(new RegExp(`/${base}/${path}(\\?|$)`), (r) => r.fulfill({ json: body }));
+    await page.route(new RegExp(`/${base}/${path}(\\?|$)`), (r) =>
+      r.fulfill({ json: typeof body === 'function' ? body(new URL(r.request().url()).searchParams) : body })
+    );
   }
 }
 
@@ -97,10 +149,10 @@ async function notFound(page: Page) {
 
 const dailyHistory = (days: number) =>
   Array.from({ length: days }, (_, i) => ({
-    period: `${dayAgo(days - 1 - i)}T00:00:00`, count: 15 + ((i * 29) % 41)
+    period: `${dayAgo(days - 1 - i)}T00:00:00`, count: listensOn(dayAgo(days - 1 - i))
   }));
 
-export async function withHistory(page: Page, days = 400) {
+export async function withHistory(page: Page, days = HISTORY_DAYS) {
   await answer(page, 'stats', { history: dailyHistory(days) });
 }
 
@@ -110,6 +162,7 @@ export async function signedIn(page: Page, { theme = 'mocha', username = 'paul',
   await answer(page, 'auth', {
     me: { username, is_admin: admin, timezone: TZ, tidal_user_id: '1', weekly_report_webhook: null }
   });
+  await answer(page, 'stats', overview);
   await withHistory(page);
 }
 
@@ -119,12 +172,8 @@ export async function shared(page: Page, token: string) {
     ...overview,
     scope: { floor: null, ceiling: null, tz: TZ },
     years: [{ year: 2025, listens: 9000 }],
-    history: dailyHistory(400)
+    history: dailyHistory(HISTORY_DAYS)
   });
-}
-
-export async function withOverview(page: Page) {
-  await answer(page, 'stats', overview);
 }
 
 export async function withInsights(page: Page, over: Record<string, unknown> = {}) {

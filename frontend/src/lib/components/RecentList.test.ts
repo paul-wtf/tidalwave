@@ -12,6 +12,20 @@ describe('RecentList', () => {
   });
 });
 
+describe('RecentList keys', () => {
+  const item = { track: 'Nightcall', artist: 'Kavinsky', album: 'OutRun', played_at: '2024-06-17T12:00:00Z' };
+
+  it('shows two listens of the same title at the same time', () => {
+    render(RecentList, { props: { items: [{ ...item, id: 1 }, { ...item, id: 2, artist: 'London Grammar' }] } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('copes with listens that come without an id', () => {
+    render(RecentList, { props: { items: [item, { ...item, artist: 'London Grammar' }] } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+});
+
 describe('RecentList links', () => {
   it('links the track and artist to their detail pages and shows the cover', () => {
     render(RecentList, { props: { base: '/s/tok', items: [

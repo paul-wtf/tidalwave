@@ -16,8 +16,7 @@
     formatValue?: (n: number) => string;
   } = $props();
 
-  // Unique per instance: three AreaTrend charts share one page, and SVG
-  // gradient ids must be unique or url(#...) refs collide.
+  // SVG gradient ids must be unique on a page or url(#...) refs collide.
   const instanceId = $props.id();
   const gradientId = `area-fade-${instanceId}`;
 

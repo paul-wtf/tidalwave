@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { followDay, now, refreshDay, refreshNow } from './now';
+import { followDay, now, refreshDay, refreshNow, ticking } from './now';
 
 const START = new Date('2026-12-25T12:00:00Z');
 const after = (ms: number) => new Date(START.getTime() + ms);
@@ -41,6 +41,18 @@ describe('now', () => {
     expect(seen).toEqual([START, after(60_000)]);
     stop();
   });
+});
+
+it('ticking moves every minute, leaves now alone, and stops with its last subscriber', () => {
+  const page = record();
+  const seen: Date[] = [];
+  const stop = ticking.subscribe((d) => seen.push(d));
+  vi.advanceTimersByTime(120_000);
+  expect(seen).toEqual([START, after(60_000), after(120_000)]);
+  expect(page.seen).toEqual([START]);
+  stop();
+  page.stop();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 describe('followDay', () => {

@@ -1,83 +1,139 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import {
     statsApi,
-    type Summary, type MetricPoint, type RecentItem,
-    type ArtistCount, type TrackCount, type AlbumCount, type Sources
+    type Bucket, type Summary, type MetricPoint, type RecentItem,
+    type ArtistCount, type TrackCount, type AlbumCount, type Sources, type StatsApi
   } from '#lib/api/client.ts';
-  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
+  import { addDays, localDate, type Span } from '#lib/days.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { auth } from '#lib/stores/auth.ts';
-  import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
-  import { durationStat, formatCount, formatDuration, formatLongDate } from '#lib/format.ts';
-  import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
-  import StatCard from './StatCard.svelte';
-  import StatCardDialog from './StatCardDialog.svelte';
-  import AreaTrend from './AreaTrend.svelte';
-  import TopList from './TopList.svelte';
-  import ListeningClock from './ListeningClock.svelte';
-  import WeekdayChart from './WeekdayChart.svelte';
-  import RecentList from './RecentList.svelte';
+  import { history } from '#lib/stores/history.ts';
+  import { now, ticking } from '#lib/stores/now.ts';
+  import {
+    range, rangeLabel, rangeQuery, selectionSpan, type RangeSel
+  } from '#lib/stores/range.ts';
+  import {
+    sharedQuery, sharedRange, sharedScope, type PageQuery, type SharedScope
+  } from '#lib/stores/sharedRange.ts';
+  import { selectedSpan } from '#lib/stores/shell.ts';
+  import { formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
+  import { artistItems, trackItems } from '#lib/listItems.ts';
+  import {
+    busiestLabel, changePart, durationNote, eyebrow, headline, headSide, hourText, metricText,
+    overviewSentence, type Metric, type SentencePart
+  } from '#lib/overview.ts';
+  import { fillBuckets, previousBounds, previousLabel, ridgeSource, ridgeSpan } from '#lib/periods.ts';
+  import { peakIndex } from '#lib/ridge.ts';
+  import AlbumWall from './AlbumWall.svelte';
+  import MetricSwitch from './MetricSwitch.svelte';
   import NowPlaying from './NowPlaying.svelte';
+  import PageHead from './PageHead.svelte';
+  import RankList from './RankList.svelte';
+  import RecentStrip from './RecentStrip.svelte';
+  import Rhythm from './Rhythm.svelte';
+  import SectionHead from './SectionHead.svelte';
+  import StatCardDialog from './StatCardDialog.svelte';
 
   // `token` switches to shared-link mode: data comes from the shared endpoints
   // (range fixed by the share) instead of the global range store.
   let { token, errorMessage = 'Could not load your stats. Please try again.' }:
     { token?: string; errorMessage?: string } = $props();
 
-  const EMPTY: Summary = {
-    total_listens: 0, distinct_artists: 0, distinct_tracks: 0, distinct_albums: 0, total_seconds: 0,
-    unknown_duration_listens: 0
+  type Period = { span: Span; points: MetricPoint[] };
+  type Asked = {
+    token?: string; query: PageQuery; sel: RangeSel; tz: string; now: Date;
+    scope: SharedScope | null;
+  };
+  type Loaded = Asked & {
+    summary: Summary;
+    points: MetricPoint[];
+    previous: Period[];
+    artists: ArtistCount[];
+    tracks: TrackCount[];
+    albums: AlbumCount[];
+    hours: number[];
+    days: number[];
+    recent: RecentItem[];
+    /** The metric on screen when the data arrived; it decides the side of the headline for good. */
+    arrivedAs: Metric;
   };
 
-  let summary = $state<Summary>(EMPTY);
-  let metrics = $state<MetricPoint[]>([]);
-  let rawArtists = $state<ArtistCount[]>([]);
-  let artists = $state<ListItem[]>([]);
-  let tracks = $state<ListItem[]>([]);
-  let albums = $state<ListItem[]>([]);
-  let hours = $state<number[]>(new Array(24).fill(0));
-  let days = $state<number[]>(new Array(7).fill(0));
-  let recent = $state<RecentItem[]>([]);
+  let arrived = $state.raw<Loaded | null>(null);
+  let sources = $state.raw<{ of: Loaded; found: Sources | null } | null>(null);
+  let metric = $state<Metric>('listens');
   let error = $state(false);
-  let sources = $state<Sources | null>(null);
   let cardOpen = $state(false);
 
   const base = $derived(token ? `/s/${token}` : '');
-  const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
+  const tz = $derived(token ? ($sharedScope?.tz ?? 'UTC') : ($auth.user?.timezone ?? 'UTC'));
+  const today = $derived(localDate($now, tz));
   const q = $derived(token == null ? $rangeQuery : $sharedQuery);
-  const bucket = bucketChoice(() => q);
+  /** Old numbers stay while a new range loads, but never those of another share. */
+  const loaded = $derived(arrived?.token === token ? arrived : null);
+  const loading = $derived(loaded?.query !== q);
 
-  function apply(
-    s: Summary, m: MetricPoint[], ar: ArtistCount[], tr: TrackCount[], al: AlbumCount[],
-    cl: number[], wd: number[], rc: RecentItem[]
-  ) {
-    summary = s;
-    metrics = m;
-    rawArtists = ar;
-    artists = artistItems(ar, base);
-    tracks = trackItems(tr, base);
-    albums = albumItems(al, base);
-    hours = cl; days = wd; recent = rc;
+  /** A share is a selection like any other: its narrowed range, or all of its scope. */
+  const sharedSel = (): RangeSel =>
+    $sharedRange ? { kind: 'custom', ...$sharedRange } : { kind: 'rolling', key: 'all' };
+
+  /**
+   * What can be selected, and the timezone of its days. The scope of a share or the history may arrive
+   * after the data.
+   */
+  function limitsOf({ scope, tz, now }: Asked): { bounds?: Span; tz: string } {
+    if (token != null) {
+      const known = scope ?? $sharedScope;
+      return known ? { bounds: known.span, tz: known.tz } : { tz };
+    }
+    if ($history.state !== 'ready') return { tz };
+    return { bounds: { from: $history.span.from, to: localDate(now, tz) }, tz };
+  }
+
+  /** The days of the numbers on screen; the strip already shows the new ones while they load. */
+  const shownSpan = $derived.by(() => {
+    if (!loaded || !loading) return $selectedSpan?.span ?? null;
+    const { bounds, tz } = limitsOf(loaded);
+    return bounds ? selectionSpan(loaded.sel, tz, loaded.now, bounds) : null;
+  });
+
+  function loadPrevious(client: StatsApi, asked: Asked): Promise<Period[]> {
+    const { sel, now, query } = asked;
+    const { bounds, tz } = limitsOf(asked);
+    const span = ridgeSpan(sel, tz, now, bounds);
+    // The scope of a share may not contain them.
+    if (token != null || ridgeSource(span, query.bucket) === 'clock') return Promise.resolve([]);
+    return Promise.all((previousBounds(sel, tz, now) ?? []).map(async (params) => ({
+      span: { from: params.start!, to: addDays(params.end!, -1) },
+      points: await client.metricsOverTime(query.bucket, params).catch(() => [])
+    })));
   }
 
   $effect(() => {
     const client = statsApi(token);
-    const { params, compare } = q;
-    const metricsBucket = bucket.current;
+    const { params, bucket, compare } = q;
+    const asked = untrack((): Asked => ({
+      token, query: q, sel: token == null ? $range : sharedSel(), tz, now: $now, scope: $sharedScope
+    }));
+    const previousPeriods = untrack(() => loadPrevious(client, asked));
     let stale = false;
     const stop = loadDetail(
       token != null,
       () => Promise.all([
-        client.summary(params, compare), client.metricsOverTime(metricsBucket, params),
-        client.topArtists(5, params), client.topTracks(5, params), client.topAlbums(5, params),
+        client.summary(params, compare), client.metricsOverTime(bucket, params), previousPeriods,
+        client.topArtists(5, params), client.topTracks(5, params),
+        // Twice as many as the wall shows, because it leaves out albums without a name.
+        client.topAlbums(20, params),
         client.clock(params), client.weekday(params), client.recent(12, params)
       ]),
-      (result) => {
-        apply(...result);
-        sources = null;
+      ([summary, points, previous, artists, tracks, albums, hours, days, recent]) => {
+        const data: Loaded = {
+          ...asked, summary, points, previous, artists, tracks, albums, hours, days, recent,
+          arrivedAs: metric
+        };
+        arrived = data;
         void client.sources(params).catch(() => null).then((found) => {
-          if (!stale) sources = found;
+          if (!stale) sources = { of: data, found };
         });
       },
       (st) => (error = st !== 'ok')
@@ -88,12 +144,99 @@
     };
   });
 
-  const listensTrend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
-  const timeTrend = $derived(metrics.map((m) => ({ period: m.period, value: m.seconds })));
-  const artistsTrend = $derived(metrics.map((m) => ({ period: m.period, value: m.artists })));
-  function change(cur: number, prev: number | undefined): number | null {
-    return token != null || !prev ? null : (cur - prev) / prev;
-  }
+  const TOTALS = {
+    listens: 'total_listens', seconds: 'total_seconds', artists: 'distinct_artists'
+  } as const;
+  const METRICS = Object.keys(TOTALS) as Metric[];
+
+  const amount = (value: string, unit: string): SentencePart[] =>
+    [{ text: value, strong: true }, { text: ` ${unit}` }];
+
+  const head = $derived.by(() => {
+    // An empty heading keeps its line, so that the first numbers do not push the page down.
+    if (!loaded) return { statement: '\u00a0', sentence: [], meta: [] };
+    const { summary, days, hours, artists } = loaded;
+    const rest = METRICS.filter((m) => m !== metric).map((m) => {
+      const { statement, unit } = headline(m, summary[TOTALS[m]]);
+      return amount(statement, unit);
+    });
+    const albums = summary.distinct_albums;
+    const change = token == null
+      ? changePart(summary[TOTALS[metric]], summary.previous?.[TOTALS[metric]])
+      : null;
+    return {
+      ...headline(metric, summary[TOTALS[metric]]),
+      sentence: overviewSentence(days, hours, artists[0]?.artist ?? null, summary.total_listens),
+      meta: [
+        ...rest,
+        amount(formatCount(albums), albums === 1 ? 'album' : 'albums'),
+        ...(change ? [[change]] : [])
+      ]
+    };
+  });
+
+  type Buckets = { unit: Bucket; points: MetricPoint[]; previous: MetricPoint[][] };
+
+  const hull = (points: MetricPoint[]): Span | null =>
+    points.length
+      ? { from: points[0].period.slice(0, 10), to: points[points.length - 1].period.slice(0, 10) }
+      : null;
+
+  /** Null when the ridge is drawn from the clock. */
+  const buckets = $derived.by((): Buckets | null => {
+    if (!loaded) return null;
+    const { sel, now, query, points, previous } = loaded;
+    const { bounds, tz } = limitsOf(loaded);
+    const span = ridgeSpan(sel, tz, now, bounds) ?? hull(points);
+    if (!span || ridgeSource(span, query.bucket) === 'clock') return null;
+    return {
+      unit: query.bucket,
+      points: fillBuckets(points, query.bucket, span),
+      previous: previous.map((p) => fillBuckets(p.points, query.bucket, p.span))
+    };
+  });
+
+  const ridge = $derived.by(() => {
+    // Without a series the head would keep the ridge of the share before this one.
+    if (!loaded) return { series: [] };
+    const { hours, arrivedAs, sel, tz, now } = loaded;
+    if (!buckets) {
+      const peak = peakIndex(hours);
+      return {
+        series: hours,
+        max: Math.max(0, ...hours),
+        marker: peak === null ? null
+          : { index: peak, ...busiestLabel(String(peak), 'hour', hours[peak], 'listens') },
+        tip: (i: number) => ({ label: hourText(i), value: metricText('listens', hours[i]) }),
+        flip: headSide(hours)
+      };
+    }
+    const { unit, points, previous } = buckets;
+    const series = points.map((p) => p[metric]);
+    const behind = previous.map((period) => {
+      const values = period.map((p) => p[metric]);
+      return values.some(Boolean) ? values : [];
+    });
+    const peak = peakIndex(series);
+    return {
+      series,
+      behind,
+      behindLabel: behind[0]?.length ? previousLabel(sel, tz, now) : undefined,
+      max: Math.max(0, ...series, ...(behind[0] ?? [])),
+      marker: peak === null ? null
+        : { index: peak, ...busiestLabel(points[peak].period, unit, series[peak], metric, today) },
+      tip: (i: number) => ({
+        label: formatPeriod(points[i].period, unit), value: metricText(metric, series[i])
+      }),
+      flip: headSide(points.map((p) => p[arrivedAs]))
+    };
+  });
+
+  const played = $derived(loaded !== null && loaded.summary.total_listens > 0);
+  const unknownLengths = $derived(loaded && durationNote(
+    loaded.summary.total_listens, loaded.summary.total_seconds, loaded.summary.unknown_duration_listens
+  ));
+
   const SOURCE_NAMES: Record<string, string> = {
     spotify: 'Spotify',
     listenbrainz: 'ListenBrainz',
@@ -101,94 +244,77 @@
     tidal: 'Tidal'
   };
   const importNote = $derived.by(() => {
-    if (!sources || sources.imported === 0) return null;
-    const names = sources.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
+    const found = sources?.found;
+    if (!found || found.imported === 0) return null;
+    const names = found.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
     const from = names.length === 1 ? `a ${names[0]} import` : `${names.join(' and ')} imports`;
-    if (sources.imported_before_live > 0 && sources.first_live) {
-      const before = formatLongDate(sources.first_live, tz);
-      return `${formatCount(sources.imported_before_live)} listens before ${before} come from ${from}.`;
+    if (found.imported_before_live > 0 && found.first_live) {
+      const before = formatLongDate(found.first_live, token ? null : tz);
+      return `${formatCount(found.imported_before_live)} listens before ${before} come from ${from}.`;
     }
-    return `${formatCount(sources.imported)} of these listens come from ${from}.`;
+    return `${formatCount(found.imported)} of these listens come from ${from}.`;
   });
-  const prev = $derived(summary.previous);
 </script>
+
+{#snippet tools()}
+  <MetricSwitch bind:metric />
+  <button type="button" class="chip" onclick={() => (cardOpen = true)}>Stat card</button>
+{/snippet}
 
 {#if error}
   <p class="error">{errorMessage}</p>
 {:else}
-  <div class="dashboard">
+  <PageHead
+    size="hero"
+    eyebrow={eyebrow('overview', shownSpan, today)}
+    {...head}
+    {...ridge}
+    {loading}
+    tools={played ? tools : undefined}
+  >
     <NowPlaying {token} />
-    <div class="row stats">
-      <StatCard label="Songs listened" value={summary.total_listens}
-        delta={change(summary.total_listens, prev?.total_listens)} />
-      <StatCard
-        label="Time listened"
-        value={summary.total_seconds}
-        format={formatDuration}
-        delta={change(summary.total_seconds, prev?.total_seconds)}
-        sub={durationStat(
-          summary.total_listens, summary.total_seconds, summary.unknown_duration_listens
-        ).sub}
-      />
-      <StatCard label="Artists" value={summary.distinct_artists}
-        delta={change(summary.distinct_artists, prev?.distinct_artists)} />
-      <StatCard label="Albums" value={summary.distinct_albums}
-        delta={change(summary.distinct_albums, prev?.distinct_albums)} />
-    </div>
+    {#if unknownLengths}<p class="note">{unknownLengths}</p>{/if}
     {#if importNote}
-      <p class="source-note">
+      <!-- Until the sources of the new range are known, the old note only holds its place. -->
+      <p class="note" style:visibility={sources?.of === loaded ? undefined : 'hidden'}>
         {importNote}
         {#if token == null}<a href="/import">Imports</a>{/if}
       </p>
     {/if}
-    <div class="row trends">
-      <AreaTrend
-        title="Listens over time"
-        points={listensTrend}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
-      />
-      <AreaTrend
-        title="Time listened"
-        points={timeTrend}
-        formatValue={formatDuration}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
-      />
-      <AreaTrend
-        title="Artists over time"
-        points={artistsTrend}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
-      />
-    </div>
-    <div class="row charts">
-      <ListeningClock {hours} {tz} />
-      <WeekdayChart {days} />
-    </div>
-    <div class="row tops">
-      <TopList title="Top Artists" items={artists} href="{base}/artists" covers={true} />
-      <TopList title="Top Tracks" items={tracks} href="{base}/tracks" />
-      <TopList title="Top Albums" items={albums} href="{base}/albums" covers={true} />
-    </div>
-    <RecentList items={recent} {base} {tz} href="{base}/history" />
-    {#if summary.total_listens > 0}
-      <div class="card-bar">
-        <button type="button" class="card-btn" onclick={() => (cardOpen = true)}>Share stat card</button>
+  </PageHead>
+
+  {#if loaded && played}
+    <div class="body">
+      <div class="tops">
+        <section>
+          <SectionHead title="Top albums" href="{base}/albums" />
+          {#if loaded.albums.some((a) => a.album !== null)}
+            <AlbumWall albums={loaded.albums} {base} />
+          {:else}
+            <p class="empty">No data yet.</p>
+          {/if}
+        </section>
+        <div class="lists">
+          <RankList title="Top artists" items={artistItems(loaded.artists, base)} href="{base}/artists" />
+          <RankList title="Top tracks" items={trackItems(loaded.tracks, base)} href="{base}/tracks" />
+        </div>
       </div>
-    {/if}
-  </div>
-  {#if cardOpen}
+      <Rhythm hours={loaded.hours} days={loaded.days} tz={token ? null : tz} />
+      <RecentStrip items={loaded.recent} {base} href="{base}/history" now={$ticking} />
+    </div>
+  {/if}
+
+  {#if cardOpen && loaded}
     <StatCardDialog
       data={{
         kind: 'summary',
-        title: token ? 'Shared listening' : rangeLabel($range),
+        title: token ? 'Shared listening' : rangeLabel(loaded.sel),
         subtitle: 'Listening summary',
-        listens: summary.total_listens,
-        seconds: summary.total_seconds,
-        artists: summary.distinct_artists,
-        tracks: summary.distinct_tracks,
-        topArtists: rawArtists.map((a) => ({ name: a.artist, count: a.count }))
+        listens: loaded.summary.total_listens,
+        seconds: loaded.summary.total_seconds,
+        artists: loaded.summary.distinct_artists,
+        tracks: loaded.summary.distinct_tracks,
+        topArtists: loaded.artists.map((a) => ({ name: a.artist, count: a.count }))
       }}
       onclose={() => (cardOpen = false)}
     />
@@ -196,32 +322,68 @@
 {/if}
 
 <style>
-  .source-note {
-    margin: -0.4rem 0 0;
-    font-size: 0.78rem;
-    color: var(--text-dim);
-  }
-  .source-note a {
-    color: var(--text-muted);
-    margin-left: 0.3rem;
-  }
-  .card-bar {
-    display: flex;
-    justify-content: flex-end;
-  }
-  .card-btn {
-    font: inherit;
-    font-size: 0.82rem;
-    padding: 0.45rem 0.9rem;
+  .chip {
+    height: 30px;
+    padding: 0 11px;
     border: 0;
-    border-radius: var(--r-sm);
-    background: var(--surface0);
+    border-radius: var(--r-xs);
+    background: color-mix(in srgb, var(--base) 80%, transparent);
     color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
     cursor: pointer;
   }
-  .card-btn:hover {
-    background: var(--surface1);
+  .chip:hover {
+    background: var(--surface0);
   }
+  .note {
+    margin: 8px 0 0;
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+  .note a {
+    margin-left: 0.3rem;
+    color: var(--text-muted);
+  }
+
+  .body {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 44px;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 30px 44px 56px;
+  }
+  .tops {
+    display: grid;
+    gap: 44px;
+  }
+  .tops > * {
+    min-width: 0;
+  }
+  .lists {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 30px 44px;
+    align-content: start;
+  }
+  .empty {
+    margin: 0;
+    color: var(--text-dim);
+  }
+  /* The full wall is 738 px wide; beside it, a list needs about 320 px to keep its names readable. */
+  @container (min-width: 1100px) {
+    .tops {
+      grid-template-columns: 738px minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 899px) {
+    .body {
+      padding: 22px 18px 40px;
+    }
+  }
+
   .error {
     max-width: 1180px;
     margin: 0 auto;

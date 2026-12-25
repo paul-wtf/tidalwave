@@ -18,7 +18,7 @@ import { auth } from '#lib/stores/auth.ts';
 import { history } from '#lib/stores/history.ts';
 import { range, rangeQuery } from '#lib/stores/range.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
-import { PHONE, accountOpen, shareOpen } from '#lib/stores/shell.ts';
+import { PHONE, accountOpen, selectedSpan, shareOpen } from '#lib/stores/shell.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { mockApi } from '#lib/test/mockApi.ts';
 
@@ -266,6 +266,18 @@ describe('Shell, own view', () => {
     expect(calls.filter((c) => c.startsWith('/stats/history'))).toHaveLength(1);
   });
 
+  it('publishes the selected span', async () => {
+    mockApi(SINCE_2021);
+    const { unmount } = show(own);
+    expect(get(selectedSpan)).toBeNull();
+    await slider();
+    expect(get(selectedSpan)).toEqual({
+      span: { from: '2026-11-26', to: '2026-12-25' }, today: '2026-12-25'
+    });
+    unmount();
+    expect(get(selectedSpan)).toBeNull();
+  });
+
   it('renders one rail, the page and both panels', async () => {
     mockApi(SINCE_2021);
     show(own);
@@ -349,6 +361,19 @@ describe('Shell, shared view', () => {
     await rerender({ token: 'other', links: sharedSections('other', null) });
     expect(screen.queryByRole('slider')).toBeNull();
     expect(await slider()).toHaveAttribute('aria-valuemax', '4');
+  });
+
+  it('publishes the scope, and the narrowed range instead once there is one', async () => {
+    mockApi(TWENTY_DAYS);
+    show(shared);
+    await slider();
+    expect(get(selectedSpan)).toEqual({
+      span: { from: '2026-11-01', to: '2026-11-20' }, today: '2026-12-25'
+    });
+    await userEvent.click(button('7d'));
+    expect(get(selectedSpan)).toEqual({
+      span: { from: '2026-11-14', to: '2026-11-20' }, today: '2026-12-25'
+    });
   });
 
   it('has neither account nor share links', async () => {

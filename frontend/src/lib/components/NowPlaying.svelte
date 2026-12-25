@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { statsApi, type NowPlaying } from '#lib/api/client.ts';
   import { artistHref, trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
@@ -12,18 +11,21 @@
   let live = $state(false);
   const base = $derived(token ? `/s/${token}` : '');
 
-  onMount(() => {
+  $effect(() => {
+    const client = statsApi(token);
     let timer: ReturnType<typeof setInterval> | undefined;
-    let mounted = true;
+    let current = true;
+    track = null;
+    live = false;
 
     async function ask() {
       try {
-        const answer = await statsApi(token).nowPlaying();
-        if (!mounted) return;
+        const answer = await client.nowPlaying();
+        if (!current) return;
         track = answer;
         live = answer !== null;
       } catch {
-        if (mounted) live = false;
+        if (current) live = false;
       }
     }
     function stop() {
@@ -43,7 +45,7 @@
     document.addEventListener('visibilitychange', onVisibility);
     if (document.visibilityState === 'visible') start();
     return () => {
-      mounted = false;
+      current = false;
       stop();
       document.removeEventListener('visibilitychange', onVisibility);
     };
@@ -51,56 +53,54 @@
 </script>
 
 {#if track}
-  <section class="now glass" aria-label="Now playing">
-    <Cover src={track.image_url} alt="" size={48} />
-    <div class="text">
-      <span class="eyebrow">now playing</span>
-      <a class="title" href={trackHref(base, track.artist, track.track)}>{track.track}</a>
-      <a class="artist" href={artistHref(base, track.artist)}>{track.artist}</a>
-    </div>
+  <section class="now" aria-label="Now playing">
+    <Cover src={track.image_url} alt="" size={34} />
     <span class="eq" class:live data-testid="equalizer" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="line" data-testid="line">
+      now playing
+      <a href={trackHref(base, track.artist, track.track)}>{track.track}</a>
+      ·
+      <a href={artistHref(base, track.artist)}>{track.artist}</a>
+    </span>
   </section>
 {/if}
 
 <style>
   .now {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 0.9rem;
-    padding: 0.8rem 1.4rem 0.8rem 0.8rem;
+    gap: 9px;
+    max-width: 100%;
+    color: var(--text-muted);
+    font-size: 12.5px;
   }
-  .text {
-    flex: 1;
-    min-width: 0;
+  /* each name shrinks on its own, so a long track cannot push the artist out of sight */
+  .line {
     display: flex;
-    flex-direction: column;
-    line-height: 1.35;
+    gap: 1ch;
+    min-width: 0;
+    white-space: nowrap;
   }
   a {
+    min-width: 3ch;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--text);
+    font-weight: 600;
     text-decoration: none;
   }
   a:hover {
     color: var(--accent-text);
   }
-  .title {
-    color: var(--text);
-    font-weight: 700;
-  }
-  .artist {
-    color: var(--text-muted);
-    font-size: 0.85rem;
-  }
   .eq {
     display: flex;
+    flex: none;
     align-items: flex-end;
-    gap: 3px;
-    height: 20px;
+    gap: 2px;
+    height: 12px;
   }
   .eq i {
-    width: 4px;
+    width: 3px;
     height: 100%;
     border-radius: 2px;
     background: var(--accent);

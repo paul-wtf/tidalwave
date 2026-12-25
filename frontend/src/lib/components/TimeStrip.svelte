@@ -5,7 +5,7 @@
   import { PRESETS, type PresetKey } from '#lib/stores/range.ts';
   import {
     areaPath, ariaText, centreOn, centreView, dayAt, dayCount, dragSpan, followView, moveSpan,
-    panView, smooth, spacedLabels, spanText, stripLabels, windowBox, yearMarks
+    panView, smooth, spacedLabels, spanText, stripRow, windowBox, yearMarks
   } from '#lib/strip.ts';
 
   let {
@@ -71,6 +71,7 @@
   const viewArea = $derived(areaPath(counts, viewStep, max, AREA_H));
   const drawn = $derived(bounds && shown ? overlap(shown, bounds) : null);
   const box = $derived(drawn && view ? windowBox(drawn, width, view) : null);
+  const marks = $derived(bounds ? spacedLabels(yearMarks(bounds), width, bounds, YEAR_PAD) : []);
   const bracket = $derived(
     viewDays < counts.length
       ? { left: (viewStart / counts.length) * 100, width: (viewDays / counts.length) * 100 }
@@ -236,11 +237,9 @@
         <svg viewBox="0 0 {counts.length} {HISTORY_H}" preserveAspectRatio="none">
           <path d={historyArea} />
         </svg>
-        {#if bounds}
-          {#each spacedLabels(yearMarks(bounds), width, bounds, YEAR_PAD) as mark (mark.day)}
-            <span class:before={mark.before} style:left="{mark.x}px">{mark.text}</span>
-          {/each}
-        {/if}
+        {#each marks as mark (mark.day)}
+          <span class:before={mark.before} style:left="{mark.x}px">{mark.text}</span>
+        {/each}
         {#if bracket}
           <i class="bracket" style:left="{bracket.left}%" style:width="{bracket.width}%"></i>
         {/if}
@@ -263,7 +262,7 @@
         </svg>
         <div class="labels" aria-hidden="true">
           {#if view}
-            {#each spacedLabels(stripLabels(view), width, view) as label (label.day)}
+            {#each stripRow(view, width, marks) as label (label.day)}
               <span class:year={label.year} class:before={label.before} style:left="{label.x}px">{label.text}</span>
             {/each}
           {/if}

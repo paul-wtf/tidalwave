@@ -73,6 +73,63 @@ func TestTopTracksIncludesArtist(t *testing.T) {
 	}
 }
 
+func TestTopTracksCarryTheCoverOfTheirMostPlayedAlbum(t *testing.T) {
+	tx := testdb.BeginTx(t, "stats_core")
+	ctx := context.Background()
+	userID := addUser(t, ctx, tx, "alice")
+	discovery, alive := strPtr("Discovery"), strPtr("Alive 2007")
+	insertListens(t, ctx, tx, userID, []listenSeed{
+		{artist: "Daft Punk", trackTitle: "Aerodynamic", album: discovery, playedAt: utc(2024, time.March, 1, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Aerodynamic", album: discovery, playedAt: utc(2024, time.March, 2, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Aerodynamic", album: discovery, playedAt: utc(2024, time.March, 3, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Aerodynamic", album: alive, playedAt: utc(2024, time.April, 1, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Storm", album: strPtr("Unknown"), playedAt: utc(2024, time.March, 4, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Voyager", album: strPtr("Bootleg"), playedAt: utc(2024, time.March, 5, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Voyager", album: strPtr("Bootleg"), playedAt: utc(2024, time.March, 6, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Voyager", album: discovery, playedAt: utc(2024, time.March, 7, 8, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Voyager", album: alive, playedAt: utc(2024, time.March, 8, 8, 0, 0)},
+	})
+	insertAlbumArt(t, ctx, tx, "Daft Punk", "Bootleg", nil, nil, nil)
+	insertAlbumArt(t, ctx, tx, "Daft Punk", "Discovery", strPtr("https://img.test/discovery.jpg"), nil, nil)
+	insertAlbumArt(t, ctx, tx, "Daft Punk", "Alive 2007", strPtr("https://img.test/alive.jpg"), nil, nil)
+
+	april := utcScope(userID)
+	since := utc(2024, time.April, 1, 0, 0, 0)
+	april.Since = &since
+
+	cases := []struct {
+		name  string
+		scope Scope
+		album *string
+		want  []TrackCount
+	}{
+		{"all time", utcScope(userID), nil, []TrackCount{
+			{Track: "Aerodynamic", Artist: "Daft Punk", Count: 4, ImageURL: strPtr("https://img.test/discovery.jpg")},
+			// Most played on an album without art, then a tie that the album name decides.
+			{Track: "Voyager", Artist: "Daft Punk", Count: 4, ImageURL: strPtr("https://img.test/alive.jpg")},
+			{Track: "Storm", Artist: "Daft Punk", Count: 1},
+		}},
+		{"time range", april, nil, []TrackCount{
+			{Track: "Aerodynamic", Artist: "Daft Punk", Count: 1, ImageURL: strPtr("https://img.test/alive.jpg")},
+		}},
+		{"album filter", utcScope(userID), alive, []TrackCount{
+			{Track: "Aerodynamic", Artist: "Daft Punk", Count: 1, ImageURL: strPtr("https://img.test/alive.jpg")},
+			{Track: "Voyager", Artist: "Daft Punk", Count: 1, ImageURL: strPtr("https://img.test/alive.jpg")},
+		}},
+	}
+	for _, c := range cases {
+		rows, err := TopTracks(ctx, tx, c.scope, 10, nil, c.album, nil, SortListens)
+		if err != nil {
+			t.Fatalf("%s: TopTracks: %v", c.name, err)
+		}
+		if !reflect.DeepEqual(rows, c.want) {
+			got, _ := json.Marshal(rows)
+			want, _ := json.Marshal(c.want)
+			t.Fatalf("%s: got %s, want %s", c.name, got, want)
+		}
+	}
+}
+
 func TestTotalListens(t *testing.T) {
 	tx := testdb.BeginTx(t, "stats_core")
 	ctx := context.Background()

@@ -2,7 +2,8 @@
   import { formatCount } from '#lib/format.ts';
   import { dialPoint, dialSector } from '#lib/dial.ts';
 
-  let { hours, tz = 'UTC' }: { hours: number[]; tz?: string | null } = $props();
+  let { hours, tz = 'UTC', bare = false }: { hours: number[]; tz?: string | null; bare?: boolean } =
+    $props();
 
   const INNER = 34;
   const OUTER = 84;
@@ -32,7 +33,7 @@
   });
 </script>
 
-<figure class="glass">
+<figure class:glass={!bare} class:bare>
   <figcaption>By hour ({tz ?? 'local time'})</figcaption>
   <svg viewBox="-100 -100 200 200" role="img" aria-label="Listens by hour of day on a 24-hour dial">
     {#each segments as s (s.h)}
@@ -71,6 +72,21 @@
     display: block;
     width: 100%;
     height: 250px;
+  }
+  .bare {
+    padding: 0;
+  }
+  .bare figcaption {
+    margin-bottom: 6px;
+    font: inherit;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    color: var(--text-dim);
+    overflow-wrap: anywhere;
+  }
+  .bare svg {
+    height: auto;
+    aspect-ratio: 1;
   }
   .track {
     fill: var(--surface0);
