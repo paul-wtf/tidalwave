@@ -1,4 +1,4 @@
-import { derived, get, writable, type Writable } from 'svelte/store';
+import { derived, get, writable, type Readable, type Writable } from 'svelte/store';
 import type { Bucket, ScopeInfo, StatsParams } from '#lib/api/client.ts';
 import { addDays, localDate, overlap, spanDays, type Span } from '#lib/days.ts';
 import { onChange } from './onChange';
@@ -12,26 +12,28 @@ export interface SharedRange {
 export type SharedScope = { span: Span; tz: string };
 export type PageQuery = { params: StatsParams | undefined; bucket: Bucket; compare: boolean };
 
-const picked = writable<{ range: SharedRange | null }>({ range: null });
+const narrowed = writable<SharedRange | null>(null);
+const picks = writable(0);
 
-/**
- * Optional narrower date window chosen inside a shared /s/[token] view. Unlike a plain store it also
- * notifies for null over null: "all" picked again is still a pick.
- */
+/** Changes with every pick, also when "all" is picked again and the range stays null. */
+export const sharedPicks: Readable<number> = { subscribe: picks.subscribe };
+
+/** Optional narrower date window chosen inside a shared /s/[token] view. Setting it is a pick. */
 export const sharedRange: Pick<Writable<SharedRange | null>, 'subscribe' | 'set'> = {
-  // `derived` needs the invalidator passed on.
-  subscribe: (run, invalidate) => picked.subscribe(({ range }) => run(range), invalidate && (() => invalidate())),
-  set: (range) => picked.set({ range })
+  subscribe: narrowed.subscribe,
+  set: (range) => {
+    narrowed.set(range);
+    picks.update((n) => n + 1);
+  }
 };
 
 export const sharedScope = writable<SharedScope | null>(null);
 
-/** Takes a scope for the share on screen, and the narrowed range along with it. */
+/** Takes a scope for the share on screen, and the narrowed range along with it. Not a pick. */
 export function moveScope(scope: SharedScope): void {
-  const { range } = get(picked);
+  const range = get(narrowed);
   const kept = range && overlap(range, scope.span);
-  // Any write counts as a pick.
-  if (kept?.from !== range?.from || kept?.to !== range?.to) sharedRange.set(kept);
+  if (kept?.from !== range?.from || kept?.to !== range?.to) narrowed.set(kept);
   sharedScope.set(scope);
 }
 

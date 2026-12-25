@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://localhost/history') }));
@@ -9,7 +10,7 @@ import HistoryPage from './HistoryPage.svelte';
 import { auth } from '#lib/stores/auth.ts';
 import { refreshNow } from '#lib/stores/now.ts';
 import { range } from '#lib/stores/range.ts';
-import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
+import { moveScope, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
 
@@ -180,6 +181,25 @@ describe('HistoryPage', () => {
       'GET /shared/TOK/recent?limit=50'
     ]);
     expect(dateField().value).toBe('');
+  });
+
+  it.each([
+    ['cuts', '2026-12-20', '2026-12-26', { from: '2026-12-20', to: '2026-12-22' }],
+    ['drops', '2026-12-23', '2026-12-29', null]
+  ])('keeps the date when midnight %s the narrowed range of a share', async (_, from, to, left) => {
+    pageState.url = new URL('http://localhost/s/TOK/history?date=2026-12-21');
+    const seen = stubFetch((_, url) =>
+      url.startsWith('/shared/TOK/recent') ? Response.json([row(1, '2026-12-21T10:00:00Z')]) : undefined
+    );
+    moveScope({ span: { from: '2026-12-19', to: '2026-12-25' }, tz: 'UTC' });
+    sharedRange.set({ from: '2026-12-19', to: '2026-12-22' });
+    render(HistoryPage, { token: 'TOK' });
+    await screen.findByText('Track 1');
+    moveScope({ span: { from, to }, tz: 'UTC' });
+    await settle();
+    expect(get(sharedRange)).toEqual(left);
+    expect(dateField().value).toBe('2026-12-21');
+    expect(seen).toEqual(['GET /shared/TOK/recent?limit=50&start=2026-12-21&end=2026-12-22']);
   });
 
   it('drops the highlighted session for a range picked after it', async () => {

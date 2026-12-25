@@ -5,7 +5,7 @@
   import { loadDetail } from '#lib/detailLoader.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { range, rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery, sharedRange } from '#lib/stores/sharedRange.ts';
+  import { sharedPicks, sharedQuery } from '#lib/stores/sharedRange.ts';
   import { formatCount, formatDuration, formatLongDate, formatTime } from '#lib/format.ts';
   import { albumHref, artistHref, trackHref } from '#lib/links.ts';
   import { groupSessions, matchesSession } from '#lib/sessions.ts';
@@ -81,7 +81,7 @@
   // A range picked after a date replaces it. The pick is watched, not the params, which also move
   // on their own as time passes.
   $effect(() => {
-    const picks: Readable<unknown> = token == null ? range : sharedRange;
+    const picks: Readable<unknown> = token == null ? range : sharedPicks;
     let listening = false;
     const stop = picks.subscribe(() => {
       if (!listening) return;
