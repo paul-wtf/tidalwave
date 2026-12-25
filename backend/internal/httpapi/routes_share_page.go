@@ -26,6 +26,7 @@ const (
 var movingLabels = map[string]string{
 	"rolling_7d":   "Last 7 days",
 	"rolling_30d":  "Last 30 days",
+	"rolling_90d":  "Last 90 days",
 	"rolling_365d": "Last 365 days",
 	"this_week":    "This week",
 	"this_month":   "This month",

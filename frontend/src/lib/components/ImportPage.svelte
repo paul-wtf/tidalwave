@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { api, ApiError, type ImportJob } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
+  import { loadViewHistory } from '#lib/stores/viewHistory.ts';
   import { formatCount, formatLongDate, formatLongDateTime } from '#lib/format.ts';
 
   let { pollMs = 1500 }: { pollMs?: number } = $props();
@@ -12,6 +14,9 @@
   let error = $state<string | null>(null);
   let confirming = $state<number | null>(null);
   let input = $state<HTMLInputElement>();
+  let left = false;
+
+  onDestroy(() => (left = true));
 
   const tz = $derived($auth.user?.timezone ?? 'UTC');
   const active = $derived(jobs.find((j) => j.status === 'pending' || j.status === 'running'));
@@ -50,6 +55,7 @@
         if (stopped) return;
         jobs = jobs.map((j) => (j.id === id ? fresh : j));
         if (fresh.status === 'pending' || fresh.status === 'running') timer = setTimeout(tick, pollMs);
+        else if (fresh.status === 'done' || fresh.added > 0) void loadViewHistory();
       } catch {
         if (!stopped) timer = setTimeout(tick, pollMs * 4);
       }
@@ -94,6 +100,7 @@
       const undone = await api.undoImport(job.id);
       jobs = jobs.map((j) => (j.id === job.id ? undone : j));
       confirming = null;
+      if (!left) void loadViewHistory();
     } catch {
       error = `Could not undo the import of ${job.filename}.`;
     }

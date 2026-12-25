@@ -14,6 +14,7 @@ import (
 var validMovingRanges = map[string]struct{}{
 	"rolling_7d":   {},
 	"rolling_30d":  {},
+	"rolling_90d":  {},
 	"rolling_365d": {},
 	"this_week":    {},
 	"this_month":   {},

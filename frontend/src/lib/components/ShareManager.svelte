@@ -1,10 +1,12 @@
 <!-- frontend/src/lib/components/ShareManager.svelte -->
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { api, type Share, type ShareCreate } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
+  import { now, refreshDay } from '#lib/stores/now.ts';
   import { range, rangeLabel, toParams, movingKey, movingLabel } from '#lib/stores/range.ts';
-  import { compactHeader, shareOpen } from '#lib/stores/header.ts';
+  import { shareOpen } from '#lib/stores/shell.ts';
+  import { sidePanel } from '#lib/sidePanel.ts';
 
   let busy = $state(false);
   let loaded = $state(false);
@@ -13,8 +15,6 @@
   let label = $state('');
   let scope = $state<'all' | 'current' | 'moving'>('all');
   let includeNowPlaying = $state(false);
-  let root: HTMLDivElement | undefined = $state();
-  let panel: HTMLDivElement | undefined = $state();
 
   const tz = $derived($auth.user?.timezone ?? 'UTC');
   const isAll = $derived($range.kind === 'rolling' && $range.key === 'all');
@@ -57,30 +57,11 @@
     }
   }
 
-  const open = $derived($shareOpen);
   onDestroy(() => shareOpen.set(false));
 
-  async function openPanel() {
-    await load();
-    if (!$compactHeader) return;
-    await tick();
-    panel?.querySelector<HTMLElement>('button, input')?.focus();
-  }
-
   $effect(() => {
-    if (open) void openPanel();
+    if ($shareOpen) void load();
   });
-
-  function toggle() {
-    shareOpen.update((o) => !o);
-  }
-
-  function onWindowClick(e: MouseEvent) {
-    if (open && root && !root.contains(e.target as Node)) shareOpen.set(false);
-  }
-  function onWindowKey(e: KeyboardEvent) {
-    if (open && e.key === 'Escape') shareOpen.set(false);
-  }
 
   function buildBody(): ShareCreate {
     const body: ShareCreate = {};
@@ -89,11 +70,11 @@
     if (effectiveScope === 'moving' && moving) {
       body.range_key = moving;
     } else if (effectiveScope === 'current') {
-      const now = new Date();
-      const p = toParams($range, tz, now);
+      refreshDay();
+      const p = toParams($range, tz, $now);
       if (p.since) {
         body.range_from = p.since;
-        body.range_to = now.toISOString();
+        body.range_to = $now.toISOString();
       } else {
         if (p.start) body.start = p.start;
         if (p.end) body.end = p.end;
@@ -138,91 +119,70 @@
   }
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKey} />
-
-<div class="share" class:folded={$compactHeader} bind:this={root}>
-  {#if !$compactHeader}
-    <button type="button" aria-expanded={open} aria-controls="share-panel" onclick={toggle}>Share</button>
-  {/if}
-  {#if open}
-    <div class="panel" id="share-panel" bind:this={panel}>
-      {#if loaded && shares.length === 0}
-        <p class="muted">No active links</p>
-      {/if}
-      {#if shares.length > 0}
-        <ul>
-          {#each shares as s (s.share_token)}
-            <li>
-              <div class="info">
-                <span class="name">{s.label ?? 'Untitled'}</span>
-                <span class="range">{rangeText(s)}{s.include_now_playing ? ' · now playing' : ''}</span>
-                <span class="link">{url(s)}</span>
-              </div>
-              <button type="button" onclick={() => copy(s)}>Copy</button>
-              <button type="button" class="ghost" onclick={() => revoke(s)}>Revoke</button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      <form onsubmit={create}>
-        <label>
-          <span>Label</span>
-          <input type="text" bind:value={label} maxlength="100" />
-        </label>
-        <fieldset>
-          <label class="choice">
-            <input type="radio" name="share-scope" value="all" bind:group={scope} />
-            All time
-          </label>
-          {#if !isAll}
-            <label class="choice">
-              <input type="radio" name="share-scope" value="current" bind:group={scope} />
-              Current range ({currentLabel}){moving ? ', as of today' : ''}
-            </label>
-          {/if}
-          {#if moving}
-            <label class="choice">
-              <input type="radio" name="share-scope" value="moving" bind:group={scope} />
-              {currentLabel}, keeps moving
-            </label>
-          {/if}
-        </fieldset>
+{#if $shareOpen}
+  <div
+    class="panel side-panel"
+    role="dialog"
+    aria-label="Share links"
+    tabindex="-1"
+    {@attach sidePanel(shareOpen, 'share')}
+  >
+    {#if loaded && shares.length === 0}
+      <p class="muted">No active links</p>
+    {/if}
+    {#if shares.length > 0}
+      <ul>
+        {#each shares as s (s.share_token)}
+          <li>
+            <div class="info">
+              <span class="name">{s.label ?? 'Untitled'}</span>
+              <span class="range">{rangeText(s)}{s.include_now_playing ? ' · now playing' : ''}</span>
+              <span class="link">{url(s)}</span>
+            </div>
+            <button type="button" onclick={() => copy(s)}>Copy</button>
+            <button type="button" class="ghost" onclick={() => revoke(s)}>Revoke</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <form onsubmit={create}>
+      <label>
+        <span>Label</span>
+        <input type="text" bind:value={label} maxlength="100" />
+      </label>
+      <fieldset>
         <label class="choice">
-          <input type="checkbox" bind:checked={includeNowPlaying} />
-          Include now playing
+          <input type="radio" name="share-scope" value="all" bind:group={scope} />
+          All time
         </label>
-        <button type="submit" disabled={busy}>Create</button>
-      </form>
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {/if}
-    </div>
-  {/if}
-</div>
+        {#if !isAll}
+          <label class="choice">
+            <input type="radio" name="share-scope" value="current" bind:group={scope} />
+            Current range ({currentLabel}){moving ? ', as of today' : ''}
+          </label>
+        {/if}
+        {#if moving}
+          <label class="choice">
+            <input type="radio" name="share-scope" value="moving" bind:group={scope} />
+            {currentLabel}, keeps moving
+          </label>
+        {/if}
+      </fieldset>
+      <label class="choice">
+        <input type="checkbox" bind:checked={includeNowPlaying} />
+        Include now playing
+      </label>
+      <button type="submit" disabled={busy}>Create</button>
+    </form>
+    {#if error}
+      <p class="error" role="alert">{error}</p>
+    {/if}
+  </div>
+{/if}
 
 <style>
-  .share {
-    position: relative;
-  }
-  .share.folded {
-    display: contents;
-  }
   .panel {
-    position: fixed;
-    top: var(--bar-h);
-    right: clamp(1rem, 4vw, 2rem);
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    width: 22rem;
-    max-width: calc(100vw - 2rem);
-    max-height: calc(100dvh - var(--bar-h) - 1rem);
-    overflow-y: auto;
-    padding: 0.85rem;
-    background: var(--surface0);
-    border-radius: var(--r-sm);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    --panel-w: 22rem;
   }
   ul {
     list-style: none;

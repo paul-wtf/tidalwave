@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tidalwave redesign mockup</title>
+<style>
+@font-face { font-family: 'JBM'; src: url('../../../../frontend/node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2'), local('JetBrains Mono'); font-weight: 100 800; font-display: block; }
+:root {
+  --crust:#11111b; --mantle:#181825; --base:#1e1e2e; --surface0:#313244; --surface1:#45475a;
+  --overlay0:#6c7086; --overlay2:#9399b2; --subtext0:#a6adc8; --text:#cdd6f4;
+  --mauve:#cba6f7; --sky:#89dceb; --green:#a6e3a1; --red:#f38ba8; --ground:#0d0d15;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: #08080d; color: var(--text); font-family: 'JBM', ui-monospace, Menlo, monospace; font-size: 15.5px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+a { color: inherit; text-decoration: none; }
+img { display: block; }
+.dim { color: var(--overlay2); }
+.eyebrow { font-size: 11px; text-transform: lowercase; letter-spacing: .02em; color: var(--overlay2); }
+.up { color: var(--green); } .down { color: var(--red); } .flat { color: var(--subtext0); }
+
+.rv-bar { display: flex; align-items: center; gap: 18px; padding: 10px 24px; height: 52px; }
+.rv-bar b { font-size: 13px; font-weight: 600; color: var(--subtext0); white-space: nowrap; }
+.rv-hint { font-size: 12px; color: var(--overlay0); }
+.rv-view { padding: 0 24px 60px; }
+.fit { margin: 0 auto; }
+.rv-notes { max-width: 1440px; margin: 26px auto 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; align-items: start; font-size: 13.5px; line-height: 1.55; color: var(--subtext0); }
+.rv-notes h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mauve); font-weight: 600; }
+.rv-notes p { margin: 0 0 10px; }
+.rv-notes b { color: var(--text); font-weight: 600; }
+.rv-ask { max-width: 1440px; margin: 20px auto 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--subtext0); }
+.rv-pick { padding: 9px 14px; border-radius: 10px; background: var(--surface0); color: var(--text); font-size: 12.5px; font-weight: 600; }
+.rv-pick:hover { background: var(--surface1); }
+.rv-pick.sel { background: var(--mauve); color: var(--crust); }
+
+/* frame: rail on the left, time strip at the bottom */
+.stage { width: 1440px; position: relative; overflow: hidden; border-radius: 6px; box-shadow: 0 30px 80px -30px #000; background: var(--mantle); display: grid; grid-template-columns: 206px 1fr; grid-template-rows: 1fr 96px; padding: 10px 10px 0 0; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 21px; letter-spacing: -.02em; }
+.brand i { width: 11px; height: 11px; border-radius: 2px; background: var(--mauve); }
+.rail { grid-row: 1 / 3; display: flex; flex-direction: column; padding: 14px 14px 16px 20px; min-height: 0; }
+.rail .brand { margin: 4px 0 18px; }
+.field { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--surface0); font-size: 12px; color: var(--overlay2); margin-bottom: 18px; }
+.field kbd { font: inherit; font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--surface1); color: var(--subtext0); }
+.rail nav { display: flex; flex-direction: column; gap: 2px; }
+.rail nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; font-size: 13.5px; color: var(--subtext0); }
+.rail nav a i { width: 5px; height: 5px; border-radius: 1px; background: var(--surface1); }
+.rail nav a.on { background: var(--surface0); color: var(--text); } .rail nav a.on i { background: var(--mauve); }
+.rail .grp { margin: 20px 0 6px 10px; }
+.rail .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 10px; font-size: 13px; }
+.chip { height: 30px; padding: 0 11px; border-radius: 8px; background: var(--surface0); font-size: 12.5px; display: inline-flex; align-items: center; gap: 7px; }
+.vp { background: var(--ground); border-radius: 16px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; min-height: 0; }
+.vp::-webkit-scrollbar { display: none; }
+.cov { border-radius: 6px; object-fit: cover; background: var(--surface0); flex: none; }
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.eq i { width: 3px; border-radius: 1px; background: var(--mauve); transform-origin: bottom; height: 100%; animation: eq 900ms ease-in-out infinite alternate; }
+.eq i:nth-child(2) { animation-duration: 700ms; animation-delay: -300ms; } .eq i:nth-child(3) { animation-duration: 1100ms; animation-delay: -500ms; }
+@keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: #1e1e2ecc; gap: 2px; }
+.seg button { padding: 5px 11px; border-radius: 8px; font-size: 12px; color: var(--subtext0); }
+.seg button[aria-pressed=true] { background: var(--surface0); color: var(--text); }
+
+/* hero */
+.hero { position: relative; height: 452px; background: linear-gradient(var(--crust) 30%, #161626); }
+.hero svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero svg path { transition: d .35s cubic-bezier(.45,0,.55,1); }
+.head { position: absolute; top: 34px; left: 44px; z-index: 2; max-width: 640px; }
+.hero.flip .head { left: auto; right: 44px; text-align: right; }
+.big { font-size: 128px; font-weight: 800; letter-spacing: -.06em; line-height: 1; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.big small { font-size: 21px; font-weight: 500; letter-spacing: -.01em; color: var(--subtext0); margin-left: 12px; }
+.say { font-size: 21px; font-weight: 650; letter-spacing: -.025em; line-height: 1.3; margin-top: 2px; }
+.say em { font-style: normal; color: var(--mauve); }
+.line { font-size: 13.5px; color: var(--subtext0); margin-top: 8px; }
+.line b { color: var(--text); font-weight: 650; }
+.now { display: inline-flex; align-items: center; gap: 9px; margin-top: 12px; font-size: 12.5px; color: var(--subtext0); }
+.now b { color: var(--text); font-weight: 600; }
+.tools { position: absolute; top: 34px; right: 44px; z-index: 5; display: flex; gap: 8px; align-items: center; }
+.hero.flip .tools { right: auto; left: 44px; }
+.tools .chip { background: #1e1e2ecc; }
+.scrub { position: absolute; left: 0; right: 0; top: 150px; bottom: 0; z-index: 3; cursor: crosshair; }
+.hair { position: absolute; bottom: 30px; width: 1px; background: var(--overlay0); opacity: 0; pointer-events: none; }
+.tip { position: absolute; z-index: 4; padding: 8px 11px; border-radius: 10px; background: var(--surface0); font-size: 12px; line-height: 1.45; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, -100%); display: flex; gap: 10px; align-items: center; box-shadow: 0 8px 22px -8px #000; }
+.tip b { font-size: 14px; }
+
+/* body, no cards */
+.body { padding: 30px 44px 56px; display: flex; flex-direction: column; gap: 44px; }
+.body h3 { margin: 0 0 14px; font-size: 19px; letter-spacing: -.02em; display: flex; align-items: baseline; justify-content: space-between; }
+.body h3 a { font-size: 11px; font-weight: 400; color: var(--overlay2); letter-spacing: 0; }
+.shelf { display: grid; grid-template-columns: 738px 1fr; gap: 44px; }
+.wall { display: grid; grid-template-columns: repeat(6, 118px); grid-auto-rows: 118px; gap: 6px; }
+.tile { position: relative; border-radius: 10px; overflow: hidden; background: var(--surface0); }
+.tile img { width: 100%; height: 100%; object-fit: cover; }
+.tile .rk { position: absolute; top: 7px; left: 7px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: #11111be6; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+.tile .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 14px 11px; background: linear-gradient(transparent, #0b0b12e6 55%, #0b0b12f5); line-height: 1.3; }
+.tile .cap b { display: block; font-size: 16px; letter-spacing: -.02em; }
+.tile.t1 .cap b { font-size: 24px; }
+.tile .cap span { font-size: 11.5px; color: var(--subtext0); }
+.tile.s .cap { opacity: 0; padding: 20px 8px 7px; transition: opacity .2s; } .tile.s:hover .cap { opacity: 1; }
+.tile.s .cap b { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tile.s .cap span { font-size: 10px; }
+.lists { display: flex; flex-direction: column; gap: 30px; }
+.col ol { list-style: none; margin: 0; padding: 0; }
+.col li { display: flex; align-items: center; gap: 11px; padding: 5px 0; font-size: 14px; }
+.col li .rk { width: 12px; font-size: 11px; color: var(--overlay2); }
+.col li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col li .mb { width: 64px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--mauve) var(--w), var(--surface0) var(--w)); }
+.col li .ct { width: 30px; text-align: right; font-size: 12.5px; color: var(--subtext0); font-variant-numeric: tabular-nums; }
+.rhythm { display: grid; grid-template-columns: 200px 1fr 300px; gap: 44px; align-items: center; }
+.wd { display: flex; align-items: flex-end; gap: 6px; }
+.wd div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10px; color: var(--overlay2); height: 100%; justify-content: flex-end; }
+.wd i { width: 100%; border-radius: 4px 4px 0 0; background: var(--mauve); }
+.facts { font-size: 13.5px; color: var(--subtext0); display: flex; flex-direction: column; gap: 9px; }
+.facts b { color: var(--text); font-weight: 650; } .facts b.s { color: var(--mauve); }
+.tape { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; }
+.tape div { font-size: 10.5px; color: var(--overlay2); line-height: 1.3; min-width: 0; }
+.tape img { width: 100%; aspect-ratio: 1; border-radius: 8px; object-fit: cover; margin-bottom: 6px; }
+.tape b { display: block; color: var(--text); font-weight: 500; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* review tabs, pages */
+.rv-tabs { display: flex; gap: 6px; }
+.rv-tab { white-space: nowrap; padding: 7px 14px; border-radius: 8px; font-size: 13px; color: var(--subtext0); background: #14141d; }
+.rv-tab[aria-pressed=true] { background: var(--mauve); color: var(--crust); font-weight: 700; }
+.page { display: none; } .page.on { display: block; }
+.rail nav a { cursor: pointer; }
+.rail nav .sub { display: none; flex-direction: column; gap: 1px; margin: 2px 0 4px 25px; }
+.rail nav .sub.on { display: flex; }
+.rail nav .sub a { padding: 4px 10px; font-size: 12.5px; color: var(--overlay2); }
+.rail nav .sub a:hover { color: var(--text); }
+[data-go] { cursor: pointer; } [data-go]:hover .nm { color: var(--mauve); }
+
+/* calmer head for the other pages */
+.phead { position: relative; background: linear-gradient(var(--crust) 30%, #161626); }
+.phead svg.r { position: absolute; inset: 0; width: 100%; height: 100%; }
+.phead .head { max-width: 800px; }
+.phead .big { font-size: 104px; }
+.aside { position: absolute; top: 38px; right: 44px; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 10px 16px 10px 10px; border-radius: 12px; background: #1e1e2ed9; font-size: 12.5px; line-height: 1.35; color: var(--subtext0); }
+.aside b { display: block; color: var(--text); font-size: 14.5px; }
+.who { display: flex; gap: 24px; align-items: flex-end; }
+.who img { width: 136px; height: 136px; border-radius: 12px; object-fit: cover; }
+.name { font-size: 84px; font-weight: 800; letter-spacing: -.055em; line-height: 1; margin-top: 2px; white-space: nowrap; }
+.tags { display: flex; gap: 6px; margin-top: 12px; align-items: center; font-size: 12px; color: var(--overlay2); }
+.tags a { padding: 3px 9px; border-radius: 8px; background: #1e1e2ecc; color: var(--subtext0); white-space: nowrap; }
+.tags span { margin-left: 10px; white-space: nowrap; }
+#p-artist .head { max-width: 1130px; }
+
+.chapter { display: flex; flex-direction: column; gap: 30px; }
+.chap { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -.04em; line-height: 1; display: flex; align-items: baseline; gap: 14px; }
+.chap span { font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--overlay2); }
+.two { display: grid; grid-template-columns: 1.35fr 1fr; gap: 44px; }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px; }
+.sub-h { margin: 0 0 12px; font-size: 15px; font-weight: 650; letter-spacing: -.01em; display: flex; justify-content: space-between; align-items: baseline; }
+.sub-h small { font-size: 11px; font-weight: 400; color: var(--overlay2); }
+.bars-h { list-style: none; margin: 0; padding: 0; }
+.bars-h li > span:first-child { white-space: nowrap; }
+.bars-h li { display: grid; grid-template-columns: 150px 1fr 36px; gap: 12px; align-items: center; font-size: 13.5px; padding: 5px 0; }
+.bars-h i { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--mauve) var(--w), var(--surface0) var(--w)); }
+.bars-h span:last-child { text-align: right; font-size: 12.5px; color: var(--subtext0); }
+.dec { display: flex; align-items: flex-end; gap: 8px; height: 172px; }
+.dec div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; height: 100%; font-size: 10.5px; color: var(--overlay2); }
+.dec i { width: 100%; border-radius: 4px 4px 0 0; background: var(--mauve); }
+.kv { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; margin-bottom: 18px; }
+.kv b { display: block; font-size: 26px; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; }
+.kv span { font-size: 11px; color: var(--subtext0); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; gap: 12px; align-items: center; padding: 6px 0; font-size: 13.5px; }
+.rows li span { flex: 1; min-width: 0; } .rows small { display: block; color: var(--overlay2); font-size: 11.5px; }
+.rows time { font-size: 11.5px; color: var(--overlay2); white-space: nowrap; }
+.mile { position: relative; height: 8px; border-radius: 4px; background: var(--surface0); margin: 40px 0 16px; }
+.mile i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--mauve); }
+.mile em { position: absolute; top: -30px; transform: translateX(-50%); font-style: normal; font-size: 11px; color: var(--overlay2); white-space: nowrap; }
+.mile em::after { content: ''; position: absolute; left: 50%; top: 22px; width: 1px; height: 16px; background: var(--overlay0); }
+.news { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; }
+.news div { font-size: 11.5px; color: var(--overlay2); line-height: 1.35; min-width: 0; }
+.news img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
+.news b { display: block; color: var(--text); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend { display: flex; gap: 14px; margin-top: 8px; font-size: 11px; color: var(--overlay2); }
+.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.onealbum { display: grid; grid-template-columns: 236px 1fr; gap: 24px; align-items: start; }
+.onealbum .tile { height: 236px; }
+
+/* time strip */
+.readout { white-space: nowrap; }
+.tide { display: grid; grid-template-columns: auto 1fr 232px; gap: 20px; align-items: center; padding: 0 8px 0 18px; }
+.track { display: flex; flex-direction: column; min-width: 0; }
+.mini { position: relative; height: 18px; cursor: pointer; touch-action: none; user-select: none; }
+.mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.years { position: absolute; inset: 0; font-size: 9.5px; line-height: 18px; color: var(--overlay2); pointer-events: none; }
+.years span { position: absolute; top: 0; padding-left: 5px; box-shadow: inset 1px 0 0 var(--surface1); }
+.bracket { position: absolute; top: 0; bottom: 0; border-radius: 4px 4px 0 0; background: #cba6f71f; box-shadow: inset 0 0 0 1px #cba6f780; pointer-events: none; }
+.funnel { display: block; width: 100%; height: 7px; }
+.months span.y { color: var(--subtext0); }
+
+.phones { display: flex; gap: 40px; justify-content: center; align-items: flex-start; max-width: 1440px; margin: 0 auto; }
+.phone { width: 390px; height: 800px; flex: none; border-radius: 30px; background: var(--mantle); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 30px 80px -30px #000, 0 0 0 1px #1e1e2e; }
+.pbar { height: 54px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px 0 18px; }
+.pbar .brand { font-size: 17px; }
+.pvp { flex: 1; min-height: 0; margin: 0 6px; border-radius: 16px; background: var(--ground); overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.pvp::-webkit-scrollbar, .phone .tape::-webkit-scrollbar { display: none; }
+.phd { padding: 20px 18px 0; background: linear-gradient(var(--crust) 30%, #161626); }
+.phd .big { font-size: 84px; } .phd .big small { font-size: 16px; margin-left: 8px; }
+.phd .say { font-size: 17px; } .phd .line { font-size: 12px; }
+.phd svg { display: block; width: calc(100% + 36px); height: 180px; margin: 6px -18px 0; }
+.body.pbody { padding: 22px 18px 40px; gap: 32px; }
+.phone .wall { grid-template-columns: repeat(3, 1fr); grid-auto-rows: 110px; }
+.phone .tile.t1 .cap b { font-size: 18px; }
+.prh { display: grid; grid-template-columns: 150px 1fr; gap: 20px; align-items: center; }
+.phone .tape { display: flex; overflow-x: auto; scrollbar-width: none; margin-right: -18px; }
+.phone .tape div { flex: 0 0 92px; }
+.ptide { flex: none; padding: 6px 14px 12px; }
+.prow { display: flex; align-items: center; justify-content: space-between; height: 34px; }
+.ptide .readout b { font-size: 12px; } .ptide .readout span { display: none; }
+.ptide .presets button { padding: 5px 8px; }
+.pvp.sheet { padding: 16px 14px; }
+.pnav { display: flex; flex-direction: column; gap: 2px; }
+.pnav.cols { display: grid; grid-template-columns: 1fr 1fr; }
+.pnav a { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 10px; font-size: 14.5px; color: var(--subtext0); }
+.pnav a i { width: 5px; height: 5px; border-radius: 1px; background: var(--surface1); }
+.pnav a.on { background: var(--surface0); color: var(--text); } .pnav a.on i { background: var(--mauve); }
+.pfoot { display: flex; align-items: center; gap: 14px; margin-top: 22px; padding: 0 12px; font-size: 14px; }
+.pnotes { width: 400px; padding-top: 6px; font-size: 13.5px; line-height: 1.55; color: var(--subtext0); }
+.pnotes h4 { margin: 18px 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mauve); font-weight: 600; }
+.pnotes h4:first-child { margin-top: 0; }
+.pnotes p { margin: 0 0 10px; }
+.presets { display: flex; gap: 3px; }
+.presets button { padding: 5px 9px; border-radius: 8px; font-size: 12px; color: var(--subtext0); }
+.presets button[aria-pressed=true] { background: var(--surface0); color: var(--text); }
+.strip { position: relative; height: 56px; user-select: none; touch-action: none; }
+.strip svg { position: absolute; left: 0; top: 2px; width: 100%; height: 36px; }
+.months { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; font-size: 10px; color: var(--overlay0); }
+.months span { position: absolute; top: 0; }
+.win { position: absolute; top: 0; height: 42px; border-radius: 8px; background: #cba6f71f; box-shadow: inset 0 0 0 1.5px var(--mauve); cursor: grab; }
+.win::before, .win::after { content: ''; position: absolute; top: 12px; width: 3px; height: 18px; border-radius: 2px; background: var(--mauve); }
+.win::before { left: 5px; } .win::after { right: 5px; }
+.readout { text-align: right; font-size: 12px; line-height: 1.4; color: var(--subtext0); }
+.readout b { display: block; color: var(--text); font-size: 13.5px; }
+</style>
+</head>
+<body>
+
+<div class="rv-bar">
+  <b>tidalwave redesign mockup · time strip and phone</b>
+  <div class="rv-tabs">
+    <button class="rv-tab" data-v="desk">Time strip over years</button>
+    <button class="rv-tab" data-v="phone">Phone</button>
+  </div>
+  <span class="rv-hint">Throwaway reference. Mock history starts in May 2021. Drag the window, click the year row, try “all”.</span>
+</div>
+
+<section class="rv-view" id="v-desk">
+  <div class="fit"><div class="stage" id="stage">
+    <aside class="rail">
+      <a class="brand"><i></i>tidalwave</a>
+      <span class="field">Search<kbd>/</kbd></span>
+      <nav>
+        <a class="on" data-nav="overview"><i></i>Overview</a><a data-nav="artist"><i></i>Artists</a><a><i></i>Tracks</a><a><i></i>Albums</a><a data-nav="insights"><i></i>Insights</a>
+        <div class="sub" id="insSub"><a data-ch="chTime">Time</a><a data-ch="chTaste">Taste</a><a data-ch="chMarks">Marks</a></div>
+        <a><i></i>Year</a><a><i></i>Compare</a><a><i></i>History</a>
+      </nav>
+      <div class="eyebrow grp">your data</div>
+      <nav><a><i></i>Import</a><a><i></i>Scrobbling</a><a><i></i>Spellings</a><a><i></i>Share links</a></nav>
+      <div class="foot"><span>paul</span><span class="chip" style="height:26px;padding:0 8px">☾</span></div>
+    </aside>
+
+    <div class="vp" id="vp">
+     <div class="page on" id="p-overview">
+      <div class="hero" id="hero">
+        <svg id="svg" viewBox="0 0 1224 452" preserveAspectRatio="none"></svg>
+        <div class="head">
+          <div class="eyebrow" id="eyebrow"></div>
+          <div class="big"><span id="num"></span><small id="unit"></small></div>
+          <div class="say" id="say"></div>
+          <div class="line" id="line"></div>
+          <div class="now"><img class="cov" id="nowImg" width="26" height="26" alt=""><span class="eq"><i></i><i></i><i></i></span><span>now playing <b id="now"></b></span></div>
+        </div>
+        <div class="tools">
+          <div class="seg" id="seg"><button data-m="listens" aria-pressed="true">songs</button><button data-m="time">time</button><button data-m="artists">artists</button></div>
+          <span class="chip">Share</span>
+        </div>
+        <div class="hair" id="hair"></div>
+        <div class="tip" id="tip"></div>
+        <div class="scrub" id="scrub"></div>
+      </div>
+
+      <div class="body">
+        <div class="shelf">
+          <div>
+            <h3>Top albums <a>view all →</a></h3>
+            <div class="wall" id="wall"></div>
+          </div>
+          <div class="lists">
+            <div class="col" id="artists"></div>
+            <div class="col" id="tracks"></div>
+          </div>
+        </div>
+        <div>
+          <h3>Rhythm</h3>
+          <div class="rhythm">
+            <div id="clock"></div>
+            <div><div class="eyebrow">by weekday</div><div class="wd" id="wd" style="height:120px;margin-top:10px"></div></div>
+            <div class="facts">
+              <span>Peak hour <b class="s">20:00</b> (Europe/Berlin)</span>
+              <span>Busiest weekday <b id="factWd"></b></span>
+              <span>Quietest stretch <b class="s">03:00 – 05:00</b></span>
+              <span>Current streak <b>12 days</b></span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <h3>Recent <a>view all →</a></h3>
+          <div class="tape" id="tape"></div>
+        </div>
+      </div>
+     </div>
+
+     <!-- ===================== Insights ===================== -->
+     <div class="page" id="p-insights">
+      <div class="phead" style="height:350px">
+        <svg class="r" id="insSvg" preserveAspectRatio="none"></svg>
+        <div class="head">
+          <div class="eyebrow" id="insEyebrow"></div>
+          <div class="big">12<small>days in a row</small></div>
+          <div class="say">Longest streak <em>41 days</em>. Busiest day <em>Aug 14</em>, 143 songs.</div>
+          <div class="line"><b>1,263</b> songs to go until 2,500 · longest session <b>3h 43m</b>, 61 songs</div>
+        </div>
+        <div class="aside"><img class="cov" id="otdImg" width="60" height="60" alt=""><div><span class="eyebrow">on this day · 2025</span><b>Mezzanine</b>Massive Attack · 9 songs</div></div>
+      </div>
+      <div class="body">
+        <div class="chapter" id="chTime">
+          <h2 class="chap">Time <span>when you listen</span></h2>
+          <div>
+            <h4 class="sub-h">Day by day <small>one year up to the selected range · bright cells lie inside it</small></h4>
+            <div id="heat"></div>
+          </div>
+          <div class="two">
+            <div><h4 class="sub-h">By weekday and hour <small>Europe/Berlin</small></h4><div id="grid24"></div></div>
+            <div>
+              <h4 class="sub-h">Sessions</h4>
+              <div class="kv"><div><b>12</b><span>sessions</span></div><div><b>34.5 min</b><span>average length</span></div><div><b>8.2</b><span>tracks per session</span></div></div>
+              <ul class="rows">
+                <li><span>Usually starts with <b>Storm</b><small>Godspeed You! Black Emperor · opened 4 sessions</small></span></li>
+                <li><span>On repeat: <b>Nightcall</b><small>Kavinsky · 3 times in a row on Dec 20</small></span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div class="chapter" id="chTaste">
+          <h2 class="chap">Taste <span>what you listen to</span></h2>
+          <div class="three">
+            <div><h4 class="sub-h">Genres <small>tags for 8 of 10 artists</small></h4><ul class="bars-h" id="genres"></ul></div>
+            <div><h4 class="sub-h">By release decade</h4><div class="dec" id="decades"></div></div>
+            <div><h4 class="sub-h">Taste over time <small>monthly</small></h4><div id="evo"></div></div>
+          </div>
+          <div><h4 class="sub-h">New this range <small>6 artists you had not played before</small></h4><div class="news" id="news"></div></div>
+        </div>
+        <div class="chapter" id="chMarks">
+          <h2 class="chap">Marks <span>what you reached</span></h2>
+          <div class="two">
+            <div>
+              <h4 class="sub-h">Milestones</h4>
+              <div class="mile"><i style="width:49.5%"></i><em style="left:20%">500 · Mar 9</em><em style="left:40%">1,000 · Oct 2</em><em style="left:100%;transform:translateX(-100%)">2,500</em></div>
+              <ul class="rows"><li><img class="cov" id="mileImg" width="36" height="36" alt=""><span>Song number 1,000 was <b>Aerodynamic</b><small>Daft Punk · Oct 2, 2026</small></span></li></ul>
+            </div>
+            <div><h4 class="sub-h">Albums played through <small>3 in this range</small></h4><ul class="rows" id="runs"></ul></div>
+          </div>
+        </div>
+      </div>
+     </div>
+
+     <!-- ===================== Artist ===================== -->
+     <div class="page" id="p-artist">
+      <div class="phead" style="height:372px">
+        <svg class="r" id="artSvg" preserveAspectRatio="none"></svg>
+        <div class="head">
+          <div class="who">
+            <img id="artImg" alt="">
+            <div>
+              <div class="eyebrow" id="artEyebrow"></div>
+              <div class="name">Daft Punk</div>
+              <div class="say"><em id="artPlays"></em> plays, <span id="artTime"></span> listened. Number 1 in this range.</div>
+            </div>
+          </div>
+          <div class="tags"><a>electronic</a><a>french house</a><a>disco</a><span>first heard Mar 3, 2024 · last heard today</span><span>open in Tidal · Spotify · Apple Music · YouTube Music · Deezer</span></div>
+        </div>
+      </div>
+      <div class="body">
+        <div class="shelf" style="grid-template-columns:1fr 1fr">
+          <div class="col" id="artTracks"></div>
+          <div>
+            <h3>Top albums</h3>
+            <div class="onealbum">
+              <div class="tile t1"><img id="artAlbum" alt=""><span class="rk">1</span><div class="cap"><b style="font-size:20px">Discovery</b><span>297 plays</span></div></div>
+              <ul class="rows">
+                <li><span><b>Discovery</b><small>2001 · 14 tracks · played through 2 times</small></span><time>297</time></li>
+                <li><span><b>Random Access Memories</b><small>2013 · 13 tracks</small></span><time>88</time></li>
+                <li><span><b>Homework</b><small>1997 · 16 tracks</small></span><time>27</time></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div>
+          <h3>Rhythm</h3>
+          <div class="rhythm">
+            <div id="artClock"></div>
+            <div><div class="eyebrow">by weekday</div><div class="wd" id="artWd" style="height:120px;margin-top:10px"></div></div>
+            <div class="facts"><span>Peak hour <b class="s">20:00</b> (Europe/Berlin)</span><span>Mostly on <b>Saturdays</b></span><span>Longest run <b>9 songs</b> in a row</span></div>
+          </div>
+        </div>
+        <div><h3>Recent <a>view all →</a></h3><div class="tape" id="artTape"></div></div>
+      </div>
+     </div>
+    </div>
+
+    <div class="tide" id="tide">
+      <div class="presets"><button data-n="7">7d</button><button data-n="30">30d</button><button data-n="90">90d</button><button data-n="365">1y</button><button data-n="all">all</button></div>
+      <div class="track">
+        <div class="mini"><svg preserveAspectRatio="none"></svg><div class="years"></div><div class="bracket"></div></div>
+        <div class="strip"><svg preserveAspectRatio="none"></svg><div class="months"></div><div class="win"></div></div>
+      </div>
+      <div class="readout"><b></b><span></span></div>
+    </div>
+  </div></div>
+
+</section>
+
+<section class="rv-view" id="v-phone" hidden>
+  <div class="phones">
+    <div class="phone">
+      <div class="pbar"><a class="brand"><i></i>tidalwave</a><span class="chip" style="margin-left:auto">Search</span><span class="chip">Overview ▾</span></div>
+      <div class="pvp">
+        <div class="phd">
+          <div class="eyebrow" id="phEyebrow"></div>
+          <div class="big"><span id="phNum"></span><small id="phUnit"></small></div>
+          <div class="say" id="phSay"></div>
+          <div class="line" id="phLine"></div>
+          <div class="seg" style="margin-top:12px"><button data-m="listens" aria-pressed="true">songs</button><button data-m="time">time</button><button data-m="artists">artists</button></div>
+          <svg id="phSvg" viewBox="0 0 378 180" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="body pbody">
+          <div class="now" style="margin:0"><img class="cov" id="phNowImg" width="34" height="34" alt=""><span class="eq"><i></i><i></i><i></i></span><span>now playing <b id="phNow"></b></span></div>
+          <div><h3>Top albums <a>view all →</a></h3><div class="wall" id="phWall"></div></div>
+          <div class="col" id="phArtists"></div>
+          <div class="col" id="phTracks"></div>
+          <div><h3>Rhythm</h3><div class="prh"><div id="phClock"></div><div><div class="eyebrow">by weekday</div><div class="wd" id="phWd" style="height:104px;margin-top:8px"></div></div></div></div>
+          <div><h3>Recent <a>view all →</a></h3><div class="tape" id="phTape"></div></div>
+        </div>
+      </div>
+      <div class="ptide" id="ptide1">
+        <div class="prow"><div class="presets"><button data-n="7">7d</button><button data-n="30">30d</button><button data-n="90">90d</button><button data-n="365">1y</button><button data-n="all">all</button></div><div class="readout"><b></b><span></span></div></div>
+        <div class="mini"><svg preserveAspectRatio="none"></svg><div class="years"></div><div class="bracket"></div></div>
+        <div class="strip"><svg preserveAspectRatio="none"></svg><div class="months"></div><div class="win"></div></div>
+      </div>
+    </div>
+
+    <div class="phone">
+      <div class="pbar"><a class="brand"><i></i>tidalwave</a><span class="chip" style="margin-left:auto;background:var(--mauve);color:var(--crust);font-weight:700">Overview ▴</span></div>
+      <div class="pvp sheet">
+        <span class="field">Search artists, albums, tracks</span>
+        <nav class="pnav">
+          <a class="on"><i></i>Overview</a><a><i></i>Artists</a><a><i></i>Tracks</a><a><i></i>Albums</a><a><i></i>Insights</a><a><i></i>Year</a><a><i></i>Compare</a><a><i></i>History</a>
+        </nav>
+        <div class="eyebrow" style="margin:18px 0 6px 12px">your data</div>
+        <nav class="pnav cols"><a><i></i>Import</a><a><i></i>Scrobbling</a><a><i></i>Spellings</a><a><i></i>Share links</a></nav>
+        <div class="pfoot"><span>paul</span><span class="dim">Log out</span><span class="chip" style="margin-left:auto">☾</span></div>
+      </div>
+      <div class="ptide" id="ptide2">
+        <div class="prow"><div class="presets"><button data-n="7">7d</button><button data-n="30">30d</button><button data-n="90">90d</button><button data-n="365">1y</button><button data-n="all">all</button></div><div class="readout"><b></b><span></span></div></div>
+        <div class="mini"><svg preserveAspectRatio="none"></svg><div class="years"></div><div class="bracket"></div></div>
+        <div class="strip"><svg preserveAspectRatio="none"></svg><div class="months"></div><div class="win"></div></div>
+      </div>
+    </div>
+
+    <div class="pnotes">
+      <h4>Left: page</h4>
+      <p>Top bar, stacked head, body in one column, time strip at the bottom. Scroll inside the phone and drag the strip.</p>
+      <h4>Right: navigation sheet</h4>
+      <p>What a tap on the section chip in the top bar opens.</p>
+    </div>
+  </div>
+</section>
+
+<script src="mockdata.js"></script>
+<script>
+(function placeholders() {
+  const M = window.MOCK, hue = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const art = (label) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${hue(label)} 28% 26%)"/><text x="50" y="60" text-anchor="middle" font-family="monospace" font-size="30" font-weight="700" fill="#cdd6f4">${label.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).slice(0, 2).map((w) => w[0] ?? '').join('').toUpperCase()}</text></svg>`);
+  [M.artists, M.albums, M.tracks, M.recent].forEach((rows) => rows.forEach((r) => (r.img = art(r.name || r.track))));
+  M.now.img = art(M.now.track);
+})();
+</script>
+<script>
+(function sixYears() {
+  const M = window.MOCK, n = M.listens.length, f = [0.3, 0.55, 0.75, 1.2, 0.85];
+  const w = (i) => { const x = Math.sin(i * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const L = [], S = [], A = [];
+  f.forEach((k, y) => {
+    for (let i = 0; i < n; i++) {
+      const j = (i + y * 97) % n, m = k * (0.7 + 0.6 * w(y * 400 + i));
+      L.push(Math.round(M.listens[j] * m)); S.push(Math.round(M.seconds[j] * m)); A.push(Math.round(M.artistsPerDay[j] * Math.min(1, m)));
+    }
+  });
+  const cut = 151;
+  M.listens = L.concat(M.listens).slice(cut); M.seconds = S.concat(M.seconds).slice(cut); M.artistsPerDay = A.concat(M.artistsPerDay).slice(cut);
+  M.start = new Date(Date.parse(M.start + 'T00:00:00Z') - (f.length * n - cut) * 86400000).toISOString().slice(0, 10);
+})();
+</script>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const M = window.MOCK, N = M.listens.length, DAY = 86400000, t0 = Date.parse(M.start + 'T00:00:00Z');
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const dur = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
+const day = (i, opt = { month: 'short', day: 'numeric' }) => new Date(t0 + i * DAY).toLocaleDateString('en-US', { timeZone: 'UTC', ...opt });
+const yr = (i) => new Date(t0 + i * DAY).getUTCFullYear();
+const span = (a, b) => { const ya = yr(a), yb = yr(b); return ya !== yb ? `${day(a)}, ${ya} – ${day(b)}, ${yb}` : ya !== yr(N - 1) ? `${day(a)} – ${day(b)}, ${ya}` : `${day(a)} – ${day(b)}`; };
+const sum = (a) => a.reduce((s, v) => s + v, 0);
+const smooth = (a, w) => a.map((_, i) => { let s = 0, c = 0; for (let j = -w; j <= w; j++) { const v = a[i + j]; if (v != null) { const k = w + 1 - Math.abs(j); s += v * k; c += k; } } return s / c; });
+const poly = (pts) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+const WD = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+
+function fit() {
+  const z = Math.min(1, (innerWidth - 48) / 1440), st = $('#stage');
+  st.style.zoom = z; st.parentElement.style.width = 1440 * z + 'px';
+  st.style.height = Math.max(620, (innerHeight - 66) / z) + 'px';
+}
+addEventListener('resize', () => { fit(); draw(true); }); fit();
+document.querySelectorAll('.rv-pick').forEach((b) => (b.onclick = () => b.classList.toggle('sel')));
+
+const S = { start: N - 30, len: 30, metric: 'listens', flip: false };
+const G = { W: 1224, H: 452, floor: 424, swing: 252 };
+const SRC = { listens: M.listens, time: M.seconds, artists: M.artistsPerDay };
+
+function bucket(src, start, len, step) {
+  if (start < 0) return null;
+  const out = [];
+  for (let i = 0; i < len; i += step) out.push(sum(src.slice(start + i, Math.min(start + len, start + i + step))) / (S.metric === 'artists' ? Math.min(step, len - i) : 1));
+  return out;
+}
+
+const V = { start: 0, len: 0 };
+function view() {
+  const len = Math.min(N, Math.max(84, S.len * 12));
+  if (len !== V.len) { V.len = len; V.start = S.start + S.len / 2 - len / 2; }
+  V.start = Math.round(Math.max(0, Math.min(N - V.len, Math.min(S.start, Math.max(S.start + S.len - V.len, V.start)))));
+}
+
+function draw(settle) {
+  view();
+  const { start, len, metric } = S, src = SRC[metric], step = Math.ceil(len / 60);
+  const tick = len > 400 ? (i) => day(i, { month: 'short', year: 'numeric' }) : day;
+  const cur = bucket(src, start, len, step), prev = bucket(src, start - len, len, step), prev2 = bucket(src, start - 2 * len, len, step);
+  const max = Math.max(...cur, ...(prev ?? [0])) || 1, n = cur.length;
+  const ridge = (vals, base, swing, sm) => smooth(vals, sm).map((v, i) => [(i * G.W) / (vals.length - 1), base - (swing * v) / max]);
+  const p0 = ridge(cur, G.floor, G.swing, 0), close = ` L${G.W},${G.H} L0,${G.H} Z`;
+  const pk = cur.indexOf(Math.max(...cur)), [px, py] = p0[pk];
+  if (settle) S.flip = pk / (n - 1) < 0.5;
+  $('#hero').classList.toggle('flip', S.flip);
+  const fmtV = metric === 'time' ? dur : fmt, unit = { listens: 'songs', time: 'listened', artists: 'artists' }[metric];
+  const side = px > G.W - 280 ? -1 : 1, anchor = side < 0 ? 'end' : 'start';
+  const pkDay = start + pk * step;
+  const pkLabel = step === 1 ? day(pkDay, { weekday: 'short', month: 'short', day: 'numeric' }) : span(pkDay, Math.min(start + len, pkDay + step) - 1);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => { const i = Math.round(f * (n - 1)); return `<text x="${Math.min(G.W - 34, Math.max(30, p0[i][0]))}" y="${G.H - 12}" text-anchor="middle" font-size="11" fill="#9399b2">${tick(start + i * step)}</text>`; }).join('');
+  const back = (vals, base, swing, sm, fill, op) => vals ? `<path d="${poly(ridge(vals, base, swing, sm))}${close}" fill="${fill}" opacity="${op}"/>` : '';
+  let prevLabel = '';
+  if (prev) { const p1 = ridge(prev, 398, 190, 1), [ex, ey] = p1[S.flip ? n - 1 : 0]; if (ey > 375) prevLabel = `<text x="${ex + (S.flip ? -14 : 14)}" y="${ey - 9}" text-anchor="${S.flip ? 'end' : 'start'}" font-size="11" fill="#6c7086">previous ${len} days</text>`; }
+  $('#svg').innerHTML = `
+    <circle cx="${px}" cy="${py - 70}" r="54" fill="#cba6f7" opacity=".07"/>
+    <circle cx="${px}" cy="${py - 70}" r="22" fill="#cba6f7" opacity=".92"/>
+    <text x="${px + side * 38}" y="${py - 75}" text-anchor="${anchor}" font-size="12" fill="#cdd6f4" font-weight="600">${pkLabel}</text>
+    <text x="${px + side * 38}" y="${py - 58}" text-anchor="${anchor}" font-size="11" fill="#9399b2">${step === 1 ? 'busiest day' : 'busiest stretch'} · ${fmtV(cur[pk])}${metric === 'time' ? '' : ' ' + unit}</text>
+    ${back(prev2, 362, 140, 2, '#21263c', 0.85)}
+    ${back(prev, 398, 190, 1, '#1b2031', 1)}
+    ${prevLabel}
+    <path d="${poly(p0)}${close}" fill="#0d0d15"/>
+    <path d="${poly(p0)}" fill="none" stroke="#cba6f7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    ${ticks}
+    <circle id="dot" r="5" fill="#cdd6f4" stroke="#11111b" stroke-width="2" opacity="0"/>`;
+
+  const L = M.listens.slice(start, start + len), total = sum(L), secs = sum(M.seconds.slice(start, start + len));
+  const before = start - len >= 0 ? sum(M.listens.slice(start - len, start)) : 0;
+  const d = before ? Math.round(((total - before) / before) * 100) : null;
+  const dt = d == null ? '' : ` · <span class="${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${d > 0 ? '+' + d : d < 0 ? '−' + -d : '±0'} % vs. previous</span>`;
+  const artists = Math.round(95 * Math.sqrt(len / 30) * (0.5 + (0.5 * total) / len / 38.5)), albums = Math.round(artists * 1.305);
+  const byWd = new Array(7).fill(0); L.forEach((v, i) => (byWd[new Date(t0 + (start + i) * DAY).getUTCDay()] += v));
+  const topWd = byWd.indexOf(Math.max(...byWd)), top = M.artists[Math.floor((N - len - start) / 23) % 5].name;
+  const tot = { listens: fmt(total), time: dur(secs), artists: fmt(artists) };
+  $('#eyebrow').textContent = `${span(start, start + len - 1)} · ${fmt(len)} days`;
+  $('#num').textContent = tot[metric]; $('#unit').textContent = unit;
+  $('#say').innerHTML = `Mostly ${WD[topWd]}, around <em>8 pm</em>. Mostly <em>${top}</em>.`;
+  const parts = { listens: `<b>${tot.listens}</b> songs`, time: `<b>${tot.time}</b> listened`, artists: `<b>${tot.artists}</b> artists` };
+  $('#line').innerHTML = Object.keys(parts).filter((k) => k !== metric).map((k) => parts[k]).join(' · ') + ` · <b>${fmt(albums)}</b> albums${dt}`;
+  $('#factWd').textContent = `${WD[topWd].slice(0, -1)}, ${fmt(byWd[topWd])} songs`;
+  const order = [1, 2, 3, 4, 5, 6, 0], wmax = Math.max(...byWd) || 1;
+  $('#wd').innerHTML = order.map((k, i) => `<div><i style="height:${(byWd[k] / wmax) * 100}%"></i>${'MTWTFSS'[i]}</div>`).join('');
+  tides.forEach((t) => t());
+  const PW = 378, PH = 180, pr = (vals, base, swing, sm) => smooth(vals, sm).map((v, i) => [(i * PW) / (vals.length - 1), base - (swing * v) / max]);
+  const q0 = pr(cur, PH - 22, 96, 0), [qx, qy] = q0[pk], pc = ` L${PW},${PH} L0,${PH} Z`, qs = qx > PW / 2 ? -1 : 1;
+  $('#phSvg').innerHTML = `
+    <circle cx="${qx}" cy="${qy - 34}" r="30" fill="#cba6f7" opacity=".07"/><circle cx="${qx}" cy="${qy - 34}" r="12" fill="#cba6f7" opacity=".92"/>
+    <text x="${qx + qs * 22}" y="${qy - 30}" text-anchor="${qs < 0 ? 'end' : 'start'}" font-size="10.5" fill="#cdd6f4" font-weight="600">${pkLabel}</text>
+    ${prev ? `<path d="${poly(pr(prev, PH - 34, 72, 1))}${pc}" fill="#1b2031"/>` : ''}
+    <path d="${poly(q0)}${pc}" fill="#0d0d15"/><path d="${poly(q0)}" fill="none" stroke="#cba6f7" stroke-width="2" stroke-linejoin="round"/>
+    <text x="8" y="${PH - 6}" font-size="10" fill="#9399b2">${tick(start)}</text><text x="${PW - 8}" y="${PH - 6}" text-anchor="end" font-size="10" fill="#9399b2">${tick(start + len - 1)}</text>`;
+  $('#phEyebrow').textContent = $('#eyebrow').textContent; $('#phNum').textContent = tot[metric]; $('#phUnit').textContent = unit;
+  $('#phSay').innerHTML = $('#say').innerHTML; $('#phLine').innerHTML = $('#line').innerHTML; $('#phWd').innerHTML = $('#wd').innerHTML;
+  S.pts = p0; S.cur = cur; S.step = step; S.fmtV = fmtV; S.unit = metric === 'time' ? '' : ' ' + unit;
+  if (typeof others === 'function' && S.ready) others();
+}
+
+document.querySelectorAll('.seg').forEach((seg) => (seg.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.metric = b.dataset.m; document.querySelectorAll('.seg button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.m === S.metric))); draw(true); }));
+$('#scrub').onpointermove = (e) => {
+  const r = $('#hero').getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, n = S.pts.length;
+  const i = Math.max(0, Math.min(n - 1, Math.round(fx * (n - 1)))), [x, y] = S.pts[i], al = M.albums[(S.start + i * 7) % M.albums.length];
+  $('#hair').style.cssText = `left:${x}px;opacity:.6;top:${y}px`;
+  const dot = $('#dot'); dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('opacity', 1);
+  const d0 = S.start + i * S.step, label = S.step === 1 ? day(d0, { weekday: 'short', month: 'short', day: 'numeric' }) : `${day(d0)} – ${day(Math.min(S.start + S.len, d0 + S.step) - 1)}`;
+  $('#tip').innerHTML = `<img class="cov" src="${al.img}" width="38" height="38" alt=""><span><span class="dim">${label}</span><br><b>${S.fmtV(S.cur[i])}</b>${S.unit} · mostly ${al.artist}</span>`;
+  $('#tip').style.cssText = `left:${Math.max(150, Math.min(G.W - 150, x))}px;top:${y - 16}px;opacity:1`;
+};
+$('#scrub').onpointerleave = () => { $('#hair').style.opacity = 0; $('#tip').style.opacity = 0; $('#dot').setAttribute('opacity', 0); };
+
+const gmax = Math.max(...smooth(M.listens, 2)), mon = (dt) => dt.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' });
+const tides = [...document.querySelectorAll('.tide, .ptide')].map((root) => {
+  const mini = $('.mini', root), strip = $('.strip', root), win = $('.win', root), br = $('.bracket', root), W = 1000;
+  mini.insertAdjacentHTML('afterend', '<svg class="funnel" viewBox="0 0 1000 7" preserveAspectRatio="none"><polygon fill="#cba6f71f"/></svg>');
+  const fun = $('.funnel polygon', root);
+  const area = (svg, from, len, H, fill, sm) => {
+    const step = Math.max(1, Math.ceil(len / 300)), vals = [];
+    for (let i = 0; i < len; i += step) vals.push(sum(M.listens.slice(from + i, from + Math.min(len, i + step))) / Math.min(step, len - i));
+    const pts = smooth(vals, sm).map((v, i) => [(i * W) / (vals.length - 1), H - 1 - Math.min(1, v / gmax) * (H - 3)]);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = `<path d="${poly(pts)} L${W},${H} L0,${H} Z" fill="${fill}"/>`;
+  };
+  area($('svg', mini), 0, N, 18, '#313244', 2);
+  let ys = `<span style="left:0">${yr(0)}</span>`;
+  for (let i = 1; i < N; i++) { const dt = new Date(t0 + i * DAY); if (dt.getUTCMonth() === 0 && dt.getUTCDate() === 1) ys += `<span style="left:${(i / N) * 100}%">${dt.getUTCFullYear()}</span>`; }
+  $('.years', root).innerHTML = ys;
+  let key = '';
+  const paintStrip = () => {
+    const k = V.start + ':' + V.len; if (k === key) return; key = k;
+    area($('svg', strip), V.start, V.len, 36, '#45475a', V.len <= 120 ? 1 : 2);
+    let m = '';
+    for (let i = 0; i < V.len; i++) {
+      const dt = new Date(t0 + (V.start + i) * DAY), d = dt.getUTCDate(), mo = dt.getUTCMonth(), jan = d === 1 && mo === 0; let t = '';
+      if (V.len <= 120) { if (d === 1 || d === 15) t = day(V.start + i); }
+      else if (jan) t = String(dt.getUTCFullYear());
+      else if (d === 1 && (V.len <= 400 || (V.len <= 1200 && mo % 3 === 0))) t = mon(dt);
+      if (t) m += `<span${jan && V.len > 120 ? ' class="y"' : ''} style="left:${(i / V.len) * 100}%">${t}</span>`;
+    }
+    $('.months', root).innerHTML = m;
+  };
+  const dayAt = (x) => { const r = strip.getBoundingClientRect(); return V.start + ((x - r.left) / r.width) * V.len; };
+  const clamp = (v) => Math.max(0, Math.min(N - S.len, Math.round(v)));
+  const inView = (v) => Math.max(V.start, Math.min(V.start + V.len - S.len, clamp(v)));
+  let grab = null, held = false;
+  const pan = () => {
+    if (!grab) return;
+    const r = strip.getBoundingClientRect(), dir = grab.x < r.left + 18 ? -1 : grab.x > r.right - 18 ? 1 : 0;
+    if (dir && V.len < N) { const v = Math.max(0, Math.min(N - V.len, V.start + dir * Math.max(1, Math.round(V.len / 90)))); if (v !== V.start) { V.start = v; S.start = inView(dayAt(grab.x) - grab.off); draw(false); } }
+    requestAnimationFrame(pan);
+  };
+  win.onpointerdown = (e) => { grab = { x: e.clientX, off: dayAt(e.clientX) - S.start }; win.setPointerCapture(e.pointerId); win.style.cursor = 'grabbing'; e.stopPropagation(); requestAnimationFrame(pan); };
+  win.onpointermove = (e) => { if (!grab) return; grab.x = e.clientX; S.start = inView(dayAt(e.clientX) - grab.off); draw(false); };
+  win.onpointerup = win.onpointercancel = () => { grab = null; win.style.cursor = 'grab'; draw(true); };
+  strip.onpointerdown = (e) => { S.start = clamp(dayAt(e.clientX) - S.len / 2); draw(true); };
+  const jump = (e) => { const r = mini.getBoundingClientRect(); S.start = clamp(((e.clientX - r.left) / r.width) * N - S.len / 2); V.start = S.start + S.len / 2 - V.len / 2; draw(false); };
+  mini.onpointerdown = (e) => { held = true; mini.setPointerCapture(e.pointerId); jump(e); };
+  mini.onpointermove = (e) => { if (held) jump(e); };
+  mini.onpointerup = mini.onpointercancel = () => { held = false; draw(true); };
+  $('.presets', root).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const end = Math.min(N, S.start + S.len); S.len = b.dataset.n === 'all' ? N : +b.dataset.n; S.start = Math.max(0, end - S.len); draw(true); };
+  return () => {
+    paintStrip();
+    const all = V.len === N, b0 = (V.start / N) * 100, b1 = ((V.start + V.len) / N) * 100;
+    win.style.left = ((S.start - V.start) / V.len) * 100 + '%'; win.style.width = `max(14px, ${(S.len / V.len) * 100}%)`;
+    br.style.cssText = `left:${b0}%;width:${b1 - b0}%;opacity:${all ? 0 : 1}`;
+    fun.setAttribute('points', `${b0 * 10},0 ${b1 * 10},0 1000,7 0,7`); fun.style.opacity = all ? 0 : 1;
+    $('.readout b', root).textContent = S.len === N ? 'All time' : span(S.start, S.start + S.len - 1);
+    $('.readout span', root).textContent = S.len === N ? `since ${day(0)}, ${yr(0)}` : `${S.len} days selected`;
+    root.querySelectorAll('.presets button').forEach((x) => x.setAttribute('aria-pressed', String((x.dataset.n === 'all' ? N : +x.dataset.n) === S.len)));
+  };
+});
+
+function clock(el, size, inner, outer) {
+  const max = Math.max(...M.clock), c = size / 2;
+  const P = (r, a) => `${(c + r * Math.cos(a)).toFixed(1)},${(c + r * Math.sin(a)).toFixed(1)}`;
+  const wedge = (r, a0, a1) => `M${P(inner, a0)} L${P(r, a0)} A${r},${r} 0 0 1 ${P(r, a1)} L${P(inner, a1)} A${inner},${inner} 0 0 0 ${P(inner, a0)}Z`;
+  let s = '';
+  M.clock.forEach((v, h) => {
+    const a0 = ((h * 15 - 90 + 1.4) * Math.PI) / 180, a1 = (((h + 1) * 15 - 90 - 1.4) * Math.PI) / 180;
+    s += `<path d="${wedge(outer, a0, a1)}" fill="#313244" opacity=".5"/><path d="${wedge(inner + (outer - inner) * Math.max(0.05, v / max), a0, a1)}" fill="#cba6f7"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" style="font-family:inherit">${s}<text x="${c}" y="${c + 2}" text-anchor="middle" font-size="${size * 0.105}" font-weight="700" fill="#cdd6f4">20:00</text><text x="${c}" y="${c + size * 0.085}" text-anchor="middle" font-size="${size * 0.05}" fill="#9399b2">peak</text></svg>`;
+}
+function list(el, title, rows) {
+  const max = rows[0].count;
+  el.innerHTML = `<h3>${title} <a>view all →</a></h3><ol>` + rows.map((r, i) => `<li><span class="rk">${i + 1}</span><img class="cov" src="${r.img}" width="30" height="30" alt=""><span class="nm">${r.name}</span><span class="mb" style="--w:${(r.count / max) * 100}%"></span><span class="ct">${r.count}</span></li>`).join('') + '</ol>';
+}
+$('#now').textContent = `${M.now.track} · ${M.now.artist}`; $('#nowImg').src = M.now.img;
+const spans = ['1/1/4/4', '1/4/3/6', '3/4/5/6', '1/6/2/7', '2/6/3/7', '3/6/4/7', '4/6/5/7', '4/1/5/2', '4/2/5/3', '4/3/5/4'];
+$('#wall').innerHTML = M.albums.slice(0, 10).map((a, i) => `<div class="tile ${i === 0 ? 't1' : i > 2 ? 's' : ''}" style="grid-area:${spans[i]}"><img src="${a.img}" alt=""><span class="rk">${i + 1}</span><div class="cap"><b>${a.name}</b><span>${a.artist} · ${a.count} plays</span></div></div>`).join('');
+list($('#artists'), 'Top artists', M.artists.slice(0, 5));
+list($('#tracks'), 'Top tracks', M.tracks.slice(0, 5));
+clock($('#clock'), 200, 44, 94);
+$('#tape').innerHTML = M.recent.map((r) => `<div><img src="${r.img}" alt=""><b>${r.track}</b>${r.ago}</div>`).join('');
+$('#phNow').textContent = $('#now').textContent; $('#phNowImg').src = M.now.img; $('#phTape').innerHTML = $('#tape').innerHTML;
+$('#phWall').innerHTML = M.albums.slice(0, 6).map((a, i) => `<div class="tile ${i === 0 ? 't1' : 's'}"${i === 0 ? ' style="grid-area:1/1/3/3"' : ''}><img src="${a.img}" alt=""><span class="rk">${i + 1}</span><div class="cap"><b>${a.name}</b><span>${a.artist} · ${a.count} plays</span></div></div>`).join('');
+list($('#phArtists'), 'Top artists', M.artists.slice(0, 5)); list($('#phTracks'), 'Top tracks', M.tracks.slice(0, 5));
+clock($('#phClock'), 150, 33, 70);
+
+/* ---------- other pages ---------- */
+function low(svg, H, vals) {
+  const max = Math.max(...vals) || 1, n = vals.length;
+  const pts = vals.map((v, i) => [(i * G.W) / (n - 1), H - 16 - (84 * v) / max]);
+  svg.setAttribute('viewBox', `0 0 ${G.W} ${H}`);
+  svg.innerHTML = `<path d="${poly(pts)} L${G.W},${H} L0,${H} Z" fill="#0d0d15"/><path d="${poly(pts)}" fill="none" stroke="#cba6f7" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+}
+const wob = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+function heat() {
+  const h0 = Math.max(0, Math.min(N - 365, S.start + S.len - 365)), max = Math.max(...M.listens.slice(h0, h0 + 365)), off = (new Date(t0 + h0 * DAY).getUTCDay() + 6) % 7, c = 17.4, g = 3.6;
+  let s = '', lastM = -1;
+  for (let i = h0; i < h0 + 365; i++) {
+    const k = i - h0 + off, x = Math.floor(k / 7) * (c + g), y = 16 + (k % 7) * (c + g), v = M.listens[i] / max, inside = i >= S.start && i < S.start + S.len;
+    const dt = new Date(t0 + i * DAY);
+    if (dt.getUTCDate() === 1 && dt.getUTCMonth() !== lastM) { lastM = dt.getUTCMonth(); s += `<text x="${x}" y="10" font-size="10" fill="#6c7086">${dt.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' })}</text>`; }
+    s += `<rect x="${x}" y="${y}" width="${c}" height="${c}" rx="4" fill="${v < 0.02 ? '#313244' : '#cba6f7'}" opacity="${(v < 0.02 ? 0.5 : 0.3 + 0.7 * v) * (inside ? 1 : 0.55)}"/>`;
+  }
+  $('#heat').innerHTML = `<svg viewBox="0 0 1136 ${16 + 7 * (c + g)}" width="100%" style="font-family:inherit;display:block">${s}</svg>`;
+}
+function others() {
+  const step = Math.ceil(S.len / 60), L = [];
+  for (let i = 0; i < S.len; i += step) L.push(sum(M.listens.slice(S.start + i, Math.min(S.start + S.len, S.start + i + step))));
+  low($('#insSvg'), 350, L);
+  const A = L.map((v, i) => v * 0.83 * (0.15 + 0.5 * wob(S.start + i * step + 3)));
+  low($('#artSvg'), 372, A);
+  const range = span(S.start, S.start + S.len - 1).toLowerCase();
+  $('#insEyebrow').textContent = `insights · ${range} · ${S.len} days`;
+  $('#artEyebrow').textContent = `artist · ${range}`;
+  const plays = Math.round(sum(A));
+  $('#artPlays').textContent = fmt(plays); $('#artTime').textContent = dur(plays * 232);
+  heat();
+}
+(function staticPages() {
+  $('#otdImg').src = M.albums[4].img; $('#mileImg').src = M.albums[0].img;
+  const cell = 22, gap = 3.6, max = Math.max(...M.clock) * Math.max(...M.weekday);
+  let s = '';
+  ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach((d, r) => {
+    s += `<text x="0" y="${r * (cell + gap) + 15}" font-size="10" fill="#9399b2">${d}</text>`;
+    for (let h = 0; h < 24; h++) { const v = (M.clock[h] * M.weekday[r] * (0.55 + 0.9 * wob(r * 24 + h))) / max; s += `<rect x="${34 + h * (cell + gap)}" y="${r * (cell + gap)}" width="${cell}" height="${cell}" rx="4" fill="${v < 0.02 ? '#313244' : '#cba6f7'}" opacity="${v < 0.02 ? 0.5 : Math.min(1, 0.14 + 0.95 * v)}"/>`; }
+  });
+  [0, 6, 12, 18, 23].forEach((h) => (s += `<text x="${34 + h * (cell + gap) + cell / 2}" y="${7 * (cell + gap) + 12}" text-anchor="middle" font-size="10" fill="#9399b2">${h}</text>`));
+  $('#grid24').innerHTML = `<svg viewBox="0 0 ${34 + 24 * (cell + gap)} ${7 * (cell + gap) + 16}" width="100%" style="font-family:inherit;display:block">${s}</svg>`;
+  const genres = [['electronic', 412], ['alternative rock', 371], ['downtempo', 298], ['psychedelic', 233], ['trip hop', 187], ['ambient', 139]];
+  $('#genres').innerHTML = genres.map(([g, n]) => `<li><span>${g}</span><i style="--w:${(n / 412) * 100}%"></i><span>${n}</span></li>`).join('');
+  const dec = [['70s', 81], ['80s', 64], ['90s', 420], ['00s', 610], ['10s', 540], ['20s', 96]];
+  $('#decades').innerHTML = dec.map(([d, n]) => `<div><i style="height:${(n / 610) * 100}%"></i>${d}</div>`).join('');
+  const series = [[30, 34, 28, 40, 46, 52], [26, 24, 30, 27, 22, 20], [18, 20, 24, 16, 14, 12]], W = 320, H = 150, tone = [1, 0.55, 0.28];
+  let acc = new Array(6).fill(0), e = '';
+  const tot = series[0].map((_, i) => series.reduce((a, r) => a + r[i], 0));
+  series.forEach((row, k) => {
+    const lo = acc.slice(), hi = acc.map((v, i) => v + row[i]); acc = hi;
+    const y = (v, i) => H - (v / tot[i]) * H, x = (i) => (i * W) / 5;
+    e += `<path d="${hi.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v, i)}`).join(' ')} ${lo.map((v, i) => `L${x(5 - i)},${y(lo[5 - i], 5 - i)}`).join(' ')} Z" fill="#cba6f7" opacity="${tone[k]}"/>`;
+  });
+  $('#evo').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="150" preserveAspectRatio="none" style="display:block;border-radius:8px">${e}</svg><div class="legend"><span><i style="background:#cba6f7"></i>electronic</span><span><i style="background:#cba6f7;opacity:.55"></i>alternative rock</span><span><i style="background:#cba6f7;opacity:.28"></i>downtempo</span></div>`;
+  $('#news').innerHTML = M.artists.slice(5, 11).map((a, i) => `<div><img src="${a.img}" alt=""><b>${a.name}</b>first heard ${day(N - 28 + i * 4)} · ${a.count} songs</div>`).join('');
+  const runs = [[10, '12 tracks · 50m', 'Dec 23'], [1, '10 tracks · 42m', 'Dec 16'], [0, '14 tracks · 1h 1m', 'Nov 29']];
+  $('#runs').innerHTML = runs.map(([k, t, d]) => `<li><img class="cov" src="${M.albums[k].img}" width="36" height="36" alt=""><span><b>${M.albums[k].name}</b><small>${M.albums[k].artist} · ${t}</small></span><time>${d}</time></li>`).join('');
+  $('#artImg').src = M.artists[0].img; $('#artAlbum').src = M.albums[0].img;
+  const tr = [['One More Time', 101], ['Aerodynamic', 74], ['Digital Love', 61], ['Harder, Better, Faster, Stronger', 48], ['Crescendolls', 22]];
+  list($('#artTracks'), 'Top tracks', tr.map(([name, count]) => ({ name, count, img: M.albums[0].img })));
+  clock($('#artClock'), 200, 44, 94);
+  const aw = [38, 31, 44, 52, 61, 104, 82];
+  $('#artWd').innerHTML = aw.map((v, i) => `<div><i style="height:${(v / 104) * 100}%"></i>${'MTWTFSS'[i]}</div>`).join('');
+  const names = ['One More Time', 'Aerodynamic', 'Digital Love', 'Crescendolls', 'Nightvision', 'Harder, Better, Faster, Stronger'];
+  $('#artTape').innerHTML = Array.from({ length: 12 }, (_, i) => `<div><img src="${M.albums[0].img}" alt=""><b>${names[i % 6]}</b>${i === 0 ? 'now' : i < 4 ? i * 4 + ' min' : i - 2 + ' d'}</div>`).join('');
+})();
+const tabs = [...document.querySelectorAll('.rv-tab')];
+function show(v) { tabs.forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.v === v))); $('#v-desk').hidden = v !== 'desk'; $('#v-phone').hidden = v !== 'phone'; }
+function page(p) {
+  document.querySelectorAll('.page').forEach((x) => x.classList.toggle('on', x.id === 'p-' + p));
+  document.querySelectorAll('.rail [data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === p));
+  $('#insSub').classList.toggle('on', p === 'insights');
+  $('#vp').scrollTop = 0;
+}
+tabs.forEach((t) => (t.onclick = () => show(t.dataset.v)));
+document.querySelectorAll('.rail [data-nav]').forEach((a) => (a.onclick = () => page(a.dataset.nav)));
+document.querySelectorAll('#insSub a').forEach((a) => (a.onclick = () => $('#vp').scrollTo({ top: $('#' + a.dataset.ch).offsetTop - 24, behavior: 'smooth' })));
+$('#artists').querySelector('li').dataset.go = 'artist';
+$('#artists').querySelector('li').onclick = () => page('artist');
+
+const q = new URLSearchParams(location.hash.slice(1).replaceAll(',', '&'));
+page(q.get('page') || 'overview'); show(q.get('v') || 'desk');
+if (q.get('len')) { S.len = q.get('len') === 'all' ? N : +q.get('len'); S.start = Math.max(0, N - S.len - +(q.get('back') || 0)); }
+S.ready = true;
+draw(true);
+if (q.get('py')) $('.pvp').scrollTop = +q.get('py');
+if (q.get('y')) $('#vp').scrollTop = +q.get('y');
+</script>
+</body>
+</html>

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { statsApi, ApiError, type AlbumCount, type Bucket, type MetricPoint, type SortBy } from '#lib/api/client.ts';
-  import { loadMe } from '#lib/stores/auth.ts';
+  import { statsApi, type AlbumCount, type MetricPoint, type SortBy } from '#lib/api/client.ts';
+  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
+  import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { formatDuration } from '#lib/format.ts';
   import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import TopList from './TopList.svelte';
@@ -25,42 +26,37 @@
   let collageOpen = $state(false);
   let view = $state<'list' | 'race'>('list');
   let sort = $state<SortBy>('listens');
-  let bucketOverride = $state<Bucket | null>(null);
   const racing = $derived(kind === 'artists' && view === 'race');
-  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const bucket = bucketChoice(() => q);
 
   $effect(() => {
-    void $rangeQuery;
-    bucketOverride = null;
-  });
-
-  $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
-    const q = shared ? undefined : $rangeQuery;
-    const baseParams = shared ? $sharedRangeParams : q?.params;
+    const { params } = q;
     const s = sort;
-    const listParams = s === 'time' ? { ...baseParams, sort: s } : baseParams;
-    const bucket = activeBucket;
+    const listParams = s === 'time' ? { ...params, sort: s } : params;
+    const metricsBucket = bucket.current;
     const k = kind;
-    (async () => {
-      try {
-        const metricsPromise = client.metricsOverTime(bucket, baseParams);
-        if (k === 'artists') {
-          items = artistItems(await client.topArtists(100, listParams), base, s);
-        } else if (k === 'tracks') {
-          items = trackItems(await client.topTracks(100, listParams), base, s);
-        } else {
-          albums = await client.topAlbums(100, listParams);
-          items = albumItems(albums, base, s);
-        }
-        metrics = await metricsPromise;
-        error = false;
-      } catch (e) {
-        if (!shared && e instanceof ApiError && e.status === 401) await loadMe();
-        else error = true;
+    async function fetchList() {
+      if (k === 'artists') {
+        return { rows: artistItems(await client.topArtists(100, listParams), base, s), found: [] };
       }
-    })();
+      if (k === 'tracks') {
+        return { rows: trackItems(await client.topTracks(100, listParams), base, s), found: [] };
+      }
+      const found = await client.topAlbums(100, listParams);
+      return { rows: albumItems(found, base, s), found };
+    }
+    return loadDetail(
+      token != null,
+      () => Promise.all([fetchList(), client.metricsOverTime(metricsBucket, params)]),
+      ([list, m]) => {
+        items = list.rows;
+        albums = list.found;
+        metrics = m;
+      },
+      (st) => (error = st !== 'ok')
+    );
   });
 
   const trend = $derived(
@@ -99,8 +95,8 @@
       <AreaTrend
         title={TRENDS[kind]}
         points={trend}
-        bucket={activeBucket}
-        onBucketChange={(b) => (bucketOverride = b)}
+        bucket={bucket.current}
+        onBucketChange={bucket.pick}
       />
       <TopList
         title={TITLES[kind]}

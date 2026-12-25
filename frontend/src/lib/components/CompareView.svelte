@@ -16,8 +16,9 @@
   let cardOpen = $state(false);
   let error = $state<string | null>(null);
 
+  const params = $derived($rangeQuery.params);
+
   $effect(() => {
-    const params = $rangeQuery.params;
     let live = true;
     api.comparison(id, params).then(
       (d) => {

@@ -1,8 +1,127 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { describe, it, expect } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Dashboard from './Dashboard.svelte';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
+import { stubFetch } from '#lib/test/stubFetch.ts';
 import { auth } from '#lib/stores/auth.ts';
+import { range } from '#lib/stores/range.ts';
+
+describe('Dashboard across a range change', () => {
+  const SEPTEMBER = { kind: 'custom', from: '2026-09-01', to: '2026-09-30' } as const;
+  const OCTOBER = { kind: 'custom', from: '2026-10-01', to: '2026-10-31' } as const;
+  const ME = { username: 'p', is_admin: false, timezone: 'UTC' };
+  const isSeptember = (u: URL) => u.searchParams.get('start') === '2026-09-01';
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const requested = (path: string) =>
+    vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith(path));
+
+  function answer(u: URL): unknown {
+    const old = isSeptember(u);
+    const bodies: Record<string, unknown> = {
+      '/stats/summary': {
+        total_listens: old ? 111 : 222, distinct_artists: 1, distinct_tracks: 1,
+        distinct_albums: 1, total_seconds: 60
+      },
+      '/stats/metrics-over-time': [],
+      '/stats/top-artists': [{ artist: old ? 'Old' : 'New', count: 1, image_url: null }],
+      '/stats/top-tracks': [],
+      '/stats/top-albums': [],
+      '/stats/clock': new Array(24).fill(0),
+      '/stats/weekday': new Array(7).fill(0),
+      '/stats/recent': [],
+      '/stats/sources': {
+        imported: old ? 11 : 22, imported_before_live: 0, first_live: null,
+        sources: [{ source: 'spotify', listens: 33 }]
+      }
+    };
+    return bodies[u.pathname];
+  }
+
+  beforeEach(() => {
+    auth.set({ user: ME as never, loading: false });
+    range.set(SEPTEMBER);
+  });
+  afterEach(() => range.set({ kind: 'rolling', key: '30d' }));
+
+  it('ignores a response that arrives after a newer request', async () => {
+    const { release } = stubDeferredFetch(answer, isSeptember);
+    render(Dashboard);
+    await waitFor(() => expect(requested('/stats/summary')).toHaveLength(1));
+    range.set(OCTOBER);
+    await screen.findByText('222');
+    release();
+    await settle();
+    expect(screen.getByText('222')).toBeInTheDocument();
+    expect(screen.queryByText('111')).toBeNull();
+    expect(screen.getByRole('link', { name: 'New' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Old' })).toBeNull();
+  });
+
+  it('ignores the import note of a range it has left', async () => {
+    const { release } = stubDeferredFetch(
+      answer, (u) => isSeptember(u) && u.pathname === '/stats/sources'
+    );
+    render(Dashboard);
+    await waitFor(() => expect(requested('/stats/sources')).toHaveLength(1));
+    range.set(OCTOBER);
+    await screen.findByText(/^22 of these listens/);
+    release();
+    await settle();
+    expect(screen.getByText(/^22 of these listens/)).toBeInTheDocument();
+    expect(screen.queryByText(/^11 of these listens/)).toBeNull();
+  });
+
+  it('takes the old import note away with the old numbers', async () => {
+    const { release } = stubDeferredFetch(
+      answer, (u) => !isSeptember(u) && u.pathname === '/stats/sources'
+    );
+    render(Dashboard);
+    await screen.findByText(/^11 of these listens/);
+    range.set(OCTOBER);
+    await screen.findByText('222');
+    expect(screen.queryByText(/of these listens/)).toBeNull();
+    release();
+    expect(await screen.findByText(/^22 of these listens/)).toBeInTheDocument();
+  });
+
+  it('asks once, with the bucket of the new range, after a bucket was picked', async () => {
+    const { calls } = mockApi({
+      '/stats/summary': { total_listens: 42, distinct_artists: 5, distinct_tracks: 30, distinct_albums: 8, total_seconds: 60 },
+      '/stats/metrics-over-time': [], '/stats/top-artists': [], '/stats/top-tracks': [],
+      '/stats/top-albums': [], '/stats/clock': new Array(24).fill(0),
+      '/stats/weekday': new Array(7).fill(0), '/stats/recent': []
+    });
+    render(Dashboard);
+    await screen.findByText('42');
+    await userEvent.selectOptions(screen.getAllByLabelText('Bucket')[0], 'month');
+    await waitFor(() => expect(calls.some((c) => c.includes('bucket=month'))).toBe(true));
+    await settle();
+
+    calls.length = 0;
+    range.set(OCTOBER);
+    await settle();
+    const of = (path: string) => calls.filter((c) => c.startsWith(`/stats/${path}?`));
+    expect(of('metrics-over-time')).toEqual([expect.stringContaining('bucket=day')]);
+    expect(of('summary')).toHaveLength(1);
+  });
+
+  it('says so when a new range is refused although the sign-in holds', async () => {
+    stubFetch((_, url) => {
+      const u = new URL(url, 'http://localhost');
+      if (u.pathname === '/auth/me') return Response.json(ME);
+      if (u.searchParams.get('start') === '2026-10-01') return new Response(null, { status: 401 });
+      const body = answer(u);
+      return body === undefined ? new Response(null, { status: 404 }) : Response.json(body);
+    });
+    render(Dashboard);
+    await screen.findByText('111');
+    range.set(OCTOBER);
+    expect(await screen.findByText('Could not load your stats. Please try again.')).toBeInTheDocument();
+    expect(screen.queryByText('111')).toBeNull();
+  });
+});
 
 describe('Dashboard', () => {
   it('loads and renders the headline stats and top lists', async () => {
@@ -140,30 +259,6 @@ describe('Dashboard', () => {
     await waitFor(() => expect(screen.getByText('By hour (local time)')).toBeInTheDocument());
   });
 
-  const summary = {
-    total_listens: 42, distinct_artists: 5, distinct_tracks: 30, distinct_albums: 8, total_seconds: 7200
-  };
-  const point = (day: number, listens: number) => ({
-    period: `2026-11-0${day}T00:00:00`, listens, artists: 1, albums: 1, seconds: 60
-  });
-
-  it('turns the listening trend into the background wave', async () => {
-    mockApi({
-      ...rest, '/stats/summary': summary,
-      '/stats/metrics-over-time': [point(1, 3), point(2, 9), point(3, 5)]
-    });
-    const { container } = render(Dashboard);
-    await waitFor(() => expect(container.querySelector('.wave')).not.toBeNull());
-    expect(container.querySelectorAll('.wave path.layer')).toHaveLength(4);
-  });
-
-  it('keeps the static background without a trend', async () => {
-    mockApi({ ...rest, '/stats/summary': summary });
-    const { container } = render(Dashboard);
-    await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());
-    expect(container.querySelector('.wave')).toBeNull();
-  });
-
   it('shows what is playing on the own overview', async () => {
     const { calls } = mockApi({
       ...rest,
@@ -242,7 +337,9 @@ describe('Dashboard', () => {
   it('lets the user switch trend bucket manually and links Recent to /history', async () => {
     const { calls } = mockApi({
       ...rest,
-      '/stats/summary': summary
+      '/stats/summary': {
+        total_listens: 42, distinct_artists: 5, distinct_tracks: 30, distinct_albums: 8, total_seconds: 7200
+      }
     });
     render(Dashboard);
     await waitFor(() => expect(screen.getByText('42')).toBeInTheDocument());

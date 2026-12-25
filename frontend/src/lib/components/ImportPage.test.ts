@@ -6,6 +6,8 @@ import { auth } from '#lib/stores/auth.ts';
 import type { ImportJob } from '#lib/api/client.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
 
+const HISTORY = 'GET /stats/history?bucket=day';
+
 const job = (over: Partial<ImportJob> = {}): ImportJob => ({
   id: 7, filename: 'Streaming_History_Audio_2019-2021_0.json', source: 'spotify', status: 'done',
   error: null, read: 15230, skipped: 312, too_short: 2104, duplicates: 4100, added: 8714,
@@ -72,6 +74,21 @@ describe('ImportPage', () => {
     await vi.waitFor(() => expect(item).toHaveTextContent('8,714 added'));
     expect(item).toHaveTextContent('Done');
     expect(polls).toBeGreaterThanOrEqual(2);
+    expect(seen.filter((s) => s === HISTORY)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a failed import that added listens', { status: 'failed', added: 40 }, 1],
+    ['a failed import that added nothing', { status: 'failed', added: 0 }, 0]
+  ] as const)('reloads the history of the strip after %s', async (_, end, reloads) => {
+    const seen = stub(
+      (method, url) => (method === 'GET' && url === '/imports/7' ? Response.json(job(end)) : undefined),
+      [job({ status: 'running' })]
+    );
+    render(ImportPage, { pollMs: 5 });
+    const item = await screen.findByRole('listitem', { name: /Streaming_History_Audio/ });
+    await vi.waitFor(() => expect(item).toHaveTextContent('Failed'));
+    expect(seen.filter((s) => s === HISTORY)).toHaveLength(reloads);
   });
 
   it('shows a running import as running', async () => {
@@ -124,7 +141,32 @@ describe('ImportPage', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'Remove 8,714 listens' }));
     expect(seen).toContain('DELETE /imports/7');
     await vi.waitFor(() => expect(item).toHaveTextContent('Undone'));
+    expect(seen.filter((s) => s === HISTORY)).toHaveLength(1);
     expect(item).toHaveTextContent('8,714 added, then removed');
     expect(within(item).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it.each([
+    ['an undo', job(), 'DELETE'],
+    ['a running import', job({ status: 'running' }), 'GET']
+  ])('loads no history when %s ends after the page was left', async (_, start, method) => {
+    let answer = (_: Response) => {};
+    const requested = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      requested(`${init?.method ?? 'GET'} ${input}`);
+      if (input === '/imports') return Response.json([start]);
+      return new Promise<Response>((resolve) => (answer = resolve));
+    }));
+    const { unmount } = render(ImportPage, { pollMs: 5 });
+    const item = await screen.findByRole('listitem', { name: /Streaming_History_Audio/ });
+    if (method === 'DELETE') {
+      await userEvent.click(within(item).getByRole('button', { name: 'Undo' }));
+      await userEvent.click(within(item).getByRole('button', { name: 'Remove 8,714 listens' }));
+    }
+    await vi.waitFor(() => expect(requested).toHaveBeenCalledWith(`${method} /imports/7`));
+    unmount();
+    answer(Response.json(job({ status: method === 'DELETE' ? 'undone' : 'done' })));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(requested).not.toHaveBeenCalledWith(HISTORY);
   });
 });

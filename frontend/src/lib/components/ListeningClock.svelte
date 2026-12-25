@@ -75,11 +75,8 @@
   .track {
     fill: var(--surface0);
   }
-  /* The clock is the one element in this app that gets the sky accent
-     (see zen colour discipline — sky is reserved for exactly one
-     special element). */
   .seg {
-    fill: var(--accent-cyan);
+    fill: var(--accent);
     transition: filter var(--dur-fast) var(--ease-out);
   }
   .seg:hover {

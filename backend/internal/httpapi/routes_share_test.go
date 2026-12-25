@@ -155,7 +155,7 @@ func TestCreateMovingSharesAndListAndRevoke(t *testing.T) {
 	alice := seedSocialUser(t, tx, "alice", nil)
 	bob := seedSocialUser(t, tx, "bob", nil)
 
-	movingKeys := []string{"rolling_7d", "rolling_30d", "rolling_365d", "this_week", "this_month", "this_year"}
+	movingKeys := []string{"rolling_7d", "rolling_30d", "rolling_90d", "rolling_365d", "this_week", "this_month", "this_year"}
 	for _, key := range movingKeys {
 		resp := doJSONReq(t, srv, http.MethodPost, "/shares", alice, map[string]any{"range_key": key}, true)
 		if resp.StatusCode != http.StatusCreated {

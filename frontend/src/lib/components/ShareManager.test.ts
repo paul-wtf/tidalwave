@@ -1,14 +1,19 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+
+vi.mock('$app/state', async () => await import('#lib/test/pageState.ts'));
+
 import ShareManager from './ShareManager.svelte';
+import Rail from './Rail.svelte';
 import { mockApi } from '#lib/test/mockApi.ts';
 import { range } from '#lib/stores/range.ts';
 import { api } from '#lib/api/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { get } from 'svelte/store';
-import { shareOpen } from '#lib/stores/header.ts';
-import { compactHeaderOn } from '#lib/test/compactHeader.ts';
+import { followDay, now } from '#lib/stores/now.ts';
+import { shareOpen } from '#lib/stores/shell.ts';
+import { ownSections } from '#lib/sections.ts';
 
 const share = (token: string, extra: Record<string, unknown> = {}) => ({
   share_token: token,
@@ -20,7 +25,7 @@ const share = (token: string, extra: Record<string, unknown> = {}) => ({
 });
 
 async function openPopover() {
-  await userEvent.click(screen.getByRole('button', { name: /share/i }));
+  shareOpen.set(true);
 }
 
 describe('ShareManager', () => {
@@ -30,6 +35,72 @@ describe('ShareManager', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    shareOpen.set(false);
+  });
+
+  it('renders only while shareOpen is true and has no button of its own to open it', async () => {
+    mockApi({ '/shares': [] });
+    render(ShareManager);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    await openPopover();
+    expect(await screen.findByRole('dialog', { name: 'Share links' })).toHaveFocus();
+    shareOpen.set(false);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('gives the focus back to Share links, and a second click there keeps it closed', async () => {
+    mockApi({ '/shares': [] });
+    render(Rail, { links: ownSections(false), user: { username: 'u' } });
+    render(ShareManager);
+    const opener = screen.getByRole('button', { name: 'Share links' });
+
+    await userEvent.click(opener);
+    expect(await screen.findByRole('dialog', { name: 'Share links' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(get(shareOpen)).toBe(false);
+    expect(opener).toHaveFocus();
+
+    await userEvent.click(opener);
+    await screen.findByRole('dialog', { name: 'Share links' });
+    await userEvent.click(opener);
+    expect(get(shareOpen)).toBe(false);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('carries the range the page shows, not the time of the click', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
+    range.set({ kind: 'rolling', key: '24h' });
+    const unsubscribe = now.subscribe(() => {});
+    vi.setSystemTime(new Date('2026-11-15T12:00:30Z'));
+    const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
+    render(ShareManager);
+    await openPopover();
+    await screen.findByText('No active links');
+    await userEvent.click(screen.getByLabelText(/Current range/));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/\/s\/NEW$/);
+    expect(JSON.parse(m.bodies['POST /shares']))
+      .toEqual({ range_from: '2026-11-14T12:00:00.000Z', range_to: '2026-11-15T12:00:00.000Z' });
+    unsubscribe();
+  });
+
+  it('carries the days of today right after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T23:59:50Z') });
+    range.set({ kind: 'rolling', key: '7d' });
+    const unsubscribe = now.subscribe(() => {});
+    const unfollow = followDay('UTC');
+    const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
+    render(ShareManager);
+    await openPopover();
+    await screen.findByText('No active links');
+    await userEvent.click(screen.getByLabelText(/Current range/));
+    vi.setSystemTime(new Date('2026-11-16T00:00:05Z'));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/\/s\/NEW$/);
+    expect(JSON.parse(m.bodies['POST /shares'])).toEqual({ start: '2026-11-10' });
+    unfollow();
+    unsubscribe();
   });
 
   it('loads the list on open and shows range text', async () => {
@@ -99,7 +170,7 @@ describe('ShareManager', () => {
     expect(body).toEqual({ start: '2026-11-01' });
   });
 
-  it('creates with a rolling range as range_from and range_to', async () => {
+  it('creates with a rolling range of days as start without end', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
     const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
     render(ShareManager);
@@ -108,8 +179,21 @@ describe('ShareManager', () => {
     await userEvent.click(screen.getByLabelText(/Current range/));
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await screen.findByText(/\/s\/NEW$/);
+    expect(JSON.parse(m.bodies['POST /shares'])).toEqual({ start: '2026-10-17' });
+  });
+
+  it('creates with the last 24 hours as range_from and range_to', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
+    range.set({ kind: 'rolling', key: '24h' });
+    const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
+    render(ShareManager);
+    await openPopover();
+    await screen.findByText('No active links');
+    await userEvent.click(screen.getByLabelText(/Current range/));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/\/s\/NEW$/);
     const body = JSON.parse(m.bodies['POST /shares']);
-    expect(body).toEqual({ range_from: '2026-10-16T12:00:00.000Z', range_to: '2026-11-15T12:00:00.000Z' });
+    expect(body).toEqual({ range_from: '2026-11-14T12:00:00.000Z', range_to: '2026-11-15T12:00:00.000Z' });
   });
 
   it('hides the current-range choice when the selection is all time', async () => {
@@ -173,6 +257,7 @@ describe('ShareManager', () => {
   it.each([
     [{ kind: 'rolling', key: '7d' }, 'Last 7 days, keeps moving', 'rolling_7d'],
     [{ kind: 'rolling', key: '30d' }, 'Last 30 days, keeps moving', 'rolling_30d'],
+    [{ kind: 'rolling', key: '90d' }, 'Last 90 days, keeps moving', 'rolling_90d'],
     [{ kind: 'rolling', key: '365d' }, 'Last 365 days, keeps moving', 'rolling_365d'],
     [{ kind: 'calendar', key: 'this_week' }, 'This week, keeps moving', 'this_week'],
     [{ kind: 'calendar', key: 'this_month' }, 'This month, keeps moving', 'this_month'],
@@ -233,32 +318,5 @@ describe('ShareManager', () => {
     await screen.findByText(/\/s\/NEW$/);
     expect(JSON.parse(m.bodies['POST /shares'])).toEqual({ include_now_playing: true });
     expect(screen.getByLabelText('Include now playing')).not.toBeChecked();
-  });
-});
-
-describe('ShareManager in the compact header', () => {
-  beforeEach(() => {
-    auth.set({ user: { username: 'u', timezone: 'UTC' } as never, loading: false });
-    range.set({ kind: 'rolling', key: '30d' });
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    shareOpen.set(false);
-  });
-
-  it('has no button of its own and opens when the user menu asks for it', async () => {
-    compactHeaderOn();
-    mockApi({ '/shares': [share('AAA', { label: 'Mine' })] });
-    const { container } = render(ShareManager);
-    expect(screen.queryByRole('button', { name: /share/i })).toBeNull();
-    expect(container.querySelector('.share')).toHaveClass('folded');
-
-    shareOpen.set(true);
-    expect(await screen.findByText('Mine')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus());
-
-    await userEvent.keyboard('{Escape}');
-    expect(screen.queryByText('Mine')).toBeNull();
-    expect(get(shareOpen)).toBe(false);
   });
 });

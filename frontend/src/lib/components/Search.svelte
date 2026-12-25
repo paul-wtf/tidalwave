@@ -2,10 +2,16 @@
   import { goto } from '$app/navigation';
   import { statsApi, type SearchResults } from '#lib/api/client.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { artistHref, albumHref, trackHref } from '#lib/links.ts';
+  import { isSearchKey } from '#lib/searchKey.ts';
   import Cover from './Cover.svelte';
 
-  let { token }: { token?: string } = $props();
+  let { token, placement = 'rail', onnavigate }: {
+    token?: string;
+    placement?: 'rail' | 'sheet';
+    onnavigate?: () => void;
+  } = $props();
 
   const DEBOUNCE_MS = 200;
 
@@ -18,10 +24,10 @@
   let active = $state(0);
   let input: HTMLInputElement | undefined = $state();
   let root: HTMLDivElement | undefined = $state();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let latest = 0;
 
   const base = $derived(token ? `/s/${token}` : '');
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const rangeParams = $derived(q.params);
   const groups = $derived.by((): Group[] => {
     if (!results) return [];
     return [
@@ -52,35 +58,41 @@
   );
   const showPanel = $derived(open && results !== null);
 
-  function schedule() {
-    clearTimeout(timer);
-    const q = query.trim();
-    const ticket = ++latest;
-    if (!q) {
+  $effect(() => {
+    const term = query.trim();
+    const params = rangeParams;
+    const client = statsApi(token);
+    if (!term) {
       results = null;
       return;
     }
-    open = true;
-    const params = token == null ? $rangeQuery.params : undefined;
-    timer = setTimeout(async () => {
+    let stale = false;
+    const timer = setTimeout(async () => {
       try {
-        const found = await statsApi(token).search(q, params);
-        if (ticket !== latest) return;
+        const found = await client.search(term, params);
+        if (stale) return;
         results = found;
         active = 0;
       } catch {
-        if (ticket === latest) results = null;
+        if (!stale) results = null;
       }
     }, DEBOUNCE_MS);
-  }
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  });
 
   function close() {
-    clearTimeout(timer);
-    latest++;
     open = false;
     query = '';
     results = null;
     input?.blur();
+  }
+
+  function choose() {
+    close();
+    onnavigate?.();
   }
 
   function onInputKey(e: KeyboardEvent) {
@@ -92,25 +104,15 @@
     } else if (e.key === 'Enter' && showPanel && flat[active]) {
       e.preventDefault();
       const { href } = flat[active];
-      close();
+      choose();
       void goto(href);
     }
   }
 
-  function typingElsewhere(target: EventTarget | null): boolean {
-    return (
-      target instanceof HTMLElement &&
-      (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-    );
-  }
-
   function onWindowKey(e: KeyboardEvent) {
-    const chord = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
-    const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingElsewhere(e.target);
-    if (chord || slash) {
-      e.preventDefault();
-      input?.focus();
-    }
+    if (!isSearchKey(e)) return;
+    e.preventDefault();
+    input?.focus();
   }
 
   function onWindowClick(e: MouseEvent) {
@@ -120,7 +122,7 @@
 
 <svelte:window onkeydown={onWindowKey} onclick={onWindowClick} />
 
-<div class="search" bind:this={root}>
+<div class="search in-{placement}" bind:this={root}>
   <input
     bind:this={input}
     bind:value={query}
@@ -131,14 +133,14 @@
     aria-controls="search-results"
     aria-autocomplete="list"
     aria-activedescendant={showPanel && flat[active] ? `search-option-${active}` : undefined}
-    placeholder="Search"
+    placeholder={placement === 'sheet' ? 'Search artists, albums, tracks' : 'Search'}
     autocomplete="off"
     spellcheck="false"
-    oninput={schedule}
+    oninput={() => (open = true)}
     onfocus={() => (open = true)}
     onkeydown={onInputKey}
   />
-  <kbd aria-hidden="true">/</kbd>
+  {#if placement === 'rail'}<kbd aria-hidden="true">/</kbd>{/if}
   {#if showPanel}
     <div class="panel" id="search-results" role="listbox" aria-label="Search results">
       {#each groups as group, g (group.title)}
@@ -152,7 +154,7 @@
               aria-selected={index === active}
               href={entry.href}
               tabindex="-1"
-              onclick={close}
+              onclick={choose}
               onmouseenter={() => (active = index)}
             >
               {#if group.covers}<Cover src={entry.image} alt="" size={28} />{/if}
@@ -178,10 +180,11 @@
     align-items: center;
   }
   input {
-    width: 11rem;
+    width: 100%;
+    height: 32px;
     font-family: var(--font-mono);
-    font-size: 0.78rem;
-    padding: 0.38rem 1.7rem 0.38rem 0.65rem;
+    font-size: 12px;
+    padding: 0 28px 0 10px;
     border: 0;
     border-radius: var(--r-xs);
     background: var(--surface0);
@@ -213,21 +216,30 @@
     display: none;
   }
   .panel {
-    position: fixed;
-    top: var(--bar-h);
-    right: clamp(1rem, 4vw, 2rem);
-    z-index: 10;
+    z-index: 70;
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    width: 24rem;
-    max-width: calc(100vw - 2rem);
-    max-height: calc(100dvh - var(--bar-h) - 1rem);
     overflow-y: auto;
     padding: 0.75rem;
     background: var(--surface0);
     border-radius: var(--r-sm);
     box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  }
+  .in-rail .panel {
+    position: fixed;
+    top: calc(var(--frame) + 8px);
+    left: calc(var(--rail-w) + 8px);
+    width: 24rem;
+    max-width: calc(100vw - var(--rail-w) - var(--frame) - 16px);
+    max-height: calc(100dvh - var(--strip-h) - var(--frame) - 16px);
+  }
+  .in-sheet .panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 50dvh;
   }
   .panel :global(.placeholder) {
     background: var(--base);
@@ -281,10 +293,5 @@
     font-size: 0.74rem;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-  }
-  @media (max-width: 640px) {
-    input {
-      width: 8rem;
-    }
   }
 </style>

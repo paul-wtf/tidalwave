@@ -33,12 +33,16 @@ for the detail pages and Insights.
   and Deezer. The enrichment job fetches a few of each per run.
 - A race of the top ten artists on the Artists page, stepping through the
   selected range.
-- Rolling, calendar and custom ranges, resolved in each user's timezone.
-- Search across artists, albums and tracks from the header (`/` or Ctrl+K).
+- Rolling, calendar and custom ranges, resolved in each user's timezone. The
+  time strip at the bottom of every page shows the listening history. Drag its
+  window to move the range, pick 7, 30 or 90 days, a year or all time, or
+  enter dates.
+- Search across artists, albums and tracks (`/` or Ctrl+K), in the rail on the
+  left or, on a phone, from the bar at the top.
 - A cover collage of the top albums of a range (3×3, 4×4 or 5×5) as a PNG
   download.
 - Export of all your listens and merged spellings as CSV or JSON, and
-  account deletion, from the user menu.
+  account deletion, from the account panel behind your user name.
 - Read-only share links, revocable from a list. A link covers all time, a
   fixed range, or a range that keeps moving, such as the last 30 days.
 - Link previews for share links: a chat app shows whose listening it is,
@@ -199,7 +203,7 @@ by the next one, as long as it is still Monday for that user. Keep the
 schedule hourly; a daily or weekly one misses most timezones. The job
 posts to the Discord webhooks users saved, so it needs to reach
 `discord.com` and `discordapp.com`, and so does the backend, which sends
-the test message from the user menu. There is no report by mail: tidalwave
+the test message from the account panel. There is no report by mail: tidalwave
 has no SMTP configuration.
 
 Registration follows `config.registrationMode`. In `open` mode anyone with
@@ -260,7 +264,7 @@ that came from it. The database migration runs as the chart's pre-upgrade hook.
   for example `/tidalwave link-tidal listener 42`. The user finds the Tidal user
   id on the page that asks a new account for its name, on the sign-in error
   page when the allowlist refuses the account, and, once signed in, in the
-  user menu. Names match without regard to case. A profile that is already
+  account panel. Names match without regard to case. A profile that is already
   connected to another Tidal account keeps it unless the command gets
   `--replace`.
 - Attaching, from the banner or with the command, takes a Tidal user id away

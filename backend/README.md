@@ -234,10 +234,11 @@ can narrow that range and never widen it. A revoked or unknown token is a 404.
 lies outside the share. `/shared/{token}/now-playing` always returns `null`
 for the same reason.
 
-A share created with `range_key` (`rolling_7d`, `rolling_30d`, `rolling_365d`,
-`this_week`, `this_month`, `this_year`) stores the symbol instead of two
-instants. Its range is resolved in the owner's timezone on every request, so
-the link keeps showing the last 30 days or the current month.
+A share created with `range_key` (`rolling_7d`, `rolling_30d`, `rolling_90d`,
+`rolling_365d`, `this_week`, `this_month`, `this_year`) stores the symbol
+instead of two instants. Its range is resolved in the owner's timezone on every
+request, so the link keeps showing the last 30 days or the current month. A
+rolling range counts whole days: it starts at midnight and includes today.
 
 Responses under `/shared/` carry `Access-Control-Allow-Origin: *`, so a page
 on another origin can read a share. No other route sends CORS headers.
@@ -296,7 +297,7 @@ Linking a profile to a Tidal account connects an existing profile to a Tidal use
 tidalwave link-tidal <username> <tidal-user-id>
 ```
 
-For example `tidalwave link-tidal listener 42`. The username matches without regard to case. The command exits with an error for an unknown username, when the profile is already connected to a different Tidal account (unless `--replace` is given), and when the Tidal user id belongs to another profile that has data. A profile that holds the id and is empty (no listens, scrobble tokens, shares or imports) is deleted and gives it up. A user finds the Tidal user id on the page that asks a new account for its name, on the sign-in error page and in the user menu. In a cluster: `kubectl exec deploy/<release>-backend -- /tidalwave link-tidal <username> <tidal-user-id>`.
+For example `tidalwave link-tidal listener 42`. The username matches without regard to case. The command exits with an error for an unknown username, when the profile is already connected to a different Tidal account (unless `--replace` is given), and when the Tidal user id belongs to another profile that has data. A profile that holds the id and is empty (no listens, scrobble tokens, shares or imports) is deleted and gives it up. A user finds the Tidal user id on the page that asks a new account for its name, on the sign-in error page and in the account panel. In a cluster: `kubectl exec deploy/<release>-backend -- /tidalwave link-tidal <username> <tidal-user-id>`.
 
 The weekly report posts one Discord embed per user with a saved webhook. It covers the last full ISO week (Monday to Sunday) in the user's timezone: listening time and listens with the change against the week before, the top artist, the top track and the artists first heard that week. A week without listens sends nothing. A failing webhook is logged and the run goes on with the next user; the command exits 0 either way. The message links to `TIDALWAVE_PUBLIC_BASE_URL`.
 

@@ -2,10 +2,8 @@
  * tidalwave — Zen Token-System
  *
  * Same design language as paul.wtf and the rest of the app family: opaque
- * Catppuccin surfaces, zero decorative borders, mauve as the single accent
- * (sky reserved for the listening clock — the one natural "special element"
- * in this app), JetBrains Mono everywhere, soft shadow only on free-floating
- * cards.
+ * Catppuccin surfaces, zero decorative borders, mauve as the single accent,
+ * JetBrains Mono everywhere, soft shadow only on free-floating cards.
  *
  * Themes map onto the existing store: data-theme="mocha" → dark (default),
  * data-theme="latte" → light. The old Catppuccin variable names are kept as
@@ -41,24 +39,24 @@
     Menlo, monospace;
 
   /* Zen-Frame: mantle border around the viewport, concave corners — see
-     Frame.qml / paul.wtf. --viewport-top is overridden to --bar-h by a
-     global rule in Header.svelte wherever the bar is actually rendered;
-     routes without it (e.g. the default error page) keep the --frame
-     fallback so the top edge still reads as a border. */
+     Frame.qml / paul.wtf. Shell.svelte widens the edges for the rail, the
+     phone bar and the time strip; pages without a shell keep --frame. */
   --frame: 10px;
-  --bar-h: 60px;
+  --bar-h: 54px;
+  --rail-w: 206px;
+  --strip-h: 96px;
   --viewport-r: 16px;
   --viewport-top: var(--frame);
+  --viewport-right: var(--frame);
+  --viewport-bottom: var(--frame);
+  --viewport-left: var(--frame);
 
   color-scheme: light dark;
 }
 
-/* Header wraps to a fixed two-row layout below this width (see
-   Header.svelte) — --bar-h must match its real rendered height exactly,
-   or the frame's top border and the concave corners drift off the bar. */
-@media (max-width: 999px) {
+@media (max-width: 899px) {
   :root {
-    --bar-h: 112px;
+    --strip-h: 112px;
   }
 }
 
@@ -107,14 +105,11 @@
      paths are copied character-for-character from homepage tokens.css. */
   --wallpaper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'><circle cx='1190' cy='300' r='110' fill='%23cba6f7' opacity='0.05'/><circle cx='1190' cy='300' r='72' fill='%23cba6f7' opacity='0.07'/><path d='M0 560 L140 480 L300 545 L470 430 L640 530 L820 455 L990 540 L1160 470 L1330 550 L1470 500 L1600 555 L1600 900 L0 900 Z' fill='%231c2030' opacity='0.55'/><path d='M0 640 L180 560 L340 625 L520 540 L720 630 L900 560 L1090 645 L1280 575 L1440 640 L1600 590 L1600 900 L0 900 Z' fill='%23181d29' opacity='0.8'/><path d='M0 730 L200 655 L380 715 L580 640 L790 725 L1000 660 L1210 730 L1420 670 L1600 720 L1600 900 L0 900 Z' fill='%23131622'/><path d='M0 810 L240 750 L460 800 L700 740 L950 805 L1200 750 L1430 800 L1600 765 L1600 900 L0 900 Z' fill='%230d0d15'/></svg>");
 
-  /* The wallpaper's moon opacities and ridgeline fills, back to front, as
-     tokens: the overview draws the same hills as a wave from its trend. */
-  --moon-halo: 0.05;
-  --moon-core: 0.07;
-  --hill-1: #1c2030;
-  --hill-2: #181d29;
-  --hill-3: #131622;
-  --hill-4: #0d0d15;
+  --ground: #0d0d15;
+  --hero-top: #11111b;
+  --hero-bottom: #161626;
+  --ridge-1: #1b2031;
+  --ridge-2: #21263c;
 
   color-scheme: dark;
 
@@ -166,7 +161,7 @@
   /* Latte Mauve is drawn for surfaces: as text it reaches 4.09:1 on crust
      and 4.45:1 on mantle. This is the same hue darkened until it clears
      4.5:1 everywhere content sits (crust 4.63 / mantle 5.04 / base 5.42).
-     Charts, bars and the header mark keep --accent; anything read, or a
+     Charts, bars and the brand mark keep --accent; anything read, or a
      fill carrying text, or a focus ring, takes --accent-text. */
   --accent-text: #7e28ee;
   --accent-contrast: var(--base);
@@ -183,12 +178,11 @@
      from pale blue-grey to a slightly deeper opaque grey-blue. */
   --wallpaper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'><circle cx='1190' cy='300' r='110' fill='%238839ef' opacity='0.06'/><circle cx='1190' cy='300' r='72' fill='%238839ef' opacity='0.08'/><path d='M0 560 L140 480 L300 545 L470 430 L640 530 L820 455 L990 540 L1160 470 L1330 550 L1470 500 L1600 555 L1600 900 L0 900 Z' fill='%23d3d8e2' opacity='0.55'/><path d='M0 640 L180 560 L340 625 L520 540 L720 630 L900 560 L1090 645 L1280 575 L1440 640 L1600 590 L1600 900 L0 900 Z' fill='%23c9cfdc' opacity='0.8'/><path d='M0 730 L200 655 L380 715 L580 640 L790 725 L1000 660 L1210 730 L1420 670 L1600 720 L1600 900 L0 900 Z' fill='%23bfc6d4'/><path d='M0 810 L240 750 L460 800 L700 740 L950 805 L1200 750 L1430 800 L1600 765 L1600 900 L0 900 Z' fill='%23b0b7c7'/></svg>");
 
-  --moon-halo: 0.06;
-  --moon-core: 0.08;
-  --hill-1: #d3d8e2;
-  --hill-2: #c9cfdc;
-  --hill-3: #bfc6d4;
-  --hill-4: #b0b7c7;
+  --ground: #eff1f5;
+  --hero-top: #dce0e8;
+  --hero-bottom: #e6e9ef;
+  --ridge-1: #d3d8e2;
+  --ridge-2: #c9cfdc;
 
   color-scheme: light;
 
@@ -284,6 +278,41 @@ h1, h2, h3 {
   box-shadow: var(--glass-shadow);
 }
 
+/* The account and share panels: beside the rail, never behind the time strip. */
+.side-panel {
+  position: fixed;
+  z-index: 70;
+  left: calc(var(--rail-w) + 8px);
+  bottom: calc(var(--strip-h) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: var(--panel-w);
+  max-width: calc(100vw - var(--rail-w) - var(--frame) - 16px);
+  max-height: calc(100dvh - var(--strip-h) - var(--frame) - 16px);
+  overflow-y: auto;
+  padding: 0.85rem;
+  background: var(--surface0);
+  border-radius: var(--r-sm);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  outline: none;
+}
+.side-panel :is(button, input, select) {
+  font-family: inherit;
+  accent-color: var(--accent);
+}
+@media (max-width: 899px) {
+  .side-panel {
+    top: var(--bar-h);
+    right: var(--viewport-right);
+    bottom: auto;
+    left: var(--viewport-left);
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - var(--bar-h) - var(--strip-h));
+  }
+}
+
 /* Dashboard layout — shared by the private and shared-link views.
    A vertical stack of full-width blocks; the .row blocks lay their cards out
    horizontally so the three top-lists and the two charts sit side by side
@@ -291,10 +320,7 @@ h1, h2, h3 {
 .dashboard {
   max-width: 1180px;
   margin: 0 auto;
-  /* Header is sticky and in-flow (already reserves --bar-h) — this top
-     padding is just the extra clearance so content doesn't visually touch
-     the frame's concave corner right below the bar. */
-  padding: calc(var(--viewport-r) + 16px) clamp(1rem, 4vw, 2rem) 3.5rem;
+  padding: clamp(1.25rem, 4vw, 2rem) clamp(1rem, 4vw, 2rem) 3.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.1rem;

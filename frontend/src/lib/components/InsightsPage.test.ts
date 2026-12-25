@@ -1,7 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { auth } from '#lib/stores/auth.ts';
 import { range } from '#lib/stores/range.ts';
+import { clearHistory, loadHistory } from '#lib/stores/history.ts';
+import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import InsightsPage from './InsightsPage.svelte';
 
 const routes = (prefix: string) => ({
@@ -45,6 +48,10 @@ const headings = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h
 
 describe('InsightsPage', () => {
   beforeEach(() => range.set({ kind: 'rolling', key: '30d' }));
+  afterEach(() => {
+    sharedRange.set(null);
+    sharedScope.set(null);
+  });
 
   it('shows the sections in order', async () => {
     mockApi(routes('/stats'));
@@ -65,7 +72,7 @@ describe('InsightsPage', () => {
     expect(calls.find((c) => c.startsWith('/stats/on-this-day'))).toBe('/stats/on-this-day');
     expect(calls.find((c) => c.startsWith('/stats/milestones'))).toBe('/stats/milestones');
     for (const p of ['records', 'heatmap', 'hour-weekday', 'discoveries', 'genres', 'decades', 'album-runs', 'taste-evolution', 'habits']) {
-      expect(calls.find((c) => c.startsWith(`/stats/${p}?`))).toContain('since=');
+      expect(calls.find((c) => c.startsWith(`/stats/${p}?`))).toContain('start=');
     }
   });
 
@@ -98,6 +105,61 @@ describe('InsightsPage', () => {
     ]);
     expect(screen.queryByRole('heading', { name: 'Milestones' })).toBeNull();
     expect(screen.getByRole('link', { name: 'synthwave' })).toHaveAttribute('href', '/s/tok/genre?genre=synthwave');
+  });
+
+  it('follows the narrowed range of a share and asks nothing new when its scope arrives', async () => {
+    const { calls } = mockApi(routes('/shared/tok'));
+    render(InsightsPage, { token: 'tok' });
+    await waitFor(() => expect(calls).toHaveLength(10));
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toHaveLength(10);
+    calls.length = 0;
+    sharedRange.set({ from: '2026-11-01', to: '2026-11-30' });
+    await waitFor(() => expect(calls).toHaveLength(10));
+    expect(calls.filter((c) => !c.includes('start=2026-11-01&end=2026-12-01'))).toEqual(
+      ['/shared/tok/on-this-day']
+    );
+    expect(calls).toContain('/shared/tok/taste-evolution?bucket=month&start=2026-11-01&end=2026-12-01');
+  });
+
+  it('asks nothing new over all time when the history arrives and moves the bucket', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    clearHistory();
+    const { calls } = mockApi({
+      ...routes('/stats'),
+      '/stats/history': [{ period: '2026-11-01T00:00:00', count: 1 }]
+    });
+    render(InsightsPage);
+    await waitFor(() => expect(calls).toHaveLength(10));
+    await loadHistory(undefined, { last: '2026-12-25' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((c) => !c.startsWith('/stats/history'))).toHaveLength(10);
+    clearHistory();
+  });
+
+  it('asks again over all time after a timezone change', async () => {
+    const me = (timezone: string) => ({
+      user: { username: 'p', is_admin: false, timezone, tidal_user_id: '1' }, loading: false
+    });
+    auth.set(me('UTC'));
+    range.set({ kind: 'rolling', key: 'all' });
+    const { calls } = mockApi(routes('/stats'));
+    render(InsightsPage);
+    await waitFor(() => expect(calls).toHaveLength(10));
+    auth.set(me('Europe/Berlin'));
+    await waitFor(() => expect(calls).toHaveLength(20));
+    auth.set({ user: null, loading: true });
+  });
+
+  it('asks again when an open share on screen moves on to another day', async () => {
+    const to = (day: string) => ({ span: { from: '2026-11-01', to: day }, tz: 'UTC' });
+    const { calls } = mockApi(routes('/shared/tok'));
+    render(InsightsPage, { token: 'tok' });
+    await waitFor(() => expect(calls).toHaveLength(10));
+    sharedScope.set(to('2026-12-25'));
+    sharedScope.set(to('2026-12-26'));
+    await waitFor(() => expect(calls).toHaveLength(20));
   });
 
   it('shows an error message when a request fails', async () => {

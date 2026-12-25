@@ -4,14 +4,12 @@
   import { page } from '$app/state';
   import { auth, loadMe } from '#lib/stores/auth.ts';
   import { afterLogin } from '#lib/afterLogin.ts';
-  import Header from '#lib/components/Header.svelte';
-  import Nav from '#lib/components/Nav.svelte';
-  import Search from '#lib/components/Search.svelte';
-  import RangeSelector from '#lib/components/RangeSelector.svelte';
-  import ShareManager from '#lib/components/ShareManager.svelte';
-  import UserMenu from '#lib/components/UserMenu.svelte';
+  import { DATA_LINKS, ownSections } from '#lib/sections.ts';
+  import Brand from '#lib/components/Brand.svelte';
   import ConnectTidalBanner from '#lib/components/ConnectTidalBanner.svelte';
   import Landing from '#lib/components/Landing.svelte';
+  import Shell from '#lib/components/Shell.svelte';
+  import ThemeToggle from '#lib/components/ThemeToggle.svelte';
   import type { Snippet } from 'svelte';
 
   let { children }: { children?: Snippet } = $props();
@@ -27,37 +25,44 @@
   });
 </script>
 
-<Header foldTheme={$auth.user != null}>
-  {#snippet nav()}
-    {#if $auth.user}<Nav admin={$auth.user.is_admin} />{/if}
-  {/snippet}
-  {#if $auth.user}
-    <Search />
-    <RangeSelector />
-    <ShareManager />
-    <UserMenu />
-  {/if}
-</Header>
-
-{#if $auth.loading}
-  <p class="centered">Loading…</p>
-{:else if $auth.user}
-  <ConnectTidalBanner />
-  {@render children?.()}
+{#if $auth.user}
+  <Shell links={ownSections($auth.user.is_admin)} data={DATA_LINKS} user={$auth.user}>
+    <ConnectTidalBanner />
+    {@render children?.()}
+  </Shell>
 {:else}
-  {#if invited}
-    <p class="invited">
-      Someone invited you to compare your listening. Sign in with Tidal, and the invite opens right
-      after.
-    </p>
-  {/if}
-  <Landing />
+  <div class="signed-out">
+    <header>
+      <Brand />
+      <ThemeToggle />
+    </header>
+    {#if $auth.loading}
+      <p class="centered">Loading…</p>
+    {:else}
+      {#if invited}
+        <p class="invited">
+          Someone invited you to compare your listening. Sign in with Tidal, and the invite opens
+          right after.
+        </p>
+      {/if}
+      <Landing />
+    {/if}
+  </div>
 {/if}
 
 <style>
+  .signed-out {
+    padding: var(--viewport-top) var(--viewport-right) var(--viewport-bottom) var(--viewport-left);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px clamp(1rem, 4vw, 2rem);
+  }
   .invited {
     max-width: 40rem;
-    margin: calc(var(--viewport-r) + 16px) auto 0;
+    margin: 1rem auto 0;
     padding: 0.8rem 1.1rem;
     border-radius: var(--r-sm);
     background: var(--accent-soft);

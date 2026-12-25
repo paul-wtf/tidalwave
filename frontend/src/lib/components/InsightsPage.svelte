@@ -16,7 +16,7 @@
   import { auth } from '#lib/stores/auth.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { range, rangeQuery } from '#lib/stores/range.ts';
-  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import OnThisDay from './OnThisDay.svelte';
   import Records from './Records.svelte';
   import Milestones from './Milestones.svelte';
@@ -34,6 +34,9 @@
   const base = $derived(token ? `/s/${token}` : '');
   const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
   const allTime = $derived(!token && $range.kind === 'rolling' && $range.key === 'all');
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  // Apart from the bucket, which no section here follows: it alone must not load the page again.
+  const rangeParams = $derived(q.params);
 
   let onThisDay = $state<OnThisDayYear[]>([]);
   let records = $state<RecordsData | null>(null);
@@ -53,7 +56,7 @@
   $effect(() => {
     const shared = token != null;
     const client = statsApi(token);
-    const params = shared ? $sharedRangeParams : $rangeQuery.params;
+    const params = rangeParams;
     const skipDiscoveries = allTime;
     const gSort = genreSort;
     const genreParams = gSort === 'time' ? { ...params, sort: gSort } : params;

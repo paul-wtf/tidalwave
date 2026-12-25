@@ -159,16 +159,24 @@ func TestPreviousRangeYearClampsLeapDay(t *testing.T) {
 	}
 }
 
-func TestMovingRollingRangesStartFixedSpanBeforeNow(t *testing.T) {
+func TestMovingRollingRangesStartAtLocalMidnight(t *testing.T) {
 	now := utc(2026, time.November, 12, 9, 30, 0)
-	if got := MovingRangeStart("rolling_7d", "Europe/Berlin", now); !got.Equal(utc(2026, time.November, 5, 9, 30, 0)) {
-		t.Fatalf("rolling_7d: got %v", got)
+	cases := []struct {
+		key, tz string
+		now     time.Time
+		want    time.Time
+	}{
+		{"rolling_7d", "Europe/Berlin", now, utc(2026, time.November, 5, 23, 0, 0)},
+		{"rolling_30d", "Europe/Berlin", now, utc(2026, time.October, 13, 22, 0, 0)},
+		{"rolling_90d", "Europe/Berlin", now, utc(2026, time.August, 14, 22, 0, 0)},
+		{"rolling_365d", "Europe/Berlin", now, utc(2025, time.November, 12, 23, 0, 0)},
+		{"rolling_7d", "UTC", now, utc(2026, time.November, 6, 0, 0, 0)},
+		{"rolling_7d", "Europe/Berlin", utc(2026, time.November, 12, 23, 30, 0), utc(2026, time.November, 6, 23, 0, 0)},
 	}
-	if got := MovingRangeStart("rolling_30d", "Europe/Berlin", now); !got.Equal(utc(2026, time.October, 13, 9, 30, 0)) {
-		t.Fatalf("rolling_30d: got %v", got)
-	}
-	if got := MovingRangeStart("rolling_365d", "Europe/Berlin", now); !got.Equal(utc(2025, time.November, 12, 9, 30, 0)) {
-		t.Fatalf("rolling_365d: got %v", got)
+	for _, c := range cases {
+		if got := MovingRangeStart(c.key, c.tz, c.now); !got.Equal(c.want) {
+			t.Errorf("%s in %s at %s: got %s, want %s", c.key, c.tz, c.now, got, c.want)
+		}
 	}
 }
 
@@ -185,6 +193,64 @@ func TestMovingCalendarRangesStartAtLocalMidnight(t *testing.T) {
 	}
 	if got := MovingRangeStart("this_week", "UTC", now); !got.Equal(utc(2026, time.November, 9, 0, 0, 0)) {
 		t.Fatalf("this_week utc: got %v", got)
+	}
+}
+
+func TestLocalMidnightWhereTheClocksSkipIt(t *testing.T) {
+	cases := []struct {
+		tz        string
+		day, want time.Time
+	}{
+		{"America/Santiago", utc(2026, time.September, 6, 0, 0, 0), utc(2026, time.September, 6, 4, 0, 0)},
+		{"America/Santiago", utc(2026, time.September, 7, 0, 0, 0), utc(2026, time.September, 7, 3, 0, 0)},
+		{"America/Argentina/Catamarca", utc(1991, time.October, 20, 0, 0, 0), utc(1991, time.October, 20, 4, 0, 0)},
+		{"Africa/Cairo", utc(2026, time.April, 24, 0, 0, 0), utc(2026, time.April, 23, 22, 0, 0)},
+		{"Europe/Berlin", utc(2026, time.September, 6, 0, 0, 0), utc(2026, time.September, 5, 22, 0, 0)},
+	}
+	for _, c := range cases {
+		if got := LocalMidnight(c.day, c.tz); !got.Equal(c.want) {
+			t.Errorf("%s on %s: got %s, want %s", c.tz, c.day.Format(time.DateOnly), got, c.want)
+		}
+	}
+}
+
+func TestMovingRangesStartAfterASkippedMidnight(t *testing.T) {
+	santiago := utc(2026, time.September, 6, 4, 0, 0)
+	cases := []struct {
+		key, tz   string
+		now, want time.Time
+	}{
+		{"rolling_7d", "America/Santiago", utc(2026, time.September, 12, 15, 0, 0), santiago},
+		{"rolling_30d", "America/Santiago", utc(2026, time.October, 5, 15, 0, 0), santiago},
+		{"rolling_90d", "America/Santiago", utc(2026, time.December, 4, 15, 0, 0), santiago},
+		{"rolling_365d", "America/Santiago", utc(2027, time.September, 5, 15, 0, 0), santiago},
+		{"this_week", "America/Asuncion", utc(1992, time.October, 8, 15, 0, 0), utc(1992, time.October, 5, 4, 0, 0)},
+		{"this_month", "America/Asuncion", utc(2023, time.October, 10, 15, 0, 0), utc(2023, time.October, 1, 4, 0, 0)},
+		{"this_year", "America/Lima", utc(1994, time.February, 10, 15, 0, 0), utc(1994, time.January, 1, 5, 0, 0)},
+	}
+	for _, c := range cases {
+		if got := MovingRangeStart(c.key, c.tz, c.now); !got.Equal(c.want) {
+			t.Errorf("%s in %s: got %s, want %s", c.key, c.tz, got, c.want)
+		}
+	}
+}
+
+func TestPreviousPeriodsKeepWholeDaysAroundASkippedMidnight(t *testing.T) {
+	const tz = "America/Asuncion"
+	skipped := utc(1992, time.October, 5, 4, 0, 0)
+	lo, hi := LastFullWeek(tz, utc(1992, time.October, 8, 15, 0, 0))
+	if want := utc(1992, time.September, 28, 4, 0, 0); !lo.Equal(want) || !hi.Equal(skipped) {
+		t.Errorf("week before the skip: got (%s, %s), want (%s, %s)", lo, hi, want, skipped)
+	}
+	lo, hi = LastFullWeek(tz, utc(1992, time.October, 14, 15, 0, 0))
+	if want := utc(1992, time.October, 12, 3, 0, 0); !lo.Equal(skipped) || !hi.Equal(want) {
+		t.Errorf("week after the skip: got (%s, %s), want (%s, %s)", lo, hi, skipped, want)
+	}
+
+	november, december := utc(2023, time.November, 1, 3, 0, 0), utc(2023, time.December, 1, 3, 0, 0)
+	lo, hi = PreviousRange(tz, november, &december, "month", utc(2023, time.December, 10, 0, 0, 0))
+	if want := utc(2023, time.October, 1, 4, 0, 0); !lo.Equal(want) || !hi.Equal(november) {
+		t.Errorf("previous month: got (%s, %s), want (%s, %s)", lo, hi, want, november)
 	}
 }
 
@@ -216,7 +282,7 @@ func TestISOFormattingAndLastFullWeekAndShareBounds(t *testing.T) {
 
 	key := "rolling_7d"
 	sLo, sHi := ShareBounds(&key, nil, nil, "UTC", now)
-	if sLo == nil || !sLo.Equal(utc(2026, time.November, 4, 23, 30, 0)) || sHi != nil {
+	if sLo == nil || !sLo.Equal(utc(2026, time.November, 5, 0, 0, 0)) || sHi != nil {
 		t.Fatalf("ShareBounds moving: got (%v, %v)", sLo, sHi)
 	}
 	from := utc(2026, time.January, 1, 0, 0, 0)
