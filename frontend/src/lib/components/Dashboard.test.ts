@@ -668,6 +668,18 @@ describe('Dashboard', () => {
       expect(vertices(one('path.front'))).toBe(30);
     });
 
+    it.each([
+      ['Europe/Berlin', '2026-12-25T23:30:00Z', '2026-11-27', 30],
+      ['Pacific/Auckland', '2026-12-25T12:00:00Z', '2026-12-24', 3]
+    ])('ends on the day in %s when the scope arrives after the data', async (tz, now, from, days) => {
+      vi.setSystemTime(new Date(now));
+      const { one } = await show({ 'metrics-over-time': [day(from, 4), day('2026-12-26', 2)] }, 'tok');
+      await act(() => moveScope({ span: { from, to: '2026-12-26' }, tz }));
+      expect(vertices(one('path.front'))).toBe(days);
+      const rows = within(screen.getByRole('list', { name: 'Values in the chart' })).getAllByRole('listitem');
+      expect(rows.at(-1)).toHaveTextContent('26 Dec 2026: 2 songs');
+    });
+
     it('keeps the old days until the data of a moved scope is there', async () => {
       sharedScope.set(scope);
       const { release } = stubDeferredFetch(
