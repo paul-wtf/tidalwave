@@ -9,7 +9,7 @@
   import Search from '#lib/components/Search.svelte';
   import RangeSelector from '#lib/components/RangeSelector.svelte';
   import ShareManager from '#lib/components/ShareManager.svelte';
-  import UserMenu from '#lib/components/UserMenu.svelte';
+  import AccountPanel from '#lib/components/AccountPanel.svelte';
   import ConnectTidalBanner from '#lib/components/ConnectTidalBanner.svelte';
   import Landing from '#lib/components/Landing.svelte';
   import type { Snippet } from 'svelte';
@@ -35,7 +35,7 @@
     <Search />
     <RangeSelector />
     <ShareManager />
-    <UserMenu />
+    <AccountPanel />
   {/if}
 </Header>
 

@@ -121,6 +121,27 @@ describe('Search', () => {
     expect(await screen.findByText('No matches')).toBeInTheDocument();
   });
 
+  it('leaves / to the first field when there are two', async () => {
+    render(Search);
+    render(Search, { props: { placement: 'sheet' } });
+    await userEvent.keyboard('/');
+    expect(screen.getAllByRole('combobox')[0]).toHaveFocus();
+  });
+
+  it.each([
+    ['a click', () => userEvent.click(screen.getByRole('option', { name: /Daftendirekt/ }))],
+    ['Enter', () => userEvent.keyboard('{Enter}')]
+  ])('reports a result chosen with %s, so the sheet can close', async (_, choose) => {
+    mockApi({ '/stats/search': results });
+    const onnavigate = vi.fn();
+    render(Search, { props: { placement: 'sheet', onnavigate } });
+    await userEvent.type(screen.getByRole('combobox'), 'daft');
+    const option = await screen.findByRole('option', { name: /Daftendirekt/ });
+    option.addEventListener('click', (e) => e.preventDefault());
+    await choose();
+    expect(onnavigate).toHaveBeenCalledTimes(1);
+  });
+
   it('searches the share and links into it when given a token', async () => {
     const m = mockApi({ '/shared/TOK/search': results });
     render(Search, { props: { token: 'TOK' } });

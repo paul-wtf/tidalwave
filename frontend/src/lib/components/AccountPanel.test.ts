@@ -1,42 +1,90 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { get } from 'svelte/store';
-import UserMenu from './UserMenu.svelte';
+
+vi.mock('$app/state', async () => await import('#lib/test/pageState.ts'));
+
+import AccountPanel from './AccountPanel.svelte';
+import Rail from './Rail.svelte';
 import { auth } from '#lib/stores/auth.ts';
+import { accountOpen, shareOpen } from '#lib/stores/shell.ts';
+import { ownSections } from '#lib/sections.ts';
 import { mockApi } from '#lib/test/mockApi.ts';
 import type { Me } from '#lib/api/client.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
-import { compactHeaderOn } from '#lib/test/compactHeader.ts';
-import { shareOpen } from '#lib/stores/header.ts';
-import { theme } from '#lib/stores/theme.ts';
 
 const me = (over: Partial<Me> = {}): Me => ({
   username: 'paul', is_admin: false, timezone: 'UTC', tidal_user_id: '4711', ...over
 });
 
+const panel = () => screen.queryByRole('dialog', { name: 'Account' });
+
+function renderOpen() {
+  accountOpen.set(true);
+  return render(AccountPanel);
+}
+
+beforeEach(() => {
+  accountOpen.set(false);
+  shareOpen.set(false);
+});
 afterEach(() => vi.useRealTimers());
 
-describe('UserMenu', () => {
-  it('has no sync controls', async () => {
+describe('AccountPanel', () => {
+  it('renders only while accountOpen is true and has no button of its own to open it', async () => {
     auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    render(AccountPanel);
+    expect(panel()).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    accountOpen.set(true);
+    expect(await screen.findByRole('dialog', { name: 'Account' })).toHaveFocus();
+    accountOpen.set(false);
+    await vi.waitFor(() => expect(panel()).toBeNull());
+  });
+
+  it('leaves a click on its opening button to that button', async () => {
+    auth.set({ user: me(), loading: false });
+    renderOpen();
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.dataset.opens = 'account';
+    await userEvent.click(opener);
+    expect(get(accountOpen)).toBe(true);
+    opener.remove();
+  });
+
+  it('does not stay open for the next shell', () => {
+    auth.set({ user: me(), loading: false });
+    renderOpen().unmount();
+    expect(get(accountOpen)).toBe(false);
+  });
+
+  it('leaves to the rail what the rail shows', () => {
+    auth.set({ user: me(), loading: false });
+    renderOpen();
+    for (const name of ['Spellings', 'Import', 'Scrobbling']) {
+      expect(screen.queryByRole('link', { name })).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: 'Share links' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /switch to|theme/i })).toBeNull();
+  });
+
+  it('has no sync controls', () => {
+    auth.set({ user: me(), loading: false });
+    renderOpen();
     expect(screen.queryByRole('button', { name: /sync/i })).toBeNull();
     expect(screen.queryByText(/synced|importing your history/i)).toBeNull();
   });
 
-  it('shows the Tidal user id', async () => {
+  it('shows the Tidal user id', () => {
     auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     expect(screen.getByText('Tidal user 4711')).toBeInTheDocument();
   });
 
-  it('says when no Tidal account is connected yet', async () => {
+  it('says when no Tidal account is connected yet', () => {
     auth.set({ user: me({ tidal_user_id: null }), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     expect(screen.getByText('Not connected to Tidal yet')).toBeInTheDocument();
   });
 
@@ -48,8 +96,7 @@ describe('UserMenu', () => {
         return Response.json(me({ username: 'paula' }));
       }
     });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     const field = screen.getByLabelText('Name');
     expect(field).toHaveValue('paul');
     await userEvent.clear(field);
@@ -65,43 +112,23 @@ describe('UserMenu', () => {
   ])('explains a %s answer to the rename', async (status, text) => {
     auth.set({ user: me(), loading: false });
     stubFetch(() => new Response('{}', { status }));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.type(screen.getByLabelText('Name'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Rename' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(get(auth).user?.username).toBe('paul');
   });
 
-  it('keeps Rename disabled until the name changes', async () => {
+  it('keeps Rename disabled until the name changes', () => {
     auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     expect(screen.getByRole('button', { name: 'Rename' })).toBeDisabled();
-  });
-
-  it('links to the scrobbling page', async () => {
-    auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
-    expect(screen.getByRole('link', { name: 'Scrobbling' })).toHaveAttribute('href', '/scrobbling');
-  });
-
-  it('closes on Escape', async () => {
-    auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    const btn = screen.getByRole('button', { name: /paul/ });
-    await userEvent.click(btn);
-    expect(btn).toHaveAttribute('aria-expanded', 'true');
-    await userEvent.keyboard('{Escape}');
-    expect(btn).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('patches the timezone and updates the store', async () => {
     auth.set({ user: me(), loading: false });
     const { requests } = mockApi({ '/auth/me': me({ timezone: 'Europe/Berlin' }) });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.selectOptions(screen.getByLabelText('Timezone'), 'Europe/Berlin');
     expect(requests).toContainEqual({ method: 'PATCH', url: '/auth/me' });
     await vi.waitFor(() => expect(get(auth).user?.timezone).toBe('Europe/Berlin'));
@@ -109,22 +136,17 @@ describe('UserMenu', () => {
 
   it('logs out and clears the user', async () => {
     auth.set({ user: me(), loading: false });
-    const { requests } = mockApi({});
-    vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
-      requests.push({ method: init?.method ?? 'GET', url: String(u) });
-      return new Response(null, { status: 204 });
-    }));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    const seen = stubFetch(() => undefined);
+    renderOpen();
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
-    expect(requests).toContainEqual({ method: 'POST', url: '/auth/logout' });
+    expect(seen).toContain('POST /auth/logout');
     await vi.waitFor(() => expect(get(auth)).toEqual({ user: null, loading: false }));
   });
+
   it('resets the select and shows an alert when the timezone change fails', async () => {
     auth.set({ user: me(), loading: false });
     mockApi({});
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     const select = screen.getByLabelText('Timezone') as HTMLSelectElement;
     await userEvent.selectOptions(select, 'Europe/Berlin');
     expect(await screen.findByRole('alert')).toHaveTextContent(/timezone/i);
@@ -134,18 +156,16 @@ describe('UserMenu', () => {
 
   it('shows an alert and keeps the user when logout fails', async () => {
     auth.set({ user: me(), loading: false });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 500 })));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    stubFetch(() => new Response(null, { status: 500 }));
+    renderOpen();
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/log out/i);
     expect(get(auth).user?.username).toBe('paul');
   });
 
-  it('links to the CSV and JSON export', async () => {
+  it('links to the CSV and JSON export', () => {
     auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     expect(screen.getByText('Export my data')).toBeInTheDocument();
     const csv = screen.getByRole('link', { name: 'CSV' });
     expect(csv).toHaveAttribute('href', '/auth/export?format=csv');
@@ -156,23 +176,10 @@ describe('UserMenu', () => {
     expect(merges).toHaveAttribute('download');
   });
 
-  it('links to the spellings and import pages', async () => {
-    auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
-    expect(screen.getByRole('link', { name: 'Spellings' })).toHaveAttribute('href', '/spellings');
-    expect(screen.getByRole('link', { name: 'Import' })).toHaveAttribute('href', '/import');
-  });
-
   it('asks for the username before it deletes the account', async () => {
     auth.set({ user: me(), loading: false });
-    const requests: { method: string; url: string }[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (u: string, init?: RequestInit) => {
-      requests.push({ method: init?.method ?? 'GET', url: String(u) });
-      return new Response(null, { status: 204 });
-    }));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    const seen = stubFetch(() => undefined);
+    renderOpen();
     expect(screen.queryByLabelText(/Type paul to confirm/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
@@ -186,30 +193,39 @@ describe('UserMenu', () => {
     await userEvent.clear(field);
     await userEvent.type(field, 'paul');
     expect(confirm).toBeEnabled();
-    expect(requests).toEqual([]);
+    expect(seen).toEqual([]);
 
     await userEvent.click(confirm);
-    expect(requests).toEqual([{ method: 'DELETE', url: '/auth/me' }]);
+    expect(seen).toEqual(['DELETE /auth/me']);
     await vi.waitFor(() => expect(get(auth)).toEqual({ user: null, loading: false }));
   });
 
   it('backs out of the deletion with Cancel', async () => {
     auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     await userEvent.type(screen.getByLabelText(/Type paul to confirm/), 'paul');
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText(/Type paul to confirm/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     expect(screen.getByLabelText(/Type paul to confirm/)).toHaveValue('');
+    expect(panel()).toBeInTheDocument();
+  });
+
+  it('forgets a half confirmed deletion when it closes', async () => {
+    auth.set({ user: me(), loading: false });
+    renderOpen();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    await userEvent.keyboard('{Escape}');
+    accountOpen.set(true);
+    expect(await screen.findByRole('button', { name: 'Delete account' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Type paul to confirm/)).not.toBeInTheDocument();
   });
 
   it('keeps the user and shows an alert when the deletion fails', async () => {
     auth.set({ user: me(), loading: false });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 500 })));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    stubFetch(() => new Response(null, { status: 500 }));
+    renderOpen();
     await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
     await userEvent.type(screen.getByLabelText(/Type paul to confirm/), 'paul');
     await userEvent.click(screen.getByRole('button', { name: 'Delete account for good' }));
@@ -226,8 +242,7 @@ describe('UserMenu', () => {
         return Response.json(me({ weekly_report_webhook: masked }));
       }
     });
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.type(screen.getByLabelText('Discord webhook URL'), 'https://discord.com/api/webhooks/123456/secretwxyz');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(seen).toContain('PUT /auth/me/webhook');
@@ -239,8 +254,7 @@ describe('UserMenu', () => {
   it('says what a webhook URL must look like when the server refuses it', async () => {
     auth.set({ user: me(), loading: false });
     stubFetch(() => new Response('{}', { status: 422 }));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.type(screen.getByLabelText('Discord webhook URL'), 'https://example.com/hook');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('https://discord.com/api/webhooks/');
@@ -250,8 +264,7 @@ describe('UserMenu', () => {
     auth.set({ user: me({ weekly_report_webhook: 'https://discord.com/api/webhooks/1234…/…wxyz' }), loading: false });
     let answer = 204;
     const seen = stubFetch(() => new Response(null, { status: answer }));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.click(screen.getByRole('button', { name: 'Send test' }));
     expect(seen).toContain('POST /auth/me/webhook/test');
     expect(await screen.findByRole('status')).toHaveTextContent('Test message sent.');
@@ -263,53 +276,56 @@ describe('UserMenu', () => {
   it('removes the webhook', async () => {
     auth.set({ user: me({ weekly_report_webhook: 'https://discord.com/api/webhooks/1234…/…wxyz' }), loading: false });
     const seen = stubFetch((m) => (m === 'DELETE' ? Response.json(me({ weekly_report_webhook: null })) : undefined));
-    render(UserMenu);
-    await userEvent.click(screen.getByRole('button', { name: /paul/ }));
+    renderOpen();
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(seen).toContain('DELETE /auth/me/webhook');
     expect(await screen.findByLabelText('Discord webhook URL')).toBeInTheDocument();
+    expect(panel()).toBeInTheDocument();
   });
 });
 
-describe('UserMenu in the compact header', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    shareOpen.set(false);
+describe('AccountPanel opened from the rail', () => {
+  const name = () => screen.getByRole('button', { name: 'paul' });
+
+  async function openFromRail() {
+    auth.set({ user: me(), loading: false });
+    render(Rail, { links: ownSections(false), user: { username: 'paul' } });
+    render(AccountPanel);
+    await userEvent.click(name());
+    expect(await screen.findByRole('dialog', { name: 'Account' })).toHaveFocus();
+  }
+
+  it('closes on a second click on the name and stays closed', async () => {
+    await openFromRail();
+    await userEvent.click(name());
+    expect(get(accountOpen)).toBe(false);
+    await vi.waitFor(() => expect(panel()).toBeNull());
   });
 
-  it('is a round button with the initial, still named after the user', () => {
-    compactHeaderOn();
-    auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    const button = screen.getByRole('button', { name: 'paul' });
-    expect(button).toHaveClass('compact');
-    expect(button.querySelector('[aria-hidden="true"]')).toHaveTextContent('P');
+  it.each([
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['a click outside', () => userEvent.click(document.body)]
+  ])('closes on %s and gives the focus back to the name', async (_, leave) => {
+    await openFromRail();
+    await leave();
+    expect(get(accountOpen)).toBe(false);
+    expect(name()).toHaveFocus();
   });
 
-  it('holds the theme switch and the share links that the header has no room for', async () => {
-    compactHeaderOn();
-    const user = userEvent.setup();
-    theme.set('mocha');
-    auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    await user.click(screen.getByRole('button', { name: 'paul' }));
+  it('leaves the focus on what was clicked outside', async () => {
+    await openFromRail();
+    const search = screen.getByRole('combobox', { name: 'Search' });
+    await userEvent.click(search);
+    expect(get(accountOpen)).toBe(false);
+    expect(search).toHaveFocus();
+  });
 
-    await user.click(screen.getByRole('button', { name: 'Switch to Latte' }));
-    expect(get(theme)).toBe('latte');
-    expect(screen.getByRole('button', { name: 'Switch to Mocha' })).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Share links' }));
+  it('gives way to the share panel', async () => {
+    await openFromRail();
+    const share = screen.getByRole('button', { name: 'Share links' });
+    await userEvent.click(share);
+    expect(get(accountOpen)).toBe(false);
     expect(get(shareOpen)).toBe(true);
-    expect(screen.getByRole('button', { name: 'paul' })).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('leaves both out where the header shows them itself', async () => {
-    const user = userEvent.setup();
-    auth.set({ user: me(), loading: false });
-    render(UserMenu);
-    expect(screen.getByRole('button', { name: 'paul' })).not.toHaveClass('compact');
-    await user.click(screen.getByRole('button', { name: 'paul' }));
-    expect(screen.queryByRole('button', { name: /switch to/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Share links' })).toBeNull();
+    expect(share).toHaveFocus();
   });
 });

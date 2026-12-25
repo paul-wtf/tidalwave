@@ -1,8 +1,10 @@
 <script lang="ts">
   import { theme, toggleTheme } from '#lib/stores/theme.ts';
+
+  let { small = false }: { small?: boolean } = $props();
 </script>
 
-<button onclick={toggleTheme} aria-label="Toggle theme" title="Toggle theme">
+<button class:small onclick={toggleTheme} aria-label="Toggle theme" title="Toggle theme">
   {$theme === 'mocha' ? '☾' : '☀'}
 </button>
 
@@ -23,5 +25,14 @@
   }
   button:hover {
     background: var(--surface1);
+  }
+  .small {
+    flex: none;
+    width: auto;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: var(--r-xs);
+    font-family: inherit;
+    font-size: 12.5px;
   }
 </style>

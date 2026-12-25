@@ -1,4 +1,4 @@
-import { readable, writable } from 'svelte/store';
+import { readable } from 'svelte/store';
 
 // Must match the max-width of the two-row header in Header.svelte and tokens.css.
 export const COMPACT_HEADER = '(max-width: 999px)';
@@ -11,5 +11,3 @@ export const compactHeader = readable(false, (set) => {
   query.addEventListener?.('change', update);
   return () => query.removeEventListener?.('change', update);
 });
-
-export const shareOpen = writable(false);

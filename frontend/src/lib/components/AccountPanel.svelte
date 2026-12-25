@@ -1,13 +1,12 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { api, ApiError } from '#lib/api/client.ts';
-  import { auth } from '#lib/stores/auth.ts';
-  import { compactHeader, shareOpen } from '#lib/stores/header.ts';
-  import { theme, toggleTheme } from '#lib/stores/theme.ts';
+  import { auth, logout } from '#lib/stores/auth.ts';
+  import { accountOpen } from '#lib/stores/shell.ts';
+  import { sidePanel } from '#lib/sidePanel.ts';
 
-  let open = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
-  let root: HTMLDivElement | undefined = $state();
   let deleting = $state(false);
   let typed = $state('');
   let webhook = $state('');
@@ -25,14 +24,7 @@
     return [...all].sort();
   });
 
-  function onWindowClick(e: MouseEvent) {
-    // composedPath, because a button that swaps itself out is already detached
-    // from root by the time this handler runs.
-    if (open && root && !e.composedPath().includes(root)) open = false;
-  }
-  function onWindowKey(e: KeyboardEvent) {
-    if (open && e.key === 'Escape') open = false;
-  }
+  onDestroy(() => accountOpen.set(false));
 
   async function changeTimezone(e: Event) {
     const select = e.currentTarget as HTMLSelectElement;
@@ -119,7 +111,7 @@
   }
 
   $effect(() => {
-    if (!open) closeDeletion();
+    if (!$accountOpen) closeDeletion();
   });
 
   async function deleteAccount(e: Event) {
@@ -137,172 +129,119 @@
     }
   }
 
-  function openShares(e: MouseEvent) {
-    e.stopPropagation();
-    open = false;
-    shareOpen.set(true);
-  }
-
-  async function logout() {
+  async function leave() {
     error = null;
     try {
-      await api.logout();
-      auth.set({ user: null, loading: false });
+      await logout();
     } catch {
       error = 'Could not log out.';
     }
   }
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKey} />
-
-{#if user}
-  <div class="menu" bind:this={root}>
-    <button
-      type="button"
-      class:compact={$compactHeader}
-      title={$compactHeader ? undefined : user.username}
-      aria-expanded={open}
-      aria-controls="user-menu-panel"
-      onclick={() => (open = !open)}
-    >
-      {#if $compactHeader}
-        <span aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
-        <span class="sr-only">{user.username}</span>
+{#if user && $accountOpen}
+  <div
+    class="panel side-panel"
+    role="dialog"
+    aria-label="Account"
+    tabindex="-1"
+    {@attach sidePanel(accountOpen, 'account')}
+  >
+    <p class="tidal">
+      {user.tidal_user_id ? `Tidal user ${user.tidal_user_id}` : 'Not connected to Tidal yet'}
+    </p>
+    <form class="name" onsubmit={rename}>
+      <label>
+        <span>Name</span>
+        <input
+          type="text"
+          bind:value={name}
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="30"
+        />
+      </label>
+      <button type="submit" disabled={busy || !name.trim() || name.trim() === user.username}>
+        Rename
+      </button>
+    </form>
+    {#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
+    <label>
+      <span>Timezone</span>
+      <select value={user.timezone ?? 'UTC'} onchange={changeTimezone} disabled={busy}>
+        {#each zones as zone (zone)}
+          <option value={zone}>{zone}</option>
+        {/each}
+      </select>
+    </label>
+    <div class="export">
+      <span>Export my data</span>
+      <a href={api.exportUrl('csv')} download>CSV</a>
+      <a href={api.exportUrl('json')} download>JSON</a>
+      <a href={api.exportUrl('csv', 'merges')} download>Merges CSV</a>
+    </div>
+    <div class="report">
+      <span class="heading">Weekly report on Discord</span>
+      {#if user.weekly_report_webhook}
+        <span class="hook">{user.weekly_report_webhook}</span>
+        <div class="row">
+          <button type="button" onclick={sendTest} disabled={busy}>Send test</button>
+          <button type="button" class="ghost" onclick={removeWebhook} disabled={busy}>Remove</button>
+        </div>
       {:else}
-        {user.username}
-      {/if}
-    </button>
-    {#if open}
-      <div class="panel" id="user-menu-panel">
-        <p class="tidal">
-          {user.tidal_user_id ? `Tidal user ${user.tidal_user_id}` : 'Not connected to Tidal yet'}
-        </p>
-        {#if $compactHeader}
-          <div class="row">
-            <button type="button" onclick={openShares}>Share links</button>
-            <button type="button" onclick={toggleTheme}>
-              Switch to {$theme === 'mocha' ? 'Latte' : 'Mocha'}
-            </button>
-          </div>
-        {/if}
-        <form class="name" onsubmit={rename}>
+        <form onsubmit={saveWebhook}>
           <label>
-            <span>Name</span>
+            <span>Discord webhook URL</span>
             <input
-              type="text"
-              bind:value={name}
+              type="url"
+              bind:value={webhook}
+              placeholder="https://discord.com/api/webhooks/…"
               autocomplete="off"
               spellcheck="false"
-              maxlength="30"
             />
           </label>
-          <button type="submit" disabled={busy || !name.trim() || name.trim() === user.username}>
-            Rename
-          </button>
+          <button type="submit" disabled={busy || !webhook.trim()}>Save</button>
         </form>
-        {#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
+        <p class="hint">Every Monday morning, a summary of last week goes to this channel.</p>
+      {/if}
+      {#if report}
+        <p class={report.failed ? 'error' : 'ok'} role={report.failed ? 'alert' : 'status'}>
+          {report.text}
+        </p>
+      {/if}
+    </div>
+    <button type="button" class="ghost" onclick={leave}>Log out</button>
+    {#if deleting}
+      <form class="danger" onsubmit={deleteAccount}>
+        <p>
+          This deletes your tidalwave account with all your listens, your share links and your
+          comparisons. It cannot be undone. Your Tidal account stays as it is.
+        </p>
         <label>
-          <span>Timezone</span>
-          <select value={user.timezone ?? 'UTC'} onchange={changeTimezone} disabled={busy}>
-            {#each zones as zone (zone)}
-              <option value={zone}>{zone}</option>
-            {/each}
-          </select>
+          <span>Type {user.username} to confirm</span>
+          <input type="text" bind:value={typed} autocomplete="off" spellcheck="false" />
         </label>
-        <div class="export">
-          <span>Your listens</span>
-          <a href="/spellings" onclick={() => (open = false)}>Spellings</a>
-          <a href="/import" onclick={() => (open = false)}>Import</a>
-          <a href="/scrobbling" onclick={() => (open = false)}>Scrobbling</a>
-        </div>
-        <div class="export">
-          <span>Export my data</span>
-          <a href={api.exportUrl('csv')} download>CSV</a>
-          <a href={api.exportUrl('json')} download>JSON</a>
-          <a href={api.exportUrl('csv', 'merges')} download>Merges CSV</a>
-        </div>
-        <div class="report">
-          <span class="heading">Weekly report on Discord</span>
-          {#if user.weekly_report_webhook}
-            <span class="hook">{user.weekly_report_webhook}</span>
-            <div class="row">
-              <button type="button" onclick={sendTest} disabled={busy}>Send test</button>
-              <button type="button" class="ghost" onclick={removeWebhook} disabled={busy}>Remove</button>
-            </div>
-          {:else}
-            <form onsubmit={saveWebhook}>
-              <label>
-                <span>Discord webhook URL</span>
-                <input
-                  type="url"
-                  bind:value={webhook}
-                  placeholder="https://discord.com/api/webhooks/…"
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-              </label>
-              <button type="submit" disabled={busy || !webhook.trim()}>Save</button>
-            </form>
-            <p class="hint">Every Monday morning, a summary of last week goes to this channel.</p>
-          {/if}
-          {#if report}
-            <p class={report.failed ? 'error' : 'ok'} role={report.failed ? 'alert' : 'status'}>
-              {report.text}
-            </p>
-          {/if}
-        </div>
-        <button type="button" class="ghost" onclick={logout}>Log out</button>
-        {#if deleting}
-          <form class="danger" onsubmit={deleteAccount}>
-            <p>
-              This deletes your tidalwave account with all your listens, your share links and your
-              comparisons. It cannot be undone. Your Tidal account stays as it is.
-            </p>
-            <label>
-              <span>Type {user.username} to confirm</span>
-              <input type="text" bind:value={typed} autocomplete="off" spellcheck="false" />
-            </label>
-            <div class="row">
-              <button type="button" onclick={closeDeletion}>Cancel</button>
-              <button type="submit" class="destroy" disabled={busy || typed !== user.username}>
-                Delete account for good
-              </button>
-            </div>
-          </form>
-        {:else}
-          <button type="button" class="ghost" onclick={() => (deleting = true)}>
-            Delete account
+        <div class="row">
+          <button type="button" onclick={closeDeletion}>Cancel</button>
+          <button type="submit" class="destroy" disabled={busy || typed !== user.username}>
+            Delete account for good
           </button>
-        {/if}
-        {#if error}
-          <p class="error" role="alert">{error}</p>
-        {/if}
-      </div>
+        </div>
+      </form>
+    {:else}
+      <button type="button" class="ghost" onclick={() => (deleting = true)}>
+        Delete account
+      </button>
+    {/if}
+    {#if error}
+      <p class="error" role="alert">{error}</p>
     {/if}
   </div>
 {/if}
 
 <style>
-  .menu {
-    position: relative;
-  }
   .panel {
-    position: fixed;
-    top: var(--bar-h);
-    right: clamp(1rem, 4vw, 2rem);
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    width: 19rem;
-    max-width: calc(100vw - 2rem);
-    max-height: calc(100dvh - var(--bar-h) - 1rem);
-    overflow-y: auto;
-    padding: 0.85rem;
-    background: var(--surface0);
-    border-radius: var(--r-sm);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    --panel-w: 19rem;
   }
   .tidal {
     margin: 0;
@@ -449,28 +388,6 @@
   }
   button:hover:not(:disabled) {
     background: var(--surface1);
-  }
-  .menu > button:not(.compact) {
-    max-width: 9rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .compact {
-    width: 2.2rem;
-    height: 2.2rem;
-    padding: 0;
-    border-radius: 50%;
-    font-family: var(--font-display);
-    font-weight: 700;
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
   }
   button:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-text);
