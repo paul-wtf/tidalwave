@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addDays, clampSpan, diffDays, lastDays, localDate, spanDays } from './days';
+import { addDays, clampSpan, diffDays, lastDays, localDate, overlap, spanDays } from './days';
 
 const HISTORY = { from: '2021-05-27', to: '2026-12-25' };
 
@@ -34,5 +34,14 @@ describe('days', () => {
       .toEqual({ from: '2021-05-27', to: '2021-05-27' });
     expect(clampSpan({ from: '2027-01-01', to: '2027-01-31' }, HISTORY))
       .toEqual({ from: '2026-12-25', to: '2026-12-25' });
+  });
+
+  it('finds the days two spans share, down to a single one', () => {
+    expect(overlap({ from: '2021-05-01', to: '2021-05-27' }, HISTORY))
+      .toEqual({ from: '2021-05-27', to: '2021-05-27' });
+    expect(overlap({ from: '2026-12-25', to: '2027-01-31' }, HISTORY))
+      .toEqual({ from: '2026-12-25', to: '2026-12-25' });
+    expect(overlap({ from: '2021-05-01', to: '2021-05-26' }, HISTORY)).toBeNull();
+    expect(overlap({ from: '2026-12-26', to: '2027-01-31' }, HISTORY)).toBeNull();
   });
 });

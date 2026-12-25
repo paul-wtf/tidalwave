@@ -80,14 +80,26 @@ describe('Shell, own view', () => {
     expect(get(range)).toEqual({ kind: 'rolling', key: '30d' });
   });
 
-  it('draws a stored range outside the history clamped, and keeps the stored dates', async () => {
+  it('draws no window for a stored range outside the history, and keeps its dates', async () => {
     const stored = { kind: 'custom', from: '2019-01-01', to: '2019-01-31' } as const;
     range.set(stored);
     mockApi(SINCE_2021);
     show(own);
-    expect(await slider()).toHaveAttribute('aria-valuenow', '0');
+    expect(await slider()).toHaveClass('outside');
+    expect(await slider()).toHaveAttribute('aria-valuetext', 'Jan 1, 2019 to Jan 31, 2019, 31 days');
     expect(screen.getByText('Jan 1, 2019 – Jan 31, 2019')).toBeInTheDocument();
     expect(get(range)).toEqual(stored);
+  });
+
+  it('a preset after "Last year" ends today when the history starts this year', async () => {
+    range.set({ kind: 'calendar', key: 'last_year' });
+    mockApi({ '/stats/history': [point('2026-09-17'), point('2026-12-25')] });
+    show(own);
+    expect(await slider()).toHaveAttribute('aria-valuetext', 'Jan 1, 2025 to Dec 31, 2025, 365 days');
+    await userEvent.click(button('30d'));
+    expect(get(range)).toEqual({ kind: 'rolling', key: '30d' });
+    expect(button('30d')).toHaveAttribute('aria-pressed', 'true');
+    expect(await slider()).toHaveAttribute('aria-valuetext', 'Nov 26 to Dec 25, 30 days');
   });
 
   it('sets the range from a preset, also without a history', async () => {
@@ -238,6 +250,16 @@ describe('Shell, shared view', () => {
     await userEvent.click(button('all'));
     expect(get(sharedRange)).toBeNull();
     expect(get(range)).toEqual({ kind: 'rolling', key: '30d' });
+  });
+
+  it('a preset after last year in a share that starts this year ends with the scope', async () => {
+    mockApi(TWENTY_DAYS);
+    show(shared);
+    await slider();
+    await act(() => sharedRange.set({ from: '2025-01-01', to: '2025-12-31' }));
+    expect(await slider()).toHaveAttribute('aria-valuetext', 'Jan 1, 2025 to Dec 31, 2025, 365 days');
+    await userEvent.click(button('7d'));
+    expect(get(sharedRange)).toEqual({ from: '2026-11-14', to: '2026-11-20' });
   });
 
   it('offers only dates behind the readout, inside the scope', async () => {

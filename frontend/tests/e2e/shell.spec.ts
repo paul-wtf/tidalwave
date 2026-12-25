@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { dayAgo, shared, signedIn, withOverview } from './fixtures';
+import { dayAgo, shared, signedIn, withHistory, withOverview } from './fixtures';
 
 const WIDTHS = [320, 390, 768, 899, 900, 1024, 1280, 1440];
 const LONGEST_USERNAME = 'abcdefghijklmnopqrstuvwxyz1234';
@@ -78,6 +78,35 @@ test.describe('at 1280px', () => {
     await page.mouse.up();
     const start = new URL((await next).url()).searchParams.get('start')!;
     expect(start < firstStart).toBe(true);
+  });
+
+  test('a range before the history has no window, a visible focus, and moves on a click', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem(
+      'tw-range-v2', JSON.stringify({ kind: 'custom', from: '2019-01-01', to: '2019-01-31' })
+    ));
+    await signedIn(page);
+    await withHistory(page, 100);
+    await page.goto('/');
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', 'Jan 1, 2019 to Jan 31, 2019, 31 days');
+    const look = () => slider(page).evaluate((e) => {
+      const { backgroundColor, boxShadow, outlineStyle, width } = getComputedStyle(e);
+      const grip = getComputedStyle(e, '::before').content;
+      const track = getComputedStyle(e.closest('.track')!).width;
+      return { backgroundColor, boxShadow, outlineStyle, grip, fills: width === track };
+    });
+    const nothing = { backgroundColor: 'rgba(0, 0, 0, 0)', boxShadow: 'none', grip: 'none', fills: true };
+    expect(await look()).toEqual({ ...nothing, outlineStyle: 'none' });
+    await page.getByRole('button', { name: 'all', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(slider(page)).toBeFocused();
+    expect(await look()).toEqual({ ...nothing, outlineStyle: 'solid' });
+
+    const track = (await page.locator('.strip').boundingBox())!;
+    const next = summaryRequest(page, (q) => q.has('end') && q.get('start')! > '2019-01-01');
+    await page.mouse.click(track.x + track.width / 2, track.y + 20);
+    await next;
+    await expect(slider(page)).toHaveAttribute('aria-valuetext', /, 31 days$/);
+    expect((await look()).fills).toBe(false);
   });
 
   test('a shared view has the strip and a rail without account', async ({ page }) => {

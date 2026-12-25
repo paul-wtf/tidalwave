@@ -327,6 +327,78 @@ describe('TimeStrip pointer', () => {
   });
 });
 
+describe('TimeStrip with a selection outside the history', () => {
+  const BEFORE = { from: '2019-01-01', to: '2019-01-31' };
+  const AFTER = { from: '2027-03-01', to: '2027-03-31' };
+  const outside = (span: Span) => setup({ span, active: null, lines: ['stored dates', '31 days selected'] });
+
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(WIDTH);
+  });
+
+  it.each([
+    [BEFORE, 'Jan 1, 2019 to Jan 31, 2019, 31 days', '0'],
+    [AFTER, 'Mar 1, 2027 to Mar 31, 2027, 31 days', '2038']
+  ])('draws no window for %o and names all its days', (span, text, now) => {
+    outside(span);
+    expect(slider()).toHaveClass('outside');
+    expect(slider()).toHaveAttribute('aria-valuetext', text);
+    expect(slider()).toHaveAttribute('aria-valuenow', now);
+    expect(readout()).toHaveTextContent('stored dates');
+  });
+
+  it.each([
+    [BEFORE, 'ArrowRight', { from: '2021-05-27', to: '2021-06-26' }],
+    [BEFORE, 'ArrowLeft', { from: '2021-05-27', to: '2021-06-26' }],
+    [AFTER, 'ArrowLeft', { from: '2026-11-25', to: '2026-12-25' }]
+  ])('a key moves %o in full length to the near end: %s', async (span, key, expected) => {
+    const { oncommit } = outside(span);
+    slider().focus();
+    await press(key);
+    expect(slider()).not.toHaveClass('outside');
+    expect(slider()).toHaveFocus();
+    vi.advanceTimersByTime(250);
+    expect(oncommit).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it.each([
+    ['.strip', { from: '2021-11-14', to: '2021-12-14' }],
+    ['.history', { from: '2024-02-25', to: '2024-03-26' }]
+  ])('a click in %s centres the full length there', async (row, expected) => {
+    const { oncommit } = outside(BEFORE);
+    const target = document.querySelector(row)!;
+    await pointer('pointerdown', target, 360);
+    expect(slider()).not.toHaveClass('outside');
+    await pointer('pointerup', target, 360);
+    expect(oncommit).toHaveBeenCalledExactlyOnceWith(expected);
+  });
+
+  it('pans while the pointer is held near an end', async () => {
+    const { oncommit } = outside(BEFORE);
+    const strip = document.querySelector('.strip')!;
+    await pointer('pointerdown', strip, 360);
+    await pointer('pointermove', strip, 710);
+    vi.advanceTimersByTime(400);
+    await pointer('pointerup', strip, 710);
+    expect(oncommit).toHaveBeenCalledExactlyOnceWith({ from: '2022-05-13', to: '2022-06-12' });
+  });
+
+  it('draws the shared days of a selection partly outside and names all of it', async () => {
+    const { oncommit } = setup({ span: { from: '2021-05-01', to: '2021-06-30' }, active: null });
+    expect(slider()).not.toHaveClass('outside');
+    expect(slider()).toHaveStyle({ left: '0px', width: '60px' });
+    expect(slider()).toHaveAttribute('aria-valuenow', '0');
+    expect(slider()).toHaveAttribute('aria-valuetext', 'May 1, 2021 to Jun 30, 2021, 61 days');
+
+    await press('ArrowRight');
+    expect(slider()).toHaveAttribute('aria-valuetext', 'May 28, 2021 to Jul 1, 2021, 35 days');
+    await press('ArrowLeft');
+    expect(slider()).toHaveAttribute('aria-valuetext', 'May 1, 2021 to Jun 30, 2021, 61 days');
+    vi.advanceTimersByTime(250);
+    expect(oncommit).not.toHaveBeenCalled();
+  });
+});
+
 describe('TimeStrip states', () => {
   it('presets report their key and show the pressed one', async () => {
     const { onpreset } = setup();

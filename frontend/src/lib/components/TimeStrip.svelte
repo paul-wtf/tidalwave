@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
-  import { diffDays, spanDays, type Span } from '#lib/days.ts';
+  import { clampSpan, diffDays, overlap, spanDays, type Span } from '#lib/days.ts';
   import type { HistoryState } from '#lib/stores/history.ts';
   import { PRESETS, type PresetKey } from '#lib/stores/range.ts';
   import {
@@ -53,7 +53,8 @@
 
   const bounds = $derived(history.state === 'ready' ? history.span : null);
   const counts = $derived(history.state === 'ready' ? history.counts : [0]);
-  const shown = $derived(bounds && span ? draft ?? span : null);
+  const start = $derived(bounds && span ? overlap(span, bounds) ?? span : null);
+  const shown = $derived(start && (draft ?? start));
   const empty = $derived(history.state === 'empty');
   const text = $derived(
     empty ? ['No listens yet']
@@ -68,7 +69,8 @@
   const viewStep = $derived(step(viewDays));
   const historyArea = $derived(areaPath(counts, step(counts.length), max, HISTORY_H));
   const viewArea = $derived(areaPath(counts, viewStep, max, AREA_H));
-  const box = $derived(shown && view ? windowBox(shown, width, view) : null);
+  const drawn = $derived(bounds && shown ? overlap(shown, bounds) : null);
+  const box = $derived(drawn && view ? windowBox(drawn, width, view) : null);
   const bracket = $derived(
     viewDays < counts.length
       ? { left: (viewStart / counts.length) * 100, width: (viewDays / counts.length) * 100 }
@@ -115,7 +117,7 @@
   }
 
   function propose(next: Span) {
-    draft = next.from === span?.from && next.to === span.to ? null : next;
+    draft = next.from === start?.from && next.to === start.to ? null : next;
   }
 
   function preset(key: PresetKey) {
@@ -266,19 +268,20 @@
             {/each}
           {/if}
         </div>
-        {#if bounds && shown && box}
+        {#if bounds && span && shown}
           <div
             class="window"
-            class:narrow={box.width < 24}
+            class:narrow={box && box.width < 24}
+            class:outside={!box}
             role="slider"
             aria-label="Selected range"
             tabindex="0"
             aria-valuemin="0"
             aria-valuemax={counts.length - 1}
-            aria-valuenow={diffDays(bounds.from, shown.from)}
-            aria-valuetext={ariaText(shown, today)}
-            style:left="{box.left}px"
-            style:width="{box.width}px"
+            aria-valuenow={diffDays(bounds.from, clampSpan(shown, bounds).from)}
+            aria-valuetext={ariaText(draft ?? span, today)}
+            style:left={box ? `${box.left}px` : '0'}
+            style:width={box ? `${box.width}px` : '100%'}
             bind:this={handle}
             {onkeydown}
           ></div>
@@ -446,8 +449,14 @@
   .window.narrow {
     border-radius: 0;
   }
-  .window::before,
-  .window::after {
+  /* Invisible, but the keyboard needs a slider, and its focus ring goes around the strip. */
+  .window.outside {
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  .window:not(.outside)::before,
+  .window:not(.outside)::after {
     content: '';
     position: absolute;
     top: 12px;

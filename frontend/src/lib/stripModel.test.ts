@@ -26,9 +26,9 @@ describe('ownStrip', () => {
     });
   });
 
-  it('clamps the window but not the dates of a range outside the history', () => {
+  it('keeps the dates of a range outside the history', () => {
     const strip = own(JANUARY_2019);
-    expect(strip.span).toEqual({ from: '2021-05-27', to: '2021-05-27' });
+    expect(strip.span).toEqual({ from: '2019-01-01', to: '2019-01-31' });
     expect(strip.lines).toEqual(['Jan 1, 2019 – Jan 31, 2019', '31 days selected']);
   });
 
@@ -49,7 +49,7 @@ describe('ownStrip', () => {
       state: 'ready', span: { from: '2021-05-27', to: '2026-12-24' }, counts: new Array(2038).fill(1)
     };
     expect(own(MONTH, old).lines[0]).toBe('Nov 26 – Dec 25');
-    expect(own(MONTH, old).span).toEqual({ from: '2026-11-26', to: '2026-12-24' });
+    expect(own(MONTH, old).span).toEqual({ from: '2026-11-26', to: TODAY });
     expect(ownPreset('7d', MONTH, 'UTC', NOW, old)).toEqual({ kind: 'rolling', key: '7d' });
   });
 });
@@ -66,6 +66,10 @@ describe('ownPreset', () => {
     const until = { kind: 'custom', from: '2026-01-01', to: '2026-03-31' };
     expect(press('90d', MARCH)).toEqual(until);
     expect(press('90d', MARCH, LOADING)).toEqual(until);
+  });
+
+  it('starts from today when the selection shares no day with the history', () => {
+    expect(press('90d', JANUARY_2019)).toEqual({ kind: 'rolling', key: '90d' });
   });
 
   it('goes back to all time from anywhere', () => {
@@ -115,6 +119,10 @@ describe('sharedStrip', () => {
     expect(sharedPreset('7d', { from: '2026-11-02', to: '2026-11-10' }, SCOPE))
       .toEqual({ from: '2026-11-04', to: '2026-11-10' });
     expect(sharedPreset('all', WEEK, SCOPE)).toBeNull();
+  });
+
+  it('a preset starts from the whole scope when the selection shares no day with it', () => {
+    expect(sharedPreset('7d', { from: '2025-01-01', to: '2025-12-31' }, SCOPE)).toEqual(WEEK);
   });
 
   it('is not narrowed by a span as long as the scope', () => {

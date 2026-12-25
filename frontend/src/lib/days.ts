@@ -44,3 +44,7 @@ export function clampSpan(span: Span, bounds: Span): Span {
     day < bounds.from ? bounds.from : day > bounds.to ? bounds.to : day;
   return { from: clamp(span.from), to: clamp(span.to) };
 }
+
+export function overlap(span: Span, bounds: Span): Span | null {
+  return span.from <= bounds.to && span.to >= bounds.from ? clampSpan(span, bounds) : null;
+}
