@@ -75,6 +75,7 @@
       ]),
       (result) => {
         apply(...result);
+        sources = null;
         void client.sources(params).catch(() => null).then((found) => {
           if (!stale) sources = found;
         });

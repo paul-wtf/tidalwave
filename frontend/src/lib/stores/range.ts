@@ -236,13 +236,18 @@ export function readoutLines(
   return [dates, `${dayCount(spanDays(span))} selected`];
 }
 
+// Kept while equal, so that a page which only reads the params does not load again for a new bucket.
+let params: StatsParams = {};
+
 export const rangeQuery = onChange(
   derived([range, auth, history, now], ([$range, $auth, $history, $now]) => {
     const tz = $auth.user?.timezone ?? 'UTC';
     const historyDays = $history.state === 'ready' ? $history.counts.length : undefined;
     const bucket = bucketFor($range, tz, $now, historyDays);
+    const next = toParams($range, tz, $now);
+    if (JSON.stringify(next) !== JSON.stringify(params)) params = next;
     const value: PageQuery & { params: StatsParams } = {
-      params: toParams($range, tz, $now),
+      params,
       bucket,
       compare: !($range.kind === 'rolling' && $range.key === 'all')
     };

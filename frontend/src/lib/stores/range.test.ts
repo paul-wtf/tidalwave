@@ -384,6 +384,22 @@ describe('rangeQuery', () => {
     stop();
   });
 
+  it('hands out the same params object while only the bucket changes', async () => {
+    vi.resetModules();
+    const { range, rangeQuery } = await import('./range');
+    const { loadHistory } = await import('./history');
+    range.set({ kind: 'rolling', key: 'all' });
+    mockApi({ '/stats/history': [{ period: '2026-11-01T00:00:00', count: 1 }] });
+    const seen: { params: StatsParams; bucket: string }[] = [];
+    const stop = rangeQuery.subscribe((q) => seen.push(q));
+    await loadHistory(undefined, { last: '2026-12-25' });
+    expect(seen.map((q) => q.bucket)).toEqual(['month', 'day']);
+    expect(seen[1].params).toBe(seen[0].params);
+    range.set({ kind: 'rolling', key: '7d' });
+    expect(seen.at(-1)!.params).not.toBe(seen[0].params);
+    stop();
+  });
+
   it('does not emit again when the history loads and nothing changes', async () => {
     range.set({ kind: 'rolling', key: '30d' });
     const seen: unknown[] = [];

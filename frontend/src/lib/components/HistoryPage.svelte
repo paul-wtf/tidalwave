@@ -1,10 +1,11 @@
 <script lang="ts">
+  import type { Readable } from 'svelte/store';
   import { page } from '$app/state';
   import { statsApi, type ListenSource, type RecentItem, type StatsParams } from '#lib/api/client.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { auth } from '#lib/stores/auth.ts';
-  import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
+  import { range, rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery, sharedRange } from '#lib/stores/sharedRange.ts';
   import { formatCount, formatDuration, formatLongDate, formatTime } from '#lib/format.ts';
   import { albumHref, artistHref, trackHref } from '#lib/links.ts';
   import { groupSessions, matchesSession } from '#lib/sessions.ts';
@@ -75,6 +76,18 @@
     queryFilter = urlQuery;
     sourceFilter = urlSource;
     targetSession = urlSession;
+  });
+
+  // A range picked after a date replaces it. The pick is watched, not the params, which also move
+  // on their own as time passes.
+  $effect(() => {
+    const picks: Readable<unknown> = token == null ? range : sharedRange;
+    let listening = false;
+    const stop = picks.subscribe(() => {
+      if (listening) dateFilter = '';
+    });
+    listening = true;
+    return stop;
   });
 
   function nextDay(ymd: string): string {

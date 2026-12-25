@@ -7,6 +7,7 @@ vi.mock('$app/state', () => ({ page: pageState }));
 
 import HistoryPage from './HistoryPage.svelte';
 import { auth } from '#lib/stores/auth.ts';
+import { refreshNow } from '#lib/stores/now.ts';
 import { range } from '#lib/stores/range.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
@@ -125,6 +126,77 @@ describe('HistoryPage', () => {
     toOctober();
     await settle();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  const dateField = () => screen.getByLabelText<HTMLInputElement>('Date');
+
+  it('drops the date filter for a range picked after it, and keeps the source', async () => {
+    pageState.url = new URL('http://localhost/history?date=2026-10-05&source=spotify');
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-09-30' });
+    const seen = stubFetch((_, url) =>
+      url.startsWith('/stats/recent') ? Response.json([row(1, '2026-10-05T10:00:00Z')]) : undefined
+    );
+    render(HistoryPage);
+    await screen.findByText('Track 1');
+    toOctober();
+    await settle();
+    expect(seen).toEqual([
+      'GET /stats/recent?limit=50&start=2026-10-05&end=2026-10-06&source=spotify',
+      'GET /stats/recent?limit=50&start=2026-10-01&end=2026-11-01&source=spotify'
+    ]);
+    expect(dateField().value).toBe('');
+    expect(screen.getByLabelText<HTMLSelectElement>('Source').value).toBe('spotify');
+  });
+
+  it('drops the date filter for a range picked in a share, and keeps the search', async () => {
+    pageState.url = new URL('http://localhost/s/TOK/history?date=2026-10-05&q=punk');
+    const seen = stubFetch((_, url) =>
+      url.startsWith('/shared/TOK/recent') ? Response.json([row(1, '2026-10-05T10:00:00Z')]) : undefined
+    );
+    render(HistoryPage, { token: 'TOK' });
+    await screen.findByText('Track 1');
+    sharedRange.set({ from: '2026-11-01', to: '2026-11-30' });
+    await settle();
+    expect(seen).toEqual([
+      'GET /shared/TOK/recent?limit=50&start=2026-10-05&end=2026-10-06&q=punk',
+      'GET /shared/TOK/recent?limit=50&start=2026-11-01&end=2026-12-01&q=punk'
+    ]);
+    expect(dateField().value).toBe('');
+    expect(screen.getByLabelText<HTMLInputElement>('Filter listens').value).toBe('punk');
+  });
+
+  it('keeps the date it was opened with while the range only moves on by itself', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+      pageState.url = new URL('http://localhost/history?date=2026-10-05');
+      range.set({ kind: 'rolling', key: '24h' });
+      const seen = stubFetch((_, url) =>
+        url.startsWith('/stats/recent') ? Response.json([row(1, '2026-10-05T10:00:00Z')]) : undefined
+      );
+      render(HistoryPage);
+      await screen.findByText('Track 1');
+      vi.setSystemTime(new Date('2026-12-25T13:00:00Z'));
+      refreshNow();
+      await settle();
+      expect(dateField().value).toBe('2026-10-05');
+      expect(seen).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the date it was opened with while the scope of a share arrives', async () => {
+    pageState.url = new URL('http://localhost/s/TOK/history?date=2026-10-05');
+    const seen = stubFetch((_, url) =>
+      url.startsWith('/shared/TOK/recent') ? Response.json([row(1, '2026-10-05T10:00:00Z')]) : undefined
+    );
+    render(HistoryPage, { token: 'TOK' });
+    await screen.findByText('Track 1');
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    await settle();
+    expect(dateField().value).toBe('2026-10-05');
+    expect(seen).toHaveLength(1);
   });
 
   it('says so when a load is refused although the sign-in holds', async () => {

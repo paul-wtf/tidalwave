@@ -72,6 +72,19 @@ describe('Dashboard across a range change', () => {
     expect(screen.queryByText(/^11 of these listens/)).toBeNull();
   });
 
+  it('takes the old import note away with the old numbers', async () => {
+    const { release } = stubDeferredFetch(
+      answer, (u) => !isSeptember(u) && u.pathname === '/stats/sources'
+    );
+    render(Dashboard);
+    await screen.findByText(/^11 of these listens/);
+    range.set(OCTOBER);
+    await screen.findByText('222');
+    expect(screen.queryByText(/of these listens/)).toBeNull();
+    release();
+    expect(await screen.findByText(/^22 of these listens/)).toBeInTheDocument();
+  });
+
   it('asks once, with the bucket of the new range, after a bucket was picked', async () => {
     const { calls } = mockApi({
       '/stats/summary': { total_listens: 42, distinct_artists: 5, distinct_tracks: 30, distinct_albums: 8, total_seconds: 60 },

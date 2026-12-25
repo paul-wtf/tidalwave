@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
 import { range } from '#lib/stores/range.ts';
+import { clearHistory, loadHistory } from '#lib/stores/history.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import InsightsPage from './InsightsPage.svelte';
 
@@ -119,6 +120,21 @@ describe('InsightsPage', () => {
       ['/shared/tok/on-this-day']
     );
     expect(calls).toContain('/shared/tok/taste-evolution?bucket=month&start=2026-11-01&end=2026-12-01');
+  });
+
+  it('asks nothing new over all time when the history arrives and moves the bucket', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    clearHistory();
+    const { calls } = mockApi({
+      ...routes('/stats'),
+      '/stats/history': [{ period: '2026-11-01T00:00:00', count: 1 }]
+    });
+    render(InsightsPage);
+    await waitFor(() => expect(calls).toHaveLength(10));
+    await loadHistory(undefined, { last: '2026-12-25' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((c) => !c.startsWith('/stats/history'))).toHaveLength(10);
+    clearHistory();
   });
 
   it('shows an error message when a request fails', async () => {
