@@ -19,7 +19,7 @@
     <p class="empty">No data yet.</p>
   {:else}
     <ul>
-      {#each visible as item (item.played_at + item.track)}
+      {#each visible as item, i (item.id ?? `${i}`)}
         <li>
           <span class="cover"><Cover src={item.image_url} alt="" size={40} /></span>
           <a class="track" href={trackHref(base, item.artist, item.track)}>{item.track}</a>
