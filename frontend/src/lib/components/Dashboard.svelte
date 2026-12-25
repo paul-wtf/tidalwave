@@ -39,7 +39,9 @@
     { token?: string; errorMessage?: string } = $props();
 
   type Period = { span: Span; points: MetricPoint[] };
-  type Asked = { query: PageQuery; sel: RangeSel; tz: string; now: Date; scope?: Span };
+  type Asked = {
+    token?: string; query: PageQuery; sel: RangeSel; tz: string; now: Date; scope?: Span;
+  };
   type Loaded = Asked & {
     summary: Summary;
     points: MetricPoint[];
@@ -54,7 +56,7 @@
     arrivedAs: Metric;
   };
 
-  let loaded = $state.raw<Loaded | null>(null);
+  let arrived = $state.raw<Loaded | null>(null);
   let sources = $state.raw<{ of: Loaded; found: Sources | null } | null>(null);
   let metric = $state<Metric>('listens');
   let error = $state(false);
@@ -64,6 +66,8 @@
   const tz = $derived(token ? ($sharedScope?.tz ?? 'UTC') : ($auth.user?.timezone ?? 'UTC'));
   const today = $derived(localDate($now, tz));
   const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  /** Old numbers stay while a new range loads, but never those of another share. */
+  const loaded = $derived(arrived?.token === token ? arrived : null);
   const loading = $derived(loaded?.query !== q);
 
   /** A share is a selection like any other: its narrowed range, or all of its scope. */
@@ -91,7 +95,7 @@
     const client = statsApi(token);
     const { params, bucket, compare } = q;
     const asked = untrack((): Asked => ({
-      query: q, sel: token == null ? $range : sharedSel(), tz, now: $now, scope: $sharedScope?.span
+      token, query: q, sel: token == null ? $range : sharedSel(), tz, now: $now, scope: $sharedScope?.span
     }));
     const previousPeriods = untrack(() => loadPrevious(client, asked));
     let stale = false;
@@ -109,7 +113,7 @@
           ...asked, summary, points, previous, artists, tracks, albums, hours, days, recent,
           arrivedAs: metric
         };
-        loaded = data;
+        arrived = data;
         void client.sources(params).catch(() => null).then((found) => {
           if (!stale) sources = { of: data, found };
         });
@@ -177,7 +181,8 @@
   });
 
   const ridge = $derived.by(() => {
-    if (!loaded) return null;
+    // Without a series the head would keep the ridge of the share before this one.
+    if (!loaded) return { series: [] };
     const { hours, arrivedAs, sel, tz, now } = loaded;
     if (!buckets) {
       const peak = peakIndex(hours);

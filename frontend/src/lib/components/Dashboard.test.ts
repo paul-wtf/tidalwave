@@ -570,6 +570,43 @@ describe('Dashboard', () => {
       expect(vertices(one('path.front'))).toBe(30);
     });
 
+    it('never shows the numbers of one share under another', async () => {
+      const { release } = stubDeferredFetch(
+        (u) => {
+          const first = u.pathname.startsWith('/shared/one/');
+          const path = u.pathname.split('/')[3];
+          return ({
+            summary: { ...SUMMARY, total_listens: first ? 111 : 222 },
+            'metrics-over-time': [day('2026-09-01', 4), day('2026-09-10', 4)],
+            clock: NO_HOURS, weekday: NO_DAYS, 'top-tracks': [], 'top-albums': [], recent: [],
+            'top-artists': [{ artist: first ? 'Old' : 'New', count: 1, image_url: null }],
+            sources: {
+              imported: first ? 11 : 22, imported_before_live: 0, first_live: null,
+              sources: [{ source: 'spotify', listens: 33 }]
+            }
+          } as Record<string, unknown>)[path];
+        },
+        (u) => u.pathname.startsWith('/shared/two/')
+      );
+      const { container, rerender } = render(Dashboard, { props: { token: 'one' } });
+      expect(await screen.findByRole('link', { name: 'Old' }))
+        .toHaveAttribute('href', '/s/one/artist?artist=Old');
+      expect(await screen.findByText(/^11 of these listens/)).toBeVisible();
+
+      await rerender({ token: 'two' });
+      await settle();
+      expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'true');
+      expect(h1()).not.toHaveTextContent('111');
+      expect(container.querySelector('path.front')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Old' })).toBeNull();
+      expect(screen.getByText(/of these listens/)).not.toBeVisible();
+
+      release();
+      expect(await screen.findByRole('link', { name: 'New' }))
+        .toHaveAttribute('href', '/s/two/artist?artist=New');
+      expect(h1()).toHaveTextContent('222 songs');
+    });
+
     it('fills the narrowed range', async () => {
       sharedScope.set(scope);
       sharedRange.set({ from: '2026-09-08', to: '2026-09-17' });
