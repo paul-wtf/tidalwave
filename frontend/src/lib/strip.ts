@@ -140,14 +140,31 @@ export function yearMarks(history: Span): Label[] {
 const CHAR = 6;
 const LABEL_GAP = 4;
 
-/** The labels that fit next to each other on `width` px; years go first. */
-export function spacedLabels(labels: Label[], width: number, view: Span): (Label & { x: number })[] {
-  const placed: (Label & { x: number })[] = [];
-  const end = (label: { text: string; x: number }) => label.x + label.text.length * CHAR;
-  for (const label of [...labels.filter((l) => l.year), ...labels.filter((l) => !l.year)]) {
-    const next = { ...label, x: xOf(label.day, width, view) };
-    if (end(next) > width) continue;
-    const free = placed.every((p) => next.x >= end(p) + LABEL_GAP || p.x >= end(next) + LABEL_GAP);
+/** `x` is the day itself; the text covers `start` to `end`, left of the day when `before` is set. */
+export type PlacedLabel = Label & { x: number; start: number; end: number; before: boolean };
+
+function placeLabel(label: Label, width: number, view: Span, pad: number): PlacedLabel {
+  const x = xOf(label.day, width, view);
+  const length = label.text.length * CHAR;
+  const before = label.year && x + pad + length > width;
+  const start = before ? x - pad - length : x + pad;
+  return { ...label, x, before, start, end: start + length };
+}
+
+/**
+ * The labels that fit next to each other on `width` px, with `pad` px between a day and its text.
+ * The latest year goes first, then the other years.
+ */
+export function spacedLabels(labels: Label[], width: number, view: Span, pad = 0): PlacedLabel[] {
+  const all = labels.map((label) => placeLabel(label, width, view, pad));
+  const placed: PlacedLabel[] = [];
+  for (const next of [
+    ...all.filter((l) => l.before).reverse(),
+    ...all.filter((l) => l.year && !l.before),
+    ...all.filter((l) => !l.year)
+  ]) {
+    if (next.start < 0 || next.end > width) continue;
+    const free = placed.every((p) => next.start >= p.end + LABEL_GAP || p.start >= next.end + LABEL_GAP);
     if (free) placed.push(next);
   }
   return placed.sort((a, b) => a.x - b.x);

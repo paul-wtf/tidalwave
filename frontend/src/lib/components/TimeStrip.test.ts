@@ -33,8 +33,10 @@ const slider = () => screen.getByRole('slider', { name: 'Selected range' });
 const readout = () => document.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!;
 const press = (key: string, init = {}) => fireEvent.keyDown(slider(), { key, ...init });
 
-function pointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', target: Element, x: number, init = {}) {
-  return fireEvent(target, new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0, ...init }));
+function pointer(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', target: Element, x: number, init: MouseEventInit & { pointerId?: number } = {}) {
+  const { pointerId = 1, ...mouse } = init;
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, button: 0, ...mouse });
+  return fireEvent(target, Object.assign(event, { pointerId }));
 }
 
 beforeEach(() => {
@@ -124,6 +126,14 @@ describe('TimeStrip draft', () => {
     expect(readout()).toHaveTextContent('30 days selected');
   });
 
+  it('leaves no preset pressed until it is back at the span', async () => {
+    setup();
+    await press('ArrowLeft');
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+    await press('ArrowRight');
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent('30d');
+  });
+
   it('is dropped by a preset click', async () => {
     const { oncommit, onpreset } = setup();
     await press('ArrowLeft');
@@ -161,6 +171,71 @@ describe('TimeStrip pointer', () => {
 
   const strip = () => slider().parentElement!;
   const historyRow = () => document.querySelector('.history')!;
+  const visibleDays = () => strip().querySelector('svg')!.getAttribute('viewBox');
+
+  it.each([['strip', 690], ['history row', 700]])('ignores a slip of 1 px in the %s', async (row, x) => {
+    const span = { from: '2026-09-27', to: '2026-12-25' };
+    setup({ span, active: '90d' });
+    const target = row === 'strip' ? slider() : historyRow();
+    await pointer('pointerdown', target, x);
+    const pressed = slider().getAttribute('aria-valuetext');
+    await pointer('pointermove', target, x - 1);
+    expect(slider()).toHaveAttribute('aria-valuetext', pressed);
+    await pointer('pointermove', target, x - 4);
+    expect(slider()).not.toHaveAttribute('aria-valuetext', pressed);
+  });
+
+  it('commits nothing after a slip of 1 px on the window', async () => {
+    const { oncommit } = setup({ span: { from: '2026-09-27', to: '2026-12-25' }, active: '90d' });
+    await pointer('pointerdown', slider(), 690);
+    await pointer('pointermove', strip(), 689);
+    await pointer('pointerup', strip(), 689);
+    expect(oncommit).not.toHaveBeenCalled();
+  });
+
+  it('follows only the pointer that started the drag', async () => {
+    const { oncommit } = setup();
+    await pointer('pointerdown', slider(), 690);
+    await pointer('pointerdown', strip(), 100, { pointerId: 2 });
+    await pointer('pointermove', strip(), 200, { pointerId: 2 });
+    await pointer('pointerup', strip(), 200, { pointerId: 2 });
+    await pointer('pointercancel', strip(), 200, { pointerId: 2 });
+    expect(slider()).toHaveAttribute('aria-valuetext', 'Nov 26 to Dec 25, 30 days');
+    expect(oncommit).not.toHaveBeenCalled();
+    await pointer('pointermove', strip(), 670);
+    await pointer('pointerup', strip(), 670);
+    expect(oncommit).toHaveBeenCalledExactlyOnceWith({ from: '2026-11-16', to: '2026-12-15' });
+  });
+
+  it.each([['strip', 5], ['history', 300]])('shows the same days again after a cancelled press in the %s', async (row, x) => {
+    setup();
+    await pointer('pointerdown', slider(), 690);
+    await pointer('pointermove', strip(), 400);
+    await pointer('pointerup', strip(), 400);
+    const before = visibleDays();
+    const target = row === 'strip' ? strip() : historyRow();
+    await pointer('pointerdown', target, x);
+    expect(visibleDays()).not.toBe(before);
+    await pointer('pointercancel', target, x);
+    expect(visibleDays()).toBe(before);
+  });
+
+  it.each(['cancel', 'fold'])('shows the same days again when a pan ends with a %s', async (end) => {
+    const { rerender } = setup();
+    await pointer('pointerdown', slider(), 690);
+    await pointer('pointermove', strip(), 400);
+    await pointer('pointerup', strip(), 400);
+    const before = visibleDays();
+    await pointer('pointerdown', slider(), 400);
+    await pointer('pointermove', strip(), 10);
+    vi.advanceTimersByTime(400);
+    flushSync();
+    expect(visibleDays()).not.toBe(before);
+    if (end === 'cancel') await pointer('pointercancel', strip(), 10);
+    await rerender({ folded: end === 'fold' });
+    await rerender({ folded: false });
+    expect(visibleDays()).toBe(before);
+  });
 
   it('drags the window by days and commits on release', async () => {
     const { oncommit } = setup();
@@ -226,12 +301,13 @@ describe('TimeStrip pointer', () => {
     expect(oncommit).toHaveBeenCalledExactlyOnceWith({ from: '2025-12-21', to: '2026-01-19' });
   });
 
-  it('does not pan on a click near an end', async () => {
+  it.each([5, 4])('does not pan on a press at 5 px that is released at %i px', async (x) => {
     const { oncommit } = setup();
-    await pointer('pointerdown', slider(), 715);
+    await pointer('pointerdown', strip(), 5);
+    await pointer('pointermove', strip(), x);
     vi.advanceTimersByTime(400);
-    await pointer('pointerup', strip(), 715);
-    expect(oncommit).not.toHaveBeenCalled();
+    await pointer('pointerup', strip(), x);
+    expect(oncommit).toHaveBeenCalledExactlyOnceWith({ from: '2025-12-19', to: '2026-01-17' });
   });
 
   it('jumps in the history row and follows the pointer there', async () => {

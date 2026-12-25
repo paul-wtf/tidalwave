@@ -5,7 +5,7 @@
   import { PRESETS, type PresetKey } from '#lib/stores/range.ts';
   import {
     areaPath, ariaText, centreOn, centreView, dayAt, dayCount, dragSpan, followView, moveSpan,
-    panView, smooth, spacedLabels, spanText, stripLabels, windowBox, xOf, yearMarks
+    panView, smooth, spacedLabels, spanText, stripLabels, windowBox, yearMarks
   } from '#lib/strip.ts';
 
   let {
@@ -27,12 +27,15 @@
   type Row = 'history' | 'strip';
   type Drag = {
     row: Row; pointer: number; startX: number; x: number; moved: boolean; sel: Span; view: Span;
+    viewBefore: Span;
   };
 
   const HISTORY_H = 18;
+  const YEAR_PAD = 5;
   const AREA_H = 36;
   const PAN_ZONE = 18;
   const PAN_MS = 40;
+  const DRAG_THRESHOLD = 4;
   const KEY_COMMIT_MS = 250;
   const MAX_POINTS = 300;
 
@@ -82,7 +85,7 @@
   });
 
   $effect.pre(() => {
-    if (folded && drag) drop();
+    if (folded && drag) cancel();
   });
 
   $effect.pre(() => {
@@ -98,6 +101,11 @@
     stopTimers();
     drag = null;
     draft = null;
+  }
+
+  function cancel() {
+    if (drag) view = drag.viewBefore;
+    drop();
   }
 
   function commit() {
@@ -157,20 +165,21 @@
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     stopTimers();
     const x = trackX(e);
+    const viewBefore = view;
     if (row === 'history') {
       jump(x);
     } else if (!handle?.contains(e.target as Node)) {
       propose(centreOn(dayAt(x, width, view), spanDays(shown), bounds));
       view = followView(view, shown, bounds);
     }
-    drag = { row, pointer: e.pointerId, startX: x, x, moved: false, sel: shown, view };
+    drag = { row, pointer: e.pointerId, startX: x, x, moved: false, sel: shown, view, viewBefore };
     if (row === 'strip') panTimer = setInterval(pan, PAN_MS);
   }
 
   function onpointermove(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.pointer) return;
     const x = trackX(e);
-    if (x === drag.x) return;
+    if (!drag.moved && Math.abs(x - drag.startX) < DRAG_THRESHOLD) return;
     drag.x = x;
     drag.moved = true;
     if (drag.row === 'history') jump(x);
@@ -182,7 +191,7 @@
   }
 
   function onpointercancel(e: PointerEvent) {
-    if (e.pointerId === drag?.pointer) drop();
+    if (e.pointerId === drag?.pointer) cancel();
   }
 
   function close() {
@@ -206,7 +215,7 @@
 <section class="tide" aria-label="Time range" onclick={() => folded && onunfold?.()}>
   <div class="presets">
     {#each PRESETS.filter((p) => presets.includes(p.key)) as p (p.key)}
-      <button type="button" aria-pressed={active === p.key} disabled={empty} onclick={() => preset(p.key)}>
+      <button type="button" aria-pressed={!draft && active === p.key} disabled={empty} onclick={() => preset(p.key)}>
         {p.label}
       </button>
     {/each}
@@ -226,8 +235,8 @@
           <path d={historyArea} />
         </svg>
         {#if bounds}
-          {#each spacedLabels(yearMarks(bounds), width, bounds) as mark (mark.day)}
-            <span style:left="{mark.x}px">{mark.text}</span>
+          {#each spacedLabels(yearMarks(bounds), width, bounds, YEAR_PAD) as mark (mark.day)}
+            <span class:before={mark.before} style:left="{mark.x}px">{mark.text}</span>
           {/each}
         {/if}
         {#if bracket}
@@ -253,7 +262,7 @@
         <div class="labels" aria-hidden="true">
           {#if view}
             {#each spacedLabels(stripLabels(view), width, view) as label (label.day)}
-              <span class:year={label.year} style:left="{label.x}px">{label.text}</span>
+              <span class:year={label.year} class:before={label.before} style:left="{label.x}px">{label.text}</span>
             {/each}
           {/if}
         </div>
@@ -329,8 +338,10 @@
     color: var(--text);
   }
   button:disabled {
-    opacity: 0.5;
     cursor: default;
+  }
+  .presets button:disabled {
+    opacity: 0.5;
   }
   .presets {
     display: flex;
@@ -389,6 +400,13 @@
     font-size: 9.5px;
     line-height: 18px;
     color: var(--overlay2);
+  }
+  .track .before {
+    transform: translateX(-100%);
+  }
+  .history .before {
+    padding: 0 5px 0 0;
+    box-shadow: 1px 0 0 var(--surface1);
   }
   .labels {
     position: absolute;

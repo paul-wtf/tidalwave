@@ -161,10 +161,38 @@ describe('labels', () => {
     expect(spacedLabels(yearMarks(history), 320, history).map((l) => l.text))
       .toEqual(['2022', '2023', '2024', '2025', '2026']);
   });
-  it('drops a label that would run past the end, and all of them without a width', () => {
-    const view = viewOf('2026-10-12', 82);
-    expect(spacedLabels(stripLabels(view), 320, view).map((l) => l.text)).toEqual(['Oct 15', 'Nov 1', 'Nov 15', 'Dec 1', 'Dec 15']);
+  it('drops a month that would run past the end, and all labels without a width', () => {
+    const view = viewOf('2026-09-10', 84);
+    expect(spacedLabels(stripLabels(view), 320, view).map((l) => l.text)).toEqual(['Sep 15', 'Oct 1', 'Oct 15', 'Nov 1', 'Nov 15']);
     expect(spacedLabels(stripLabels(view), 0, view)).toEqual([]);
+  });
+  it.each([
+    ['2027-01-01', 332, ['2021', '2022', '2023', '2024', '2025', '2027']],
+    ['2027-01-10', 332, ['2021', '2022', '2023', '2024', '2025', '2027']],
+    ['2027-02-20', 332, ['2021', '2022', '2023', '2024', '2025', '2027']],
+    ['2027-01-10', 800, ['2021', '2022', '2023', '2024', '2025', '2026', '2027']],
+    ['2027-02-20', 800, ['2021', '2022', '2023', '2024', '2025', '2026', '2027']]
+  ])('sets the current year before its tick in a history that ends on %s, on %i px', (to, width, texts) => {
+    const history = { from: '2021-05-27', to };
+    const shown = spacedLabels(yearMarks(history), width, history, 5);
+    expect(shown.map((l) => l.text)).toEqual(texts);
+    expect(shown.filter((l) => l.before).map((l) => l.text)).toEqual(['2027']);
+    const current = shown.at(-1)!;
+    expect(current.x).toBe(xOf('2027-01-01', width, history));
+    expect(current.end).toBe(current.x - 5);
+    shown.slice(1).forEach((label, i) => expect(label.start - shown[i].end).toBeGreaterThanOrEqual(4));
+  });
+  it('sets a year after its tick as soon as it fits', () => {
+    const history = { from: '2021-05-27', to: '2027-07-31' };
+    expect(spacedLabels(yearMarks(history), 332, history).at(-1)).toMatchObject({ text: '2027', before: false });
+  });
+  it('drops the neighbour that the current year would touch', () => {
+    const history = { from: '2015-05-27', to: '2027-01-10' };
+    const shown = spacedLabels(yearMarks(history), 332, history).map((l) => l.text);
+    expect(shown.at(-1)).toBe('2027');
+    expect(shown).not.toContain('2026');
+    const view = viewOf('2026-10-12', 82);
+    expect(spacedLabels(stripLabels(view), 300, view).map((l) => l.text)).toEqual(['Oct 15', 'Nov 1', 'Nov 15', 'Dec 1', '2027']);
   });
   it.each([84, 120, 360, 400, 1080, 1200, 2039])('leaves room between labels in a view of %i days on 320 px', (days) => {
     const view = viewOf('2021-05-27', days);
