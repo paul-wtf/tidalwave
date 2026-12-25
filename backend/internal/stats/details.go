@@ -292,7 +292,12 @@ func GetTrackDetail(ctx context.Context, q db.Querier, scope Scope, artist, trac
 	if len(albums) > 0 {
 		a := albums[0].Album
 		album = &a
-		imageURL = albums[0].ImageURL
+	}
+	for _, a := range albums {
+		if a.ImageURL != nil {
+			imageURL = a.ImageURL
+			break
+		}
 	}
 
 	var durationSec *int
