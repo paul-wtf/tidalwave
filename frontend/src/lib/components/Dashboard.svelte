@@ -55,7 +55,7 @@
   };
 
   let loaded = $state.raw<Loaded | null>(null);
-  let sources = $state.raw<Sources | null>(null);
+  let sources = $state.raw<{ of: Loaded; found: Sources | null } | null>(null);
   let metric = $state<Metric>('listens');
   let error = $state(false);
   let cardOpen = $state(false);
@@ -105,13 +105,13 @@
         client.clock(params), client.weekday(params), client.recent(12, params)
       ]),
       ([summary, points, previous, artists, tracks, albums, hours, days, recent]) => {
-        loaded = {
+        const data: Loaded = {
           ...asked, summary, points, previous, artists, tracks, albums, hours, days, recent,
           arrivedAs: metric
         };
-        sources = null;
+        loaded = data;
         void client.sources(params).catch(() => null).then((found) => {
-          if (!stale) sources = found;
+          if (!stale) sources = { of: data, found };
         });
       },
       (st) => (error = st !== 'ok')
@@ -223,14 +223,15 @@
     tidal: 'Tidal'
   };
   const importNote = $derived.by(() => {
-    if (!sources || sources.imported === 0) return null;
-    const names = sources.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
+    const found = sources?.found;
+    if (!found || found.imported === 0) return null;
+    const names = found.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
     const from = names.length === 1 ? `a ${names[0]} import` : `${names.join(' and ')} imports`;
-    if (sources.imported_before_live > 0 && sources.first_live) {
-      const before = formatLongDate(sources.first_live, token ? null : tz);
-      return `${formatCount(sources.imported_before_live)} listens before ${before} come from ${from}.`;
+    if (found.imported_before_live > 0 && found.first_live) {
+      const before = formatLongDate(found.first_live, token ? null : tz);
+      return `${formatCount(found.imported_before_live)} listens before ${before} come from ${from}.`;
     }
-    return `${formatCount(sources.imported)} of these listens come from ${from}.`;
+    return `${formatCount(found.imported)} of these listens come from ${from}.`;
   });
 </script>
 
@@ -253,7 +254,8 @@
     <NowPlaying {token} compact />
     {#if unknownLengths}<p class="note">{unknownLengths}</p>{/if}
     {#if importNote}
-      <p class="note">
+      <!-- Until the sources of the new range are known, the old note only holds its place. -->
+      <p class="note" style:visibility={sources?.of === loaded ? undefined : 'hidden'}>
         {importNote}
         {#if token == null}<a href="/import">Imports</a>{/if}
       </p>

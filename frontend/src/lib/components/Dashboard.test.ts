@@ -93,17 +93,36 @@ describe('Dashboard across a range change', () => {
     expect(screen.queryByText(/^11 of these listens/)).toBeNull();
   });
 
-  it('takes the old import note away with the old numbers', async () => {
+  it('hides the old import note with the old numbers, but keeps its place', async () => {
     const { release } = stubDeferredFetch(
       answer, (u) => !isSeptember(u) && u.pathname === '/stats/sources'
+    );
+    render(Dashboard);
+    expect(await screen.findByText(/^11 of these listens/)).toBeVisible();
+    range.set(OCTOBER);
+    await screen.findByText('222');
+    expect(screen.getByText(/of these listens/)).not.toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Imports' })).toBeNull();
+    release();
+    expect(await screen.findByText(/^22 of these listens/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Imports' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['has no imports', { imported: 0, imported_before_live: 0, first_live: null, sources: [] }],
+    ['fails', undefined]
+  ])('takes the import note away when the new answer %s', async (_, sources) => {
+    const { release } = stubDeferredFetch(
+      (u) => (!isSeptember(u) && u.pathname === '/stats/sources' ? sources : answer(u)),
+      (u) => !isSeptember(u) && u.pathname === '/stats/sources'
     );
     render(Dashboard);
     await screen.findByText(/^11 of these listens/);
     range.set(OCTOBER);
     await screen.findByText('222');
-    expect(screen.queryByText(/of these listens/)).toBeNull();
+    expect(screen.getByText(/of these listens/)).not.toBeVisible();
     release();
-    expect(await screen.findByText(/^22 of these listens/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/of these listens/)).toBeNull());
   });
 
   it('asks once, with the bucket of the new range', async () => {
