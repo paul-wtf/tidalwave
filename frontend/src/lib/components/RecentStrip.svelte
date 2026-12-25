@@ -17,12 +17,17 @@
       {#if href}<a class="all" {href}>View all →</a>{/if}
     </div>
     <ul>
-      {#each visible as item (item.played_at + item.track)}
+      {#each visible as item, i (item.id ?? `${i}`)}
+        {@const ago = formatRelative(item.played_at, now)}
         <li>
-          <a href={trackHref(base, item.artist, item.track)} title="{item.track} — {item.artist}">
+          <a
+            href={trackHref(base, item.artist, item.track)}
+            title="{item.track} — {item.artist}"
+            aria-label="{item.track} by {item.artist}, {ago}"
+          >
             <Cover src={item.image_url} alt="" size={92} />
             <b>{item.track}</b>
-            <time datetime={item.played_at}>{formatRelative(item.played_at, now)}</time>
+            <time datetime={item.played_at}>{ago}</time>
           </a>
         </li>
       {/each}

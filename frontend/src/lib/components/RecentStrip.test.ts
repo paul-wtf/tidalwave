@@ -23,6 +23,25 @@ describe('RecentStrip', () => {
     expect(screen.getByText('7 min ago')).toBeInTheDocument();
   });
 
+  it('shows two listens of the same title at the same time', () => {
+    const twins = [
+      { ...items[0], id: 1, artist: 'Kavinsky' },
+      { ...items[0], id: 2, artist: 'London Grammar' }
+    ];
+    render(RecentStrip, { items: twins, now });
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('copes with listens that come without an id', () => {
+    render(RecentStrip, { items: [items[0], { ...items[0], artist: 'London Grammar' }], now });
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('names track, artist and time in each link', () => {
+    render(RecentStrip, { items: items.slice(0, 1), now });
+    expect(screen.getByRole('link', { name: 'Track 1 by Daft Punk, 7 min ago' })).toBeInTheDocument();
+  });
+
   it('links each listen to its track, with the share prefix', () => {
     render(RecentStrip, { items: items.slice(0, 1), base: '/s/tok', now });
     expect(screen.getByRole('link', { name: /Track 1/ })).toHaveAttribute(
