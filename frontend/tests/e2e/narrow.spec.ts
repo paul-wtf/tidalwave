@@ -31,6 +31,23 @@ test('Overview does not scroll sideways at 320 and 390 px', async ({ page }) => 
   }
 });
 
+test('the hidden values of the chart take no room', async ({ page }) => {
+  await signedIn(page);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    const list = page.getByRole('list', { name: 'Values in the chart' });
+    await expect(list.getByRole('listitem')).toHaveCount(30);
+    const size = () => page.evaluate(() => {
+      const { scrollWidth, scrollHeight } = document.documentElement;
+      return [scrollWidth, scrollHeight, document.querySelector<HTMLElement>('.page-head')!.offsetHeight];
+    });
+    const before = await size();
+    await list.evaluate((el) => el.remove());
+    expect(await size()).toEqual(before);
+  }
+});
+
 for (const [width, beside] of [[1300, false], [1440, true]] as const) {
   test(`the lists stand ${beside ? 'beside' : 'below'} the wall at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

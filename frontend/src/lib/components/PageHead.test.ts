@@ -282,8 +282,23 @@ describe('PageHead', () => {
     const { head, one } = draw({ ...HERO, tip });
     await movePointer(head, 700, 300);
     expect(one('.tip')).toHaveTextContent('Dec 6 5 songs');
+    for (const mark of ['.hair', '.dot']) expect(one(mark)).not.toBeNull();
     await fireEvent.pointerLeave(head);
-    expect(one('.tip')).toBeNull();
+    for (const mark of ['.tip', '.hair', '.dot']) expect(one(mark)).toBeNull();
+  });
+
+  it('lists the value of every bucket for those who cannot point at it', async () => {
+    const tip = (i: number) => ({ label: `Dec ${i + 1}`, value: `${i} songs` });
+    const { rerender } = draw({ ...HERO, tip });
+    const rows = () => screen.queryAllByRole('listitem').map((li) => li.textContent);
+    expect(rows()).toHaveLength(10);
+    expect(rows().slice(0, 2)).toEqual(['Dec 1: 0 songs', 'Dec 2: 1 songs']);
+    await rerender({ loading: true, series: null });
+    expect(rows()).toEqual([]);
+    await rerender({ loading: false, series: [4, 9] });
+    expect(rows()).toEqual([]);
+    await rerender({ series: TEN, tip: undefined });
+    expect(rows()).toEqual([]);
   });
 
   it('the tooltip stays inside at both ends', async () => {

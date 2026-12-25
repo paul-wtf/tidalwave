@@ -224,7 +224,6 @@
   {/each}
 {/snippet}
 
-<!-- The hover only repeats what the page says in text. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header
   class="page-head"
@@ -267,6 +266,15 @@
       </div>
     {/if}
   </div>
+
+  {#if drawn && series && tip}
+    <ol class="sr-only" aria-label="Values in the chart">
+      {#each series, i (i)}
+        {@const { label, value } = tip(i)}
+        <li>{label}: {value}</li>
+      {/each}
+    </ol>
+  {/if}
 
   {#if drawn}
     <div class="ridge" class:loading style:height="{layout.height}px" bind:this={ridge}>
@@ -474,6 +482,17 @@
   }
   .more > :global(*) {
     max-width: var(--text-room);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .ridge {

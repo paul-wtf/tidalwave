@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Dashboard from './Dashboard.svelte';
@@ -381,6 +381,40 @@ describe('Dashboard', () => {
     expect(screen.getByText('Sun, Sep 20')).toBeInTheDocument();
     expect(screen.getByText('busiest day · 1h 0m')).toBeInTheDocument();
     expect(one('path.front')!.getAttribute('d')).not.toBe(songs);
+  });
+
+  describe('the value of each bucket', () => {
+    const rows = () =>
+      within(screen.getByRole('list', { name: 'Values in the chart' })).getAllByRole('listitem').map((li) => li.textContent);
+    // jsdom draws the head 1224 px wide, and has no PointerEvent
+    const point = (head: Element, x: number) =>
+      fireEvent(head, new MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: 300 }));
+
+    it('is in the tooltip and in the hidden list, for the selected metric', async () => {
+      range.set(OCTOBER);
+      const { one } = await show({
+        'metrics-over-time': (u: URL) =>
+          u.searchParams.get('start') === '2026-10-01' ? [day('2026-10-20', 3, { seconds: 3600 })] : []
+      });
+      expect(rows()).toHaveLength(31);
+      expect(rows()[18]).toBe('19 Oct 2026: 0 songs');
+      expect(rows()[19]).toBe('20 Oct 2026: 3 songs');
+      await point(one('.page-head')!, (19 / 30) * 1224);
+      expect(one('.tip')).toHaveTextContent('20 Oct 2026 3 songs');
+      await choose('time');
+      expect(rows()[19]).toBe('20 Oct 2026: 1h 0m');
+      await point(one('.page-head')!, (19 / 30) * 1224);
+      expect(one('.tip')).toHaveTextContent('20 Oct 2026 1h 0m');
+    });
+
+    it('is an hour where the ridge is drawn from the clock', async () => {
+      range.set({ kind: 'custom', from: '2026-12-20', to: '2026-12-20' });
+      const { one } = await show({ clock: NO_HOURS.map((_, h) => (h === 20 ? 30 : 1)) });
+      expect(rows()).toHaveLength(24);
+      expect(rows()[20]).toBe('8 pm: 30 songs');
+      await point(one('.page-head')!, (20 / 23) * 1224);
+      expect(one('.tip')).toHaveTextContent('8 pm 30 songs');
+    });
   });
 
   it('is one radio group with one tab stop and arrow keys', async () => {
