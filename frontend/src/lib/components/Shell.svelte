@@ -32,6 +32,7 @@
   } = $props();
 
   const own = $derived(token == null);
+  const username = $derived(user?.username);
   const scope = $derived($sharedScope?.span ?? null);
   const ownTz = $derived(own ? $auth.user?.timezone ?? 'UTC' : null);
   const tz = $derived(ownTz ?? $sharedScope?.tz ?? 'UTC');
@@ -46,7 +47,7 @@
   });
 
   $effect(() => {
-    void [user?.username, ownTz, today];
+    void [username, ownTz, $now];
     void loadViewHistory(token);
   });
 
@@ -67,8 +68,13 @@
   let sectionButton: HTMLButtonElement | undefined = $state();
   const section = $derived(currentSection([...links, ...data], page.url.pathname)?.label ?? 'Sections');
 
+  let fold = $state.raw(OPEN);
+  const folded = $derived($phone && fold.folded);
+
   $effect(() => {
-    if (!$phone) sheetOpen.set(false);
+    if ($phone) return;
+    sheetOpen.set(false);
+    fold = OPEN;
   });
 
   // The sheet and the panels return the focus to what has it when they open, and Safari
@@ -98,9 +104,6 @@
     e.preventDefault();
     toggleSearch();
   }
-
-  let fold = $state.raw(OPEN);
-  const folded = $derived($phone && fold.folded);
 
   function onscroll() {
     if (!$phone) return;

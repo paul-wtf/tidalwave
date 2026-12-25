@@ -76,6 +76,16 @@ describe('loadHistory', () => {
     await again;
     expect(counts()).toEqual([2]);
   });
+  it('stays empty while an empty history reloads', async () => {
+    mockApi({ '/stats/history': [] });
+    await loadHistory(undefined, BOUNDS);
+    const held = holdFetch();
+    const again = loadHistory(undefined, BOUNDS);
+    expect(counts()).toBe('empty');
+    held[0].respond([point('2026-12-25', 1)]);
+    await again;
+    expect(counts()).toEqual([1]);
+  });
   it('keeps the ready series when a reload fails', async () => {
     mockApi({ '/stats/history': [point('2026-12-25', 1)] });
     await loadHistory(undefined, BOUNDS);

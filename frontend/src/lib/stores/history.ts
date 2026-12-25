@@ -34,19 +34,28 @@ export function clearHistory(): void {
   store.set({ state: 'loading' });
 }
 
+function settle(token: string | undefined, next: HistoryState): void {
+  const reload = token === loadedToken && get(store).state === 'ready';
+  if (next.state === 'unavailable' && reload) return;
+  loadedToken = token;
+  store.set(next);
+}
+
+/** For a view whose bounds cannot be had: a series it already shows stays. */
+export function failHistory(token: string | undefined): void {
+  calls++;
+  settle(token, { state: 'unavailable' });
+}
+
 export async function loadHistory(token: string | undefined, bounds: Bounds): Promise<void> {
   const call = ++calls;
-  // A reload keeps the old series: going through "loading" would flip the bucket of all time.
-  if (token !== loadedToken || get(store).state !== 'ready') store.set({ state: 'loading' });
+  // A reload keeps the old state: going through "loading" would flip the bucket of all time.
+  if (token !== loadedToken) store.set({ state: 'loading' });
   let next: HistoryState;
   try {
     next = historyFrom(await statsApi(token).history('day'), bounds);
   } catch {
     next = { state: 'unavailable' };
   }
-  if (call !== calls) return;
-  // Still "ready" means this was a reload of the same history, which stays when it fails.
-  if (next.state === 'unavailable' && get(store).state === 'ready') return;
-  loadedToken = token;
-  store.set(next);
+  if (call === calls) settle(token, next);
 }

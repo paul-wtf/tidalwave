@@ -246,4 +246,21 @@ test.describe('on a phone', () => {
     const last = (await page.getByRole('button', { name: 'Share stat card' }).boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(844 - 112);
   });
+
+  test('a folded strip is open again after a detour through the desktop layout', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signedIn(page);
+    await withOverview(page);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await page.evaluate(() => window.scrollBy(0, 300));
+    await expect(slider(page)).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('button', { name: 'Overview' })).toBeVisible();
+    await expect(slider(page)).toBeVisible();
+  });
 });

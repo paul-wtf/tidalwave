@@ -145,4 +145,28 @@ describe('ImportPage', () => {
     expect(item).toHaveTextContent('8,714 added, then removed');
     expect(within(item).queryByRole('button', { name: 'Undo' })).toBeNull();
   });
+
+  it.each([
+    ['an undo', job(), 'DELETE'],
+    ['a running import', job({ status: 'running' }), 'GET']
+  ])('loads no history when %s ends after the page was left', async (_, start, method) => {
+    let answer = (_: Response) => {};
+    const requested = vi.fn();
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+      requested(`${init?.method ?? 'GET'} ${input}`);
+      if (input === '/imports') return Response.json([start]);
+      return new Promise<Response>((resolve) => (answer = resolve));
+    }));
+    const { unmount } = render(ImportPage, { pollMs: 5 });
+    const item = await screen.findByRole('listitem', { name: /Streaming_History_Audio/ });
+    if (method === 'DELETE') {
+      await userEvent.click(within(item).getByRole('button', { name: 'Undo' }));
+      await userEvent.click(within(item).getByRole('button', { name: 'Remove 8,714 listens' }));
+    }
+    await vi.waitFor(() => expect(requested).toHaveBeenCalledWith(`${method} /imports/7`));
+    unmount();
+    answer(Response.json(job({ status: method === 'DELETE' ? 'undone' : 'done' })));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(requested).not.toHaveBeenCalledWith(HISTORY);
+  });
 });

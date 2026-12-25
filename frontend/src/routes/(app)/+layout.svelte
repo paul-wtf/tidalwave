@@ -25,7 +25,7 @@
   });
 </script>
 
-{#if $auth.user && !$auth.loading}
+{#if $auth.user}
   <Shell links={ownSections($auth.user.is_admin)} data={DATA_LINKS} user={$auth.user}>
     <ConnectTidalBanner />
     {@render children?.()}

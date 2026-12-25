@@ -15,7 +15,8 @@ vi.mock('$app/navigation', () => ({
 import Shell from './Shell.svelte';
 import { DATA_LINKS, ownSections, sharedSections } from '#lib/sections.ts';
 import { auth } from '#lib/stores/auth.ts';
-import { range } from '#lib/stores/range.ts';
+import { history } from '#lib/stores/history.ts';
+import { range, rangeQuery } from '#lib/stores/range.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import { PHONE, accountOpen, shareOpen } from '#lib/stores/shell.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
@@ -118,6 +119,62 @@ describe('Shell, own view', () => {
     );
     expect(calls.filter((c) => c.startsWith('/stats/history'))).toHaveLength(2);
     expect(screen.getByText('Nov 27 – Dec 26')).toBeInTheDocument();
+  });
+
+  it('loads the history again on a navigation, at most once a minute', async () => {
+    const { calls } = mockApi(SINCE_2021);
+    show(own);
+    await slider();
+    const loads = () => calls.filter((c) => c.startsWith('/stats/history')).length;
+    vi.setSystemTime(new Date('2026-12-25T12:00:30Z'));
+    await act(() => navigation.start());
+    expect(loads()).toBe(1);
+    vi.setSystemTime(new Date('2026-12-25T12:02:00Z'));
+    await act(() => navigation.start());
+    expect(loads()).toBe(2);
+    await act(() => navigation.start());
+    expect(loads()).toBe(2);
+  });
+
+  it('loads the scope and the history of a share again on a navigation after a minute', async () => {
+    const { calls } = mockApi(TWENTY_DAYS);
+    show(shared);
+    await slider();
+    vi.setSystemTime(new Date('2026-12-25T12:02:00Z'));
+    await act(() => navigation.start());
+    await vi.waitFor(() =>
+      expect(calls.filter((c) => /tok\/(scope|history)/.test(c))).toEqual([
+        '/shared/tok/scope', '/shared/tok/history?bucket=day',
+        '/shared/tok/scope', '/shared/tok/history?bucket=day'
+      ])
+    );
+  });
+
+  it('a reload with the same days interrupts neither a drag nor the pages', async () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(720);
+    Element.prototype.setPointerCapture = vi.fn();
+    const pointer = (type: string, target: Element, clientX: number) =>
+      fireEvent(target, Object.assign(new MouseEvent(type, { bubbles: true, clientX }), { pointerId: 1 }));
+    const routes = { ...SINCE_2021 };
+    mockApi(routes);
+    show(own);
+    const handle = await slider();
+    const queries = vi.fn();
+    const stop = rangeQuery.subscribe(queries);
+    await pointer('pointerdown', handle, 690);
+    await pointer('pointermove', handle, 670);
+    expect(handle).toHaveAttribute('aria-valuetext', 'Nov 16 to Dec 15, 30 days');
+
+    routes['/stats/history'] = [point('2021-05-27'), point('2026-12-25', 7)];
+    vi.setSystemTime(new Date('2026-12-25T12:02:00Z'));
+    await act(() => navigation.start());
+    await vi.waitFor(() => expect(get(history)).toMatchObject({ counts: expect.arrayContaining([7]) }));
+    expect(handle).toHaveAttribute('aria-valuetext', 'Nov 16 to Dec 15, 30 days');
+    expect(queries).toHaveBeenCalledTimes(1);
+
+    await pointer('pointerup', handle, 670);
+    expect(get(range)).toEqual({ kind: 'custom', from: '2026-11-16', to: '2026-12-15' });
+    stop();
   });
 
   it('takes the time again when the tab becomes visible', async () => {

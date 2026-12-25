@@ -2,19 +2,11 @@ import { get } from 'svelte/store';
 import { statsApi } from '#lib/api/client.ts';
 import { localDate } from '#lib/days.ts';
 import { auth } from './auth';
-import { history, loadHistory } from './history';
+import { failHistory, history, loadHistory } from './history';
 import { now } from './now';
 import { scopeBounds, sharedScope } from './sharedRange';
 
 let calls = 0;
-
-async function boundsOf(token: string): Promise<ReturnType<typeof scopeBounds>> {
-  try {
-    return scopeBounds(await statsApi(token).scope(), get(now));
-  } catch {
-    return { last: localDate(get(now), 'UTC'), tz: 'UTC' };
-  }
-}
 
 /** Loads the history up to today: the user's own, or that of a share together with its scope. */
 export async function loadViewHistory(token?: string): Promise<void> {
@@ -23,7 +15,13 @@ export async function loadViewHistory(token?: string): Promise<void> {
     await loadHistory(undefined, { last: localDate(get(now), get(auth).user?.timezone ?? 'UTC') });
     return;
   }
-  const bounds = await boundsOf(token);
+  let bounds: ReturnType<typeof scopeBounds>;
+  try {
+    bounds = scopeBounds(await statsApi(token).scope(), get(now));
+  } catch {
+    if (call === calls) failHistory(token);
+    return;
+  }
   if (call !== calls) return;
   await loadHistory(token, bounds);
   if (call !== calls) return;

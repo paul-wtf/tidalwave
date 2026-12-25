@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { stubFetch } from '#lib/test/stubFetch.ts';
 import { auth } from './auth';
 import { clearHistory, history } from './history';
 import { sharedScope } from './sharedRange';
@@ -56,11 +57,44 @@ describe('loadViewHistory', () => {
   });
 
   it('a revoked share ends in unavailable', async () => {
-    const { calls } = mockApi({});
+    mockApi({});
     await loadViewHistory('gone');
-    expect(calls).toEqual(['/shared/gone/scope', '/shared/gone/history?bucket=day']);
     expect(get(history)).toEqual({ state: 'unavailable' });
     expect(get(sharedScope)).toBeNull();
+  });
+
+  describe('when the scope fails and the history would answer', () => {
+    const scopeFails = () =>
+      stubFetch((_, url) =>
+        url.endsWith('/scope')
+          ? new Response(null, { status: 503 })
+          : Response.json([point('2026-11-20', 5)])
+      );
+
+    it('guesses no scope on the first load', async () => {
+      const seen = scopeFails();
+      await loadViewHistory('tok');
+      expect(get(history)).toEqual({ state: 'unavailable' });
+      expect(get(sharedScope)).toBeNull();
+      expect(seen).toEqual(['GET /shared/tok/scope']);
+    });
+
+    it('keeps the series and the scope on a reload', async () => {
+      mockApi({ '/shared/tok/scope': NOVEMBER, '/shared/tok/history': [point('2026-11-10')] });
+      await loadViewHistory('tok');
+      const before = [get(history), get(sharedScope)];
+      scopeFails();
+      await loadViewHistory('tok');
+      expect([get(history), get(sharedScope)]).toEqual(before);
+    });
+
+    it('does not keep the series of another view', async () => {
+      mockApi({ '/stats/history': [point('2026-12-24')] });
+      await loadViewHistory();
+      scopeFails();
+      await loadViewHistory('tok');
+      expect(get(history)).toEqual({ state: 'unavailable' });
+    });
   });
 
   it('forgets a share whose scope arrives after the view has changed', async () => {
