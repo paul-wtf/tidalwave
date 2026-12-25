@@ -3,7 +3,7 @@ import { addDays } from './days';
 import {
   smooth, viewLength, centreView, keepInside, moveSpan, centreOn, resizeSpan, xOf, dayAt,
   stripLabels, yearMarks, spacedLabels, spanText, ariaText, dayCount, followView, dragSpan, panView,
-  windowBox, areaPath
+  windowBox, areaPath, stripRow
 } from './strip';
 
 const HISTORY = { from: '2021-05-27', to: '2026-12-25' };   // 2039 days
@@ -201,6 +201,52 @@ describe('labels', () => {
     shown.slice(1).forEach((label, i) => {
       expect(label.x - shown[i].x).toBeGreaterThan(shown[i].text.length * 6);
     });
+  });
+});
+
+describe('a year of the history row above the same year', () => {
+  const rows = (history: { from: string; to: string }, view = history, width = 720) => {
+    const upper = spacedLabels(yearMarks(history), width, history, 5);
+    return { upper, lower: stripRow(view, width, upper) };
+  };
+  const textsOf = (labels: { text: string }[]) => labels.map((l) => l.text);
+
+  it('reads as its month below', () => {
+    const { upper, lower } = rows({ from: '2026-01-01', to: '2026-12-25' });
+    expect(textsOf(upper)).toEqual(['2026']);
+    expect(lower[0]).toMatchObject({ day: '2026-01-01', text: 'Jan', year: false, before: false });
+    expect(textsOf(lower)).not.toContain('2026');
+  });
+
+  it('reads as the 1st in a view of at most 120 days', () => {
+    const { lower } = rows({ from: '2026-01-01', to: '2026-04-30' });
+    expect(lower[0]).toMatchObject({ text: 'Jan 1', year: false });
+  });
+
+  it('also gives way at the right edge, where both years are set before their day', () => {
+    const history = { from: '2026-01-01', to: '2027-01-10' };
+    const { upper, lower } = rows(history);
+    expect(upper.at(-1)).toMatchObject({ text: '2027', before: true });
+    expect(lower.at(-1)).toMatchObject({ day: '2027-01-01', text: 'Jan', year: false, before: false });
+    expect(textsOf(lower)).not.toContain('2027');
+  });
+
+  it('stays a year when the two are apart', () => {
+    const history = { from: '2023-03-01', to: '2026-12-25' };
+    const { upper, lower } = rows(history, { from: '2025-12-26', to: '2026-12-25' });
+    expect(textsOf(upper)).toContain('2026');
+    expect(lower[0]).toMatchObject({ text: '2026', year: true });
+  });
+
+  it('stays a year under a different year', () => {
+    const history = { from: '2025-12-01', to: '2025-12-25' };
+    const upper = spacedLabels(yearMarks(history), 720, history, 5);
+    expect(stripRow({ from: '2026-01-01', to: '2026-12-25' }, 720, upper)[0].text).toBe('2026');
+  });
+
+  it('stays in a view of over 1200 days, which labels years only', () => {
+    const { lower } = rows({ from: '2022-01-01', to: '2026-12-25' });
+    expect(textsOf(lower)).toEqual(['2022', '2023', '2024', '2025', '2026']);
   });
 });
 

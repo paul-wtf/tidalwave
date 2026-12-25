@@ -409,6 +409,15 @@ describe('TimeStrip states', () => {
     expect(onpreset).toHaveBeenCalledExactlyOnceWith('90d');
   });
 
+  it('names the year once when the history starts on January 1 and fills the strip', () => {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(WIDTH);
+    const span = { from: '2026-01-01', to: '2026-12-25' };
+    setup({ history: { state: 'ready', span, counts: new Array(359).fill(1) } });
+    const labels = [...document.querySelectorAll('.history span, .labels span')].map((l) => l.textContent);
+    expect(labels.filter((text) => text === '2026')).toHaveLength(1);
+    expect(labels).toContain('Jan');
+  });
+
   it('draws a history with more days than a call takes arguments', () => {
     const counts = new Array(200_000).fill(1);
     setup({ history: { state: 'ready', span: { from: addDays('2026-12-25', 1 - counts.length), to: '2026-12-25' }, counts } });

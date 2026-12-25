@@ -109,6 +109,10 @@ export const fullDate = formatter({ month: 'short', day: 'numeric', year: 'numer
 
 export type Label = { day: string; text: string; year: boolean };
 
+function monthText(day: string, viewDays: number): string {
+  return viewDays <= 120 ? monthDay(day) : monthName(day);
+}
+
 export function stripLabels(view: Span): Label[] {
   const days = spanDays(view);
   const monthStep = days <= 400 ? 1 : days <= 1200 ? 3 : 12;
@@ -120,7 +124,7 @@ export function stripLabels(view: Span): Label[] {
       const day = fmtYmd(fromYear, month, dayOfMonth);
       if (day < view.from || day > view.to) continue;
       const year = day.endsWith('-01-01');
-      const text = year ? day.slice(0, 4) : days <= 120 ? monthDay(day) : monthName(day);
+      const text = year ? day.slice(0, 4) : monthText(day, days);
       labels.push({ day, text, year });
     }
   }
@@ -168,6 +172,19 @@ export function spacedLabels(labels: Label[], width: number, view: Span, pad = 0
     if (free) placed.push(next);
   }
   return placed.sort((a, b) => a.x - b.x);
+}
+
+/** The strip's labels; a year right under the same year in `above` reads as its month. */
+export function stripRow(view: Span, width: number, above: PlacedLabel[]): PlacedLabel[] {
+  const days = spanDays(view);
+  const labels = stripLabels(view).map((label) => {
+    // Views over 1200 days label years only, so there is no month to fall back to.
+    if (!label.year || days > 1200) return label;
+    const own = placeLabel(label, width, view, 0);
+    const repeated = above.some((a) => a.text === own.text && a.start < own.end && own.start < a.end);
+    return repeated ? { ...label, text: monthText(label.day, days), year: false } : label;
+  });
+  return spacedLabels(labels, width, view);
 }
 
 function dates(span: Span, today: string, separator: string): string {
