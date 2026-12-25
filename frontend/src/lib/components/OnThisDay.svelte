@@ -6,8 +6,8 @@
   let { years, base = '' }: { years: OnThisDayYear[]; base?: string } = $props();
 </script>
 
-<section class="glass">
-  <h2>On this day</h2>
+<section id="on-this-day">
+  <h3>On this day</h3>
   {#if years.length === 0}
     <p class="empty">Nothing on this day in earlier years.</p>
   {:else}
@@ -37,13 +37,10 @@
 </section>
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
-  h2 {
-    font-size: 1.35rem;
-    color: var(--text);
-    margin: 0 0 1rem;
+  h3 {
+    margin: 0 0 14px;
+    font-size: 19px;
+    letter-spacing: -0.02em;
   }
   ul,
   ol {
@@ -72,10 +69,13 @@
   }
   ol li {
     display: flex;
-    gap: 0.6rem;
+    flex-wrap: wrap;
+    gap: 0 0.6rem;
     padding: 0.2rem 0.6rem;
   }
   a {
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: inherit;
     text-decoration: none;
   }

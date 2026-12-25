@@ -18,6 +18,14 @@ describe('OnThisDay', () => {
       'href', '/track?artist=Daft+Punk&track=Aerodynamic');
   });
 
+  it('is a block without a card that can be linked to', () => {
+    const { container } = render(OnThisDay, { years });
+    const root = container.querySelector('section')!;
+    expect(root).toHaveAttribute('id', 'on-this-day');
+    expect(root).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'On this day' })).toBeInTheDocument();
+  });
+
   it('prefixes links in share mode', () => {
     render(OnThisDay, { years, base: '/s/tok' });
     expect(screen.getAllByRole('link', { name: 'Daft Punk' })[0]).toHaveAttribute(

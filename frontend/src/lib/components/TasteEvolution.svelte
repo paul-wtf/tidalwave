@@ -62,9 +62,9 @@
   }
 </script>
 
-<section class="glass">
+<section>
   <div class="head">
-    <h2>Taste over time</h2>
+    <h3>Taste over time</h3>
     <div class="controls">
       <div class="pills" role="group" aria-label="Dimension">
         <button type="button" class:active={mode === 'genres'} onclick={() => (mode = 'genres')}>
@@ -124,20 +124,17 @@
 </section>
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
   .head {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 0.75rem;
-    margin-bottom: 1rem;
+    margin-bottom: 14px;
   }
-  h2 {
-    font-size: 1.35rem;
-    margin: 0;
+  h3 {
+    font-size: 19px;
+    letter-spacing: -0.02em;
   }
   .controls {
     display: flex;
@@ -147,7 +144,7 @@
   .pills {
     display: inline-flex;
     background: var(--surface0);
-    border-radius: 999px;
+    border-radius: var(--r-sm);
     padding: 0.15rem;
     gap: 0.15rem;
   }
@@ -158,7 +155,7 @@
     font: inherit;
     font-size: 0.78rem;
     padding: 0.25rem 0.65rem;
-    border-radius: 999px;
+    border-radius: var(--r-xs);
     cursor: pointer;
   }
   .pills button.active {

@@ -24,9 +24,9 @@
   let activeTip = $state<string | null>(null);
 </script>
 
-<section class="glass">
+<section>
   <div class="head">
-    <h2>By weekday and hour ({tz ?? 'local time'})</h2>
+    <h3>By weekday and hour ({tz ?? 'local time'})</h3>
     {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
   </div>
   <div
@@ -60,21 +60,17 @@
 </section>
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
   .head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-bottom: 1rem;
+    margin-bottom: 14px;
   }
-  h2 {
-    font-size: 1.35rem;
-    color: var(--text);
-    margin: 0;
+  h3 {
+    font-size: 19px;
+    letter-spacing: -0.02em;
   }
   .tip {
     font-family: var(--font-mono);
@@ -82,7 +78,7 @@
     color: var(--accent-text);
     background: var(--surface0);
     padding: 0.15rem 0.5rem;
-    border-radius: 999px;
+    border-radius: var(--r-xs);
   }
   .grid {
     display: grid;

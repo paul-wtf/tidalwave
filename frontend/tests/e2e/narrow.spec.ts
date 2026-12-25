@@ -15,6 +15,39 @@ for (const width of [320, 390]) {
   });
 }
 
+test('long names and many months do not widen Insights at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await signedIn(page);
+  const long = 'Donaudampfschifffahrtsgesellschaftskapitänsmützenhalterung'.repeat(2);
+  const first = '2026-10-02T12:00:00Z';
+  await withInsights(page, {
+    'on-this-day': [{ year: 2025, listens: 3, top_tracks: [{ track: long, artist: long, count: 3 }] }],
+    discoveries: {
+      new_artists: [{ artist: long, first_listen: first, listens: 4, image_url: null }],
+      new_tracks_count: 1,
+      new_tracks: [{ track: long, artist: long, first_listen: first, listens: 1 }],
+      rediscoveries: [{ artist: long, previous_listen: first, gap_days: 400, listens: 2 }]
+    },
+    habits: {
+      session_count: 123_456,
+      avg_session_minutes: 1234.5,
+      avg_session_tracks: 123.4,
+      top_openers: [{ track: long, artist: long, count: 4 }],
+      repeat_streaks: [{ track: long, artist: long, count: 3, started_at: first }],
+      monthly_discovery: Array.from({ length: 120 }, (_, i) => ({
+        month: `${2016 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`,
+        new_listens: 20, total_listens: 100, rate: 0.2
+      }))
+    }
+  });
+  await page.goto('/insights');
+  await expect(page.getByRole('link', { name: long }).first()).toBeVisible();
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(sideways).toBe(0);
+});
+
 test('Overview does not scroll sideways at 320 and 390 px', async ({ page }) => {
   await signedIn(page);
   for (const width of [320, 390]) {

@@ -7,12 +7,14 @@
     genres,
     base = '',
     sort = 'listens',
-    onSortChange
+    onSortChange,
+    card = true
   }: {
     genres: Genres;
     base?: string;
     sort?: SortBy;
     onSortChange?: (s: SortBy) => void;
+    card?: boolean;
   } = $props();
 
   const val = (g: Genres['genres'][number]) => (sort === 'time' ? (g.seconds ?? 0) : g.listens);
@@ -21,9 +23,9 @@
   const pending = $derived(genres.tagged_artists < genres.artists);
 </script>
 
-<section class="glass">
+<section class:glass={card}>
   <div class="head">
-    <h2>Genres</h2>
+    <svelte:element this={card ? 'h2' : 'h3'}>Genres</svelte:element>
     {#if onSortChange}
       <div class="sort" role="group" aria-label="Sort genres by">
         {#each ['listens', 'time'] as const as s (s)}
@@ -64,7 +66,7 @@
 </section>
 
 <style>
-  section {
+  section.glass {
     padding: 1.4rem 1.5rem;
   }
   .head {
@@ -78,6 +80,10 @@
     font-size: 1.35rem;
     color: var(--text);
     margin: 0;
+  }
+  h3 {
+    font-size: 19px;
+    letter-spacing: -0.02em;
   }
   .sort {
     display: flex;

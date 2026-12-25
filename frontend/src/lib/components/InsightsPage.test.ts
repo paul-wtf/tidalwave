@@ -44,7 +44,8 @@ const routes = (prefix: string) => ({
     new_artists: [], new_tracks_count: 0, new_tracks: [], rediscoveries: []
   }
 });
-const headings = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+const headings = () =>
+  Array.from(document.querySelectorAll('h2, h3')).map((h) => h.textContent);
 
 describe('InsightsPage', () => {
   beforeEach(() => range.set({ kind: 'rolling', key: '30d' }));
@@ -58,14 +59,13 @@ describe('InsightsPage', () => {
     render(InsightsPage);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Discoveries' })).toBeInTheDocument());
     expect(headings()).toEqual([
-      'On this day', 'Streaks and records', 'Listening heatmap',
+      'On this day', 'Streaks and records', 'Milestones', 'Listening heatmap',
       'By weekday and hour (UTC)', 'Genres', 'By decade', 'Taste over time',
-      'Listening habits', 'Albums played through', 'Discoveries'
+      'Sessions', 'Albums played through', 'Discoveries'
     ]);
-    const milestones = screen.getByRole('heading', { name: 'Milestones', level: 3 });
-    const heatmap = screen.getByRole('heading', { name: 'Listening heatmap' });
-    expect(milestones.compareDocumentPosition(heatmap)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('img', { name: 'Listens by release decade' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Share of listens from new artists per month' }))
+      .toBeInTheDocument();
   });
 
   it('sends the selected range to range-bound endpoints but not to on-this-day or milestones', async () => {

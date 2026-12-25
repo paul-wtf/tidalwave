@@ -18,6 +18,17 @@ describe('Decades', () => {
     expect(container.querySelector('.col')).toHaveAttribute('title', '1970s: 20 listens');
   });
 
+  it('has no card with card={false}', () => {
+    const data = { decades, known: 140, unknown: 60, pending: 0 };
+    const carded = render(Decades, { decades: data });
+    expect(carded.container.querySelector('section')).toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 2, name: 'By decade' })).toBeInTheDocument();
+    carded.unmount();
+    const bare = render(Decades, { decades: data, card: false });
+    expect(bare.container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'By decade' })).toBeInTheDocument();
+  });
+
   it('states the share of listens it covers', () => {
     render(Decades, { decades: { decades, known: 140, unknown: 60, pending: 0 } });
     expect(screen.getByText('Covers 70 % of the listens in this range (140 of 200). The rest has no known release year.'))

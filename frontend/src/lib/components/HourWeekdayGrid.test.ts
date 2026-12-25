@@ -16,6 +16,12 @@ describe('HourWeekdayGrid', () => {
     expect(container.querySelectorAll('.cell')).toHaveLength(7 * 24);
   });
 
+  it('is a block without a card', () => {
+    const { container } = render(HourWeekdayGrid, { grid });
+    expect(container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'By weekday and hour (UTC)' })).toBeInTheDocument();
+  });
+
   it('titles each cell with weekday, hour and count', () => {
     const { container } = render(HourWeekdayGrid, { grid });
     expect(cell(container, 'Mon 13:00: 2 listens')).toBeTruthy();

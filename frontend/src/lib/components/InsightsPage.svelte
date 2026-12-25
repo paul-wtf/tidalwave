@@ -27,7 +27,7 @@
   import Decades from './Decades.svelte';
   import AlbumRuns from './AlbumRuns.svelte';
   import TasteEvolution from './TasteEvolution.svelte';
-  import HabitsSection from './HabitsSection.svelte';
+  import Sessions from './Sessions.svelte';
 
   let { token }: { token?: string } = $props();
 
@@ -104,33 +104,16 @@
       <TasteEvolution {evolution} onBucketChange={(b) => (evoBucket = b)} />
     {/if}
     {#if habits}
-      <HabitsSection {habits} {base} {tz} />
+      <Sessions {habits} {base} {tz} />
     {/if}
     {#if albumRuns}<AlbumRuns runs={albumRuns} {base} {tz} />{/if}
-    {#if allTime}
-      <section class="glass">
-        <h2>Discoveries</h2>
-        <p class="empty">Pick a range to see discoveries.</p>
-      </section>
-    {:else if discoveries}
-      <Discoveries {discoveries} {base} {tz} />
+    {#if allTime || discoveries}
+      <Discoveries {discoveries} {base} {tz} {allTime} monthly={habits?.monthly_discovery} />
     {/if}
   </div>
 {/if}
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
-  h2 {
-    font-size: 1.35rem;
-    color: var(--text);
-    margin: 0 0 1rem;
-  }
-  .empty {
-    color: var(--text-dim);
-    margin: 0;
-  }
   .msg {
     max-width: 1180px;
     margin: 0 auto;

@@ -39,6 +39,16 @@ describe('AlbumRuns', () => {
     expect(screen.queryByText(/more in this range/)).toBeNull();
   });
 
+  it('has no card with card={false}', () => {
+    const carded = render(AlbumRuns, { runs });
+    expect(carded.container.querySelector('section')).toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 2, name: 'Albums played through' })).toBeInTheDocument();
+    carded.unmount();
+    const bare = render(AlbumRuns, { runs, card: false });
+    expect(bare.container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'Albums played through' })).toBeInTheDocument();
+  });
+
   it('has an empty state', () => {
     render(AlbumRuns, { runs: { total: 0, runs: [] } });
     expect(screen.getByText('No album played through in this range.')).toBeInTheDocument();

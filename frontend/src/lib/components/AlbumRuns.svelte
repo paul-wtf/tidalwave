@@ -6,8 +6,8 @@
 
   // `single`: the runs of one album, for its own page. The heading carries the
   // count and the rows drop the names.
-  let { runs, base = '', tz = 'UTC', single = false }:
-    { runs: AlbumRuns; base?: string; tz?: string | null; single?: boolean } = $props();
+  let { runs, base = '', tz = 'UTC', single = false, card = true }:
+    { runs: AlbumRuns; base?: string; tz?: string | null; single?: boolean; card?: boolean } = $props();
 
   const heading = $derived(
     !single ? 'Albums played through'
@@ -22,8 +22,8 @@
   }
 </script>
 
-<section class="glass">
-  <h2>{heading}</h2>
+<section class:glass={card}>
+  <svelte:element this={card ? 'h2' : 'h3'}>{heading}</svelte:element>
   {#if runs.runs.length === 0}
     <p class="empty">No album played through in this range.</p>
   {:else}
@@ -51,13 +51,18 @@
 </section>
 
 <style>
-  section {
+  section.glass {
     padding: 1.4rem 1.5rem;
   }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
     margin: 0 0 1rem;
+  }
+  h3 {
+    margin: 0 0 14px;
+    font-size: 19px;
+    letter-spacing: -0.02em;
   }
   ul {
     list-style: none;

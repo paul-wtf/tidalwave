@@ -22,6 +22,12 @@ describe('Heatmap', () => {
     expect(cells(container)).toHaveLength(11);
   });
 
+  it('is a block without a card', () => {
+    const { container } = render(Heatmap, { heatmap });
+    expect(container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'Listening heatmap' })).toBeInTheDocument();
+  });
+
   it('keeps a full year readable by scrolling instead of shrinking', () => {
     const year = { start: '2025-11-07', end: '2026-11-06', days: [] };
     const { container } = render(Heatmap, { heatmap: year });
