@@ -9,6 +9,7 @@ import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 
 describe('TopPage', () => {
   afterEach(() => {
+    range.set({ kind: 'rolling', key: '30d' });
     sharedRange.set(null);
     sharedScope.set(null);
   });

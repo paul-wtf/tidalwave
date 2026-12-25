@@ -39,6 +39,7 @@ describe('HistoryPage', () => {
     });
   });
   afterEach(() => {
+    range.set({ kind: 'rolling', key: '30d' });
     sharedRange.set(null);
     sharedScope.set(null);
   });

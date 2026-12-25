@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import Dashboard from './Dashboard.svelte';
 import { mockApi } from '#lib/test/mockApi.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
@@ -43,6 +43,7 @@ describe('Dashboard across a range change', () => {
     auth.set({ user: ME as never, loading: false });
     range.set(SEPTEMBER);
   });
+  afterEach(() => range.set({ kind: 'rolling', key: '30d' }));
 
   it('ignores a response that arrives after a newer request', async () => {
     const { release } = stubDeferredFetch(answer, isSeptember);
