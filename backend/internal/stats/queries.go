@@ -130,7 +130,7 @@ func TopTracks(ctx context.Context, q db.Querier, scope Scope, limit int, artist
 		orderBy = "seconds DESC, count DESC, track_title ASC, artist ASC"
 	}
 
-	// Covers are looked up after the limit; the subquery's own listens shadows the outer one, so the scope applies to it as written.
+	// Covers are looked up after the limit, so only the tracks in the answer pay for it.
 	sql := `WITH top AS (
 			SELECT listens.track_title, listens.artist, COUNT(*) AS count, COALESCE(SUM(listens.duration_sec), 0) AS seconds
 			FROM listens
