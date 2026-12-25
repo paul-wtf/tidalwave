@@ -61,6 +61,18 @@ describe('selection as a span of days', () => {
     expect(span({ kind: 'rolling', key: '365d' }, { from: '2026-06-09', to: '2026-12-25' }))
       .toEqual({ from: '2026-06-09', to: '2026-12-25' });
   });
+  it('leaves a custom range outside the history unclamped', () => {
+    expect(span({ kind: 'custom', from: '2020-01-01', to: '2020-01-31' }))
+      .toEqual({ from: '2020-01-01', to: '2020-01-31' });
+  });
+  it('counts from the local date when UTC is still on the previous day', () => {
+    const now = at('2026-12-25T23:30:00Z');
+    const history = { from: '2021-05-27', to: '2026-12-26' };
+    expect(selectionSpan({ kind: 'rolling', key: '7d' }, BERLIN, now, history))
+      .toEqual({ from: '2026-12-20', to: '2026-12-26' });
+    expect(selectionSpan({ kind: 'rolling', key: '24h' }, BERLIN, now, history))
+      .toEqual({ from: '2026-12-25', to: '2026-12-26' });
+  });
 });
 
 describe('span back to a selection', () => {

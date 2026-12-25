@@ -2,8 +2,9 @@ import { derived, writable } from 'svelte/store';
 import { browser } from '$app/env';
 import type { Bucket, StatsParams } from '#lib/api/client.ts';
 import {
-  addDays, clampSpan, fmtYmd, localDate, parseYmd, spanDays, type Span
+  DAY_MS, addDays, clampSpan, fmtYmd, localDate, parseYmd, spanDays, type Span
 } from '#lib/days.ts';
+import { fullDate, resizeSpan, spanText } from '#lib/strip.ts';
 import { auth } from './auth';
 
 export type RollingKey = '24h' | '7d' | '30d' | '90d' | '365d' | 'all';
@@ -48,8 +49,6 @@ export const CALENDAR: { key: CalendarKey; label: string }[] = [
   { key: 'last_month', label: 'Last month' },
   { key: 'last_year', label: 'Last year' }
 ];
-
-const DAY_MS = 86_400_000;
 
 function presetDays(key: PresetKey): number | null {
   return PRESETS.find((p) => p.key === key)!.days;
@@ -216,29 +215,20 @@ export function selFromSpan(span: Span, today: string): RangeSel {
 export function presetSel(key: PresetKey, current: Span, today: string, history: Span): RangeSel {
   const days = presetDays(key);
   if (days === null || current.to === today) return { kind: 'rolling', key };
-  return { kind: 'custom', ...clampSpan(lastDays(days, current.to), history) };
+  return { kind: 'custom', ...resizeSpan(current, days, history) };
 }
 
 export function activePreset(sel: RangeSel): PresetKey | null {
   return sel.kind === 'rolling' && sel.key !== '24h' ? sel.key : null;
 }
 
-function dayText(day: string, withYear: boolean): string {
-  const [y, m, d] = parseYmd(day);
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'UTC', month: 'short', day: 'numeric', year: withYear ? 'numeric' : undefined
-  }).format(Date.UTC(y, m - 1, d));
-}
-
 export function readoutLines(
   sel: RangeSel, span: Span, today: string, historyFirst: string
 ): [string, string] {
   if (sel.kind === 'rolling' && sel.key === 'all') {
-    return ['All time', `since ${dayText(historyFirst, true)}`];
+    return ['All time', `since ${fullDate(historyFirst)}`];
   }
-  const thisYear = today.slice(0, 4);
-  const withYear = !span.from.startsWith(thisYear) || !span.to.startsWith(thisYear);
-  const dates = `${dayText(span.from, withYear)} – ${dayText(span.to, withYear)}`;
+  const dates = spanText(span, today);
   if (sel.kind !== 'custom') return [dates, rangeLabel(sel)];
   const days = spanDays(span);
   return [dates, `${days} ${days === 1 ? 'day' : 'days'} selected`];

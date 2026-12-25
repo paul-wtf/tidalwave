@@ -1,9 +1,9 @@
 /** Inclusive local days, YYYY-MM-DD. */
 export type Span = { from: string; to: string };
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
-type Ymd =[number, number, number];
+type Ymd = [number, number, number];
 
 export function parseYmd(day: string): Ymd {
   const [y, m, d] = day.split('-').map(Number);
