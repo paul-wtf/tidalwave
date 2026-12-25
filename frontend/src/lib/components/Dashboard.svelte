@@ -10,12 +10,8 @@
   import { auth } from '#lib/stores/auth.ts';
   import { history } from '#lib/stores/history.ts';
   import { now, ticking } from '#lib/stores/now.ts';
-  import {
-    range, rangeLabel, rangeQuery, selectionSpan, type RangeSel
-  } from '#lib/stores/range.ts';
-  import {
-    sharedQuery, sharedRange, sharedScope, type PageQuery, type SharedScope
-  } from '#lib/stores/sharedRange.ts';
+  import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
   import { selectedSpan } from '#lib/stores/shell.ts';
   import { formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
   import { artistItems, trackItems } from '#lib/listItems.ts';
@@ -23,7 +19,10 @@
     busiestLabel, changePart, durationNote, eyebrow, headline, headSide, hourText, metricText,
     overviewSentence, type Metric, type SentencePart
   } from '#lib/overview.ts';
-  import { fillBuckets, previousBounds, previousLabel, ridgeSource, ridgeSpan } from '#lib/periods.ts';
+  import {
+    askedSpan, limitsOf, ridgeBuckets, ridgeDays, sharedSel, type Asked, type Late
+  } from '#lib/pageRange.ts';
+  import { fillBuckets, previousBounds, previousLabel, ridgeSource } from '#lib/periods.ts';
   import { peakIndex } from '#lib/ridge.ts';
   import AlbumWall from './AlbumWall.svelte';
   import MetricSwitch from './MetricSwitch.svelte';
@@ -41,10 +40,6 @@
     { token?: string; errorMessage?: string } = $props();
 
   type Period = { span: Span; points: MetricPoint[] };
-  type Asked = {
-    token?: string; query: PageQuery; sel: RangeSel; tz: string; now: Date;
-    scope: SharedScope | null;
-  };
   type Loaded = Asked & {
     summary: Summary;
     points: MetricPoint[];
@@ -73,37 +68,21 @@
   const loaded = $derived(arrived?.token === token ? arrived : null);
   const loading = $derived(loaded?.query !== q);
 
-  /** A share is a selection like any other: its narrowed range, or all of its scope. */
-  const sharedSel = (): RangeSel =>
-    $sharedRange ? { kind: 'custom', ...$sharedRange } : { kind: 'rolling', key: 'all' };
-
-  /**
-   * What can be selected, and the timezone of its days. The scope of a share or the history may arrive
-   * after the data.
-   */
-  function limitsOf({ scope, tz, now }: Asked): { bounds?: Span; tz: string } {
-    if (token != null) {
-      const known = scope ?? $sharedScope;
-      return known ? { bounds: known.span, tz: known.tz } : { tz };
-    }
-    if ($history.state !== 'ready') return { tz };
-    return { bounds: { from: $history.span.from, to: localDate(now, tz) }, tz };
-  }
+  const late = $derived<Late>({ scope: $sharedScope, history: $history });
 
   /** The days of the numbers on screen; the strip already shows the new ones while they load. */
-  const shownSpan = $derived.by(() => {
-    if (!loaded || !loading) return $selectedSpan?.span ?? null;
-    const { bounds, tz } = limitsOf(loaded);
-    return bounds ? selectionSpan(loaded.sel, tz, loaded.now, bounds) : null;
-  });
+  const shownSpan = $derived(
+    loaded && loading ? askedSpan(loaded, limitsOf(loaded, late)) : ($selectedSpan?.span ?? null)
+  );
 
   function loadPrevious(client: StatsApi, asked: Asked): Promise<Period[]> {
     const { sel, now, query } = asked;
-    const { bounds, tz } = limitsOf(asked);
-    const span = ridgeSpan(sel, tz, now, bounds);
+    const limits = limitsOf(asked, late);
     // The scope of a share may not contain them.
-    if (token != null || ridgeSource(span, query.bucket) === 'clock') return Promise.resolve([]);
-    return Promise.all((previousBounds(sel, tz, now) ?? []).map(async (params) => ({
+    if (token != null || ridgeSource(ridgeDays(asked, limits), query.bucket) === 'clock') {
+      return Promise.resolve([]);
+    }
+    return Promise.all((previousBounds(sel, limits.tz, now) ?? []).map(async (params) => ({
       span: { from: params.start!, to: addDays(params.end!, -1) },
       points: await client.metricsOverTime(query.bucket, params).catch(() => [])
     })));
@@ -113,7 +92,8 @@
     const client = statsApi(token);
     const { params, bucket, compare } = q;
     const asked = untrack((): Asked => ({
-      token, query: q, sel: token == null ? $range : sharedSel(), tz, now: $now, scope: $sharedScope
+      token, query: q, sel: token == null ? $range : sharedSel($sharedRange), tz, now: $now,
+      scope: $sharedScope
     }));
     const previousPeriods = untrack(() => loadPrevious(client, asked));
     let stale = false;
@@ -177,22 +157,13 @@
 
   type Buckets = { unit: Bucket; points: MetricPoint[]; previous: MetricPoint[][] };
 
-  const hull = (points: MetricPoint[]): Span | null =>
-    points.length
-      ? { from: points[0].period.slice(0, 10), to: points[points.length - 1].period.slice(0, 10) }
-      : null;
-
   /** Null when the ridge is drawn from the clock. */
   const buckets = $derived.by((): Buckets | null => {
     if (!loaded) return null;
-    const { sel, now, query, points, previous } = loaded;
-    const { bounds, tz } = limitsOf(loaded);
-    const span = ridgeSpan(sel, tz, now, bounds) ?? hull(points);
-    if (!span || ridgeSource(span, query.bucket) === 'clock') return null;
-    return {
-      unit: query.bucket,
-      points: fillBuckets(points, query.bucket, span),
-      previous: previous.map((p) => fillBuckets(p.points, query.bucket, p.span))
+    const points = ridgeBuckets(loaded.points, loaded, limitsOf(loaded, late));
+    const unit = loaded.query.bucket;
+    return points && {
+      unit, points, previous: loaded.previous.map((p) => fillBuckets(p.points, unit, p.span))
     };
   });
 
