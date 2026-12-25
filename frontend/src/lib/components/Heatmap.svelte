@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { Heatmap } from '#lib/api/client.ts';
+  import type { Span } from '#lib/days.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
   import { historyHref } from '#lib/links.ts';
 
-  let { heatmap, base = '' }: { heatmap: Heatmap; base?: string } = $props();
+  let { heatmap, base = '', selection = null }:
+    { heatmap: Heatmap; base?: string; selection?: Span | null } = $props();
 
   const CELL = 12;
   const STEP = 14;
@@ -51,7 +53,10 @@
 
 <section class="glass">
   <div class="head">
-    <h2>Listening heatmap</h2>
+    <div>
+      <h2>Listening heatmap</h2>
+      {#if selection}<small>bright cells lie inside the selected range</small>{/if}
+    </div>
     {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
   </div>
   <div class="scroll" role="group" aria-label="Heatmap days" onpointerleave={() => (activeTip = null)}>
@@ -74,6 +79,7 @@
         >
           <rect
             class="l{c.level}"
+            class:out={selection && (c.date < selection.from || c.date > selection.to)}
             data-level={c.level}
             x={c.col * STEP}
             y={c.row * STEP}
@@ -106,6 +112,11 @@
     font-size: 1.35rem;
     color: var(--text);
     margin: 0;
+  }
+  small {
+    display: block;
+    font-size: 11px;
+    color: var(--text-dim);
   }
   .tip {
     font-family: var(--font-mono);
@@ -145,5 +156,8 @@
   }
   .l4 {
     fill: var(--accent);
+  }
+  .out {
+    opacity: 0.55;
   }
 </style>
