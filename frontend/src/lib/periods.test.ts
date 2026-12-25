@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MetricPoint } from '#lib/api/client.ts';
-import { fillBuckets, previousBounds, previousLabel, ridgeSource } from './periods';
+import type { Span } from './days';
+import { fillBuckets, previousBounds, previousLabel, ridgeSource, ridgeSpan } from './periods';
 import type { RangeSel } from './stores/range';
 
 const at = (iso: string) => new Date(iso);
@@ -14,6 +15,15 @@ describe('previousBounds', () => {
       { start: '2026-10-27', end: '2026-11-26' }, { start: '2026-09-27', end: '2026-10-27' }]);
     expect(prev({ kind: 'custom', from: '2026-06-01', to: '2026-06-30' })).toEqual([
       { start: '2026-05-02', end: '2026-06-01' }, { start: '2026-04-02', end: '2026-05-02' }]);
+  });
+
+  it('a custom range that ends in the future takes as many days as have passed', () => {
+    expect(prev({ kind: 'custom', from: '2026-12-01', to: '2026-12-31' })).toEqual([
+      { start: '2026-11-06', end: '2026-12-01' }, { start: '2026-10-12', end: '2026-11-06' }]);
+  });
+
+  it('a range that has not begun has no previous period', () => {
+    expect(prev({ kind: 'custom', from: '2026-12-26', to: '2026-12-31' })).toBeNull();
   });
 
   it('a completed calendar unit takes the units before', () => {
@@ -56,10 +66,37 @@ it('names the period before by its length or its calendar unit', () => {
   expect(label({ kind: 'rolling', key: '30d' })).toBe('previous 30 days');
   expect(label({ kind: 'rolling', key: '365d' })).toBe('previous 365 days');
   expect(label({ kind: 'custom', from: '2026-06-01', to: '2026-06-12' })).toBe('previous 12 days');
+  expect(label({ kind: 'custom', from: '2026-12-01', to: '2026-12-31' })).toBe('previous 25 days');
   expect(label({ kind: 'calendar', key: 'this_week' })).toBe('previous week');
   expect(label({ kind: 'calendar', key: 'last_month' })).toBe('previous month');
   expect(label({ kind: 'calendar', key: 'this_year' })).toBe('previous year');
   expect(label({ kind: 'rolling', key: 'all' })).toBeUndefined();
+});
+
+describe('ridgeSpan', () => {
+  const history = { from: '2026-12-10', to: '2026-12-25' };
+  const span = (sel: RangeSel, bounds?: Span) => ridgeSpan(sel, 'UTC', XMAS, bounds);
+
+  it('is what the range names, inside the history for a rolling one', () => {
+    const november = { from: '2026-11-01', to: '2026-11-30' };
+    expect(span({ kind: 'custom', ...november }, history)).toEqual(november);
+    expect(span({ kind: 'rolling', key: '30d' })).toEqual({ from: '2026-11-26', to: '2026-12-25' });
+    expect(span({ kind: 'rolling', key: '30d' }, history)).toEqual(history);
+  });
+
+  it('is unknown for all time without a history', () => {
+    expect(span({ kind: 'rolling', key: 'all' })).toBeNull();
+    expect(span({ kind: 'rolling', key: 'all' }, history)).toEqual(history);
+  });
+
+  it('ends today when the range ends in the future', () => {
+    expect(span({ kind: 'custom', from: '2026-12-01', to: '2026-12-31' }))
+      .toEqual({ from: '2026-12-01', to: '2026-12-25' });
+    expect(span({ kind: 'rolling', key: 'all' }, { from: '2026-12-01', to: '2027-01-31' }))
+      .toEqual({ from: '2026-12-01', to: '2026-12-25' });
+    const january = { from: '2027-01-01', to: '2027-01-31' };
+    expect(span({ kind: 'custom', ...january })).toEqual(january);
+  });
 });
 
 describe('ridgeSource', () => {

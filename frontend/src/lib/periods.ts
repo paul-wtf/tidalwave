@@ -23,6 +23,16 @@ function unitsBefore(key: CalendarKey, today: string): [StatsParams, StatsParams
   return [before(1), before(2)];
 }
 
+/**
+ * The days the ridge shows; null for all time without `bounds`. A range that ends in the future ends
+ * today here, because the API compares only the days that have passed.
+ */
+export function ridgeSpan(sel: RangeSel, tz: string, now: Date, bounds?: Span): Span | null {
+  const span = bounds ? selectionSpan(sel, tz, now, bounds) : namedSpan(sel, tz, now);
+  const today = localDate(now, tz);
+  return span && span.from <= today && today < span.to ? { from: span.from, to: today } : span;
+}
+
 /** The nearer period first, each with an exclusive end. */
 export function previousBounds(
   sel: RangeSel, tz: string, now: Date
@@ -30,7 +40,8 @@ export function previousBounds(
   if (sel.kind === 'calendar') return unitsBefore(sel.key, localDate(now, tz));
   // The last 24 hours are drawn from the clock, which has no days to shift.
   if (sel.kind === 'rolling' && (sel.key === 'all' || sel.key === '24h')) return null;
-  const span = namedSpan(sel, tz, now)!;
+  const span = ridgeSpan(sel, tz, now)!;
+  if (span.from > localDate(now, tz)) return null;
   const days = spanDays(span);
   const before = (back: number): StatsParams => ({
     start: addDays(span.from, -back * days),
@@ -41,14 +52,14 @@ export function previousBounds(
 
 export function previousLabel(sel: RangeSel, tz: string, now: Date): string | undefined {
   if (sel.kind === 'calendar') return `previous ${calendarSpan(sel.key, localDate(now, tz)).calendar}`;
-  const span = namedSpan(sel, tz, now);
+  const span = ridgeSpan(sel, tz, now);
   return span ? `previous ${dayCount(spanDays(span))}` : undefined;
 }
 
 export function ridgeSource(
   sel: RangeSel, tz: string, now: Date, history?: Span
 ): 'buckets' | 'clock' {
-  const span = history ? selectionSpan(sel, tz, now, history) : namedSpan(sel, tz, now);
+  const span = ridgeSpan(sel, tz, now, history);
   return span && spanDays(span) <= 2 ? 'clock' : 'buckets';
 }
 

@@ -449,6 +449,19 @@ describe('Dashboard', () => {
       expect(top).toBe(424 - 252 / 2);
     });
 
+    it('are as long as the past days of a range that ends in the future', async () => {
+      range.set({ kind: 'custom', from: '2026-12-01', to: '2026-12-31' });
+      const { one, calls } = await show({
+        'metrics-over-time': (u: URL) =>
+          [day(u.searchParams.get('start') === '2026-12-01' ? '2026-12-24' : '2026-11-20', 20)]
+      });
+      expect(vertices(one('path.front'))).toBe(25);
+      expect(calls('metrics-over-time').map((u) => u.searchParams.get('start')).sort())
+        .toEqual(['2026-10-12', '2026-11-06', '2026-12-01']);
+      expect(vertices(one('path.behind:not(.far)'))).toBe(25 + 2);
+      expect(screen.getByText('previous 25 days')).toBeInTheDocument();
+    });
+
     it('draws no ridge behind for a previous period without listens', async () => {
       const { one } = await show(periods([], []));
       expect(one('path.front')).not.toBeNull();

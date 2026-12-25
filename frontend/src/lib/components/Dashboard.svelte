@@ -10,9 +10,7 @@
   import { auth } from '#lib/stores/auth.ts';
   import { history } from '#lib/stores/history.ts';
   import { now, ticking } from '#lib/stores/now.ts';
-  import {
-    namedSpan, range, rangeLabel, rangeQuery, selectionSpan, type RangeSel
-  } from '#lib/stores/range.ts';
+  import { range, rangeLabel, rangeQuery, type RangeSel } from '#lib/stores/range.ts';
   import { sharedQuery, sharedRange, sharedScope, type PageQuery } from '#lib/stores/sharedRange.ts';
   import { selectedSpan } from '#lib/stores/shell.ts';
   import { formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
@@ -21,7 +19,7 @@
     busiestLabel, changePart, durationNote, eyebrow, headline, headSide, hourText, metricText,
     overviewSentence, type Metric, type SentencePart
   } from '#lib/overview.ts';
-  import { fillBuckets, previousBounds, previousLabel, ridgeSource } from '#lib/periods.ts';
+  import { fillBuckets, previousBounds, previousLabel, ridgeSource, ridgeSpan } from '#lib/periods.ts';
   import { peakIndex } from '#lib/ridge.ts';
   import AlbumWall from './AlbumWall.svelte';
   import MetricSwitch from './MetricSwitch.svelte';
@@ -170,7 +168,7 @@
     const { sel, tz, now, query, points, previous } = loaded;
     const bounds = boundsOf(loaded);
     if (ridgeSource(sel, tz, now, bounds) === 'clock') return null;
-    const span = (bounds ? selectionSpan(sel, tz, now, bounds) : namedSpan(sel, tz, now)) ?? hull(points);
+    const span = ridgeSpan(sel, tz, now, bounds) ?? hull(points);
     // All time of an account without listens has no days to draw.
     if (!span) return null;
     return {
