@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { flushSync, type Snippet } from 'svelte';
+  import { flushSync, onDestroy, type Snippet } from 'svelte';
   import { writable } from 'svelte/store';
   import { onNavigate } from '$app/navigation';
   import { page } from '$app/state';
@@ -20,7 +20,7 @@
   import { followDay, now, refreshDay, refreshNow } from '#lib/stores/now.ts';
   import { range, selFromSpan, type PresetKey } from '#lib/stores/range.ts';
   import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
-  import { phone } from '#lib/stores/shell.ts';
+  import { phone, selectedSpan } from '#lib/stores/shell.ts';
   import { loadViewHistory } from '#lib/stores/viewHistory.ts';
 
   let { links, data = [], user = null, token, children }: {
@@ -52,6 +52,9 @@
   });
 
   $effect(() => followDay(tz));
+
+  $effect(() => selectedSpan.set(strip.span && { span: strip.span, today }));
+  onDestroy(() => selectedSpan.set(null));
 
   function commit(span: Span) {
     refreshDay();

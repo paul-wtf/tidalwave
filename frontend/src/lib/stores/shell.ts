@@ -1,4 +1,5 @@
 import { readable, writable } from 'svelte/store';
+import type { Span } from '#lib/days.ts';
 
 export const PHONE = '(max-width: 899px)';
 
@@ -13,3 +14,4 @@ export const phone = readable(false, (set) => {
 
 export const shareOpen = writable(false);
 export const accountOpen = writable(false);
+export const selectedSpan = writable<{ span: Span; today: string } | null>(null);
