@@ -1,6 +1,6 @@
-import { derived, writable, type Writable } from 'svelte/store';
+import { derived, get, writable, type Writable } from 'svelte/store';
 import type { Bucket, ScopeInfo, StatsParams } from '#lib/api/client.ts';
-import { addDays, localDate, spanDays, type Span } from '#lib/days.ts';
+import { addDays, localDate, overlap, spanDays, type Span } from '#lib/days.ts';
 import { onChange } from './onChange';
 import { bucketForDays } from './range';
 
@@ -26,14 +26,22 @@ export const sharedRange: Pick<Writable<SharedRange | null>, 'subscribe' | 'set'
 
 export const sharedScope = writable<SharedScope | null>(null);
 
+/** Takes a scope for the share on screen, and the narrowed range along with it. */
+export function moveScope(scope: SharedScope): void {
+  const { range } = get(picked);
+  const kept = range && overlap(range, scope.span);
+  // Any write counts as a pick.
+  if (kept?.from !== range?.from || kept?.to !== range?.to) sharedRange.set(kept);
+  sharedScope.set(scope);
+}
+
 export function scopeBounds(info: ScopeInfo, now: Date): { first?: string; last: string; tz: string } {
   const day = (instant: number) => localDate(new Date(instant), info.tz);
-  return {
-    first: info.floor ? day(Date.parse(info.floor)) : undefined,
-    // The ceiling is exclusive.
-    last: day(info.ceiling ? Date.parse(info.ceiling) - 1 : now.getTime()),
-    tz: info.tz
-  };
+  const first = info.floor ? day(Date.parse(info.floor)) : undefined;
+  // The ceiling is exclusive.
+  const last = day(info.ceiling ? Date.parse(info.ceiling) - 1 : now.getTime());
+  // The floor comes from the clock of the server, and a share may start in the future.
+  return { first, last: first && first > last ? first : last, tz: info.tz };
 }
 
 function narrowedParams(r: SharedRange | null): StatsParams | undefined {

@@ -4,7 +4,7 @@ import { localDate } from '#lib/days.ts';
 import { auth } from './auth';
 import { failHistory, history, loadHistory } from './history';
 import { now } from './now';
-import { scopeBounds, sharedScope } from './sharedRange';
+import { moveScope, scopeBounds } from './sharedRange';
 
 let calls = 0;
 
@@ -27,6 +27,6 @@ export async function loadViewHistory(token?: string): Promise<void> {
   if (call !== calls) return;
   const { first, last, tz } = bounds;
   const loaded = get(history);
-  if (loaded.state === 'ready') sharedScope.set({ span: loaded.span, tz });
-  else if (first) sharedScope.set({ span: { from: first, to: last }, tz });
+  const from = first ?? (loaded.state === 'ready' ? loaded.span.from : undefined);
+  if (from) moveScope({ span: { from, to: last }, tz });
 }

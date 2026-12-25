@@ -5,7 +5,8 @@ import { mockApi } from '#lib/test/mockApi.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
 import { auth } from './auth';
 import { clearHistory, history } from './history';
-import { sharedScope } from './sharedRange';
+import { now } from './now';
+import { sharedRange, sharedScope } from './sharedRange';
 import { loadViewHistory } from './viewHistory';
 
 const point = (day: string, count = 1) => ({ period: `${day}T00:00:00`, count });
@@ -14,6 +15,7 @@ const NOVEMBER = { floor: '2026-10-31T23:00:00Z', ceiling: '2026-11-30T23:00:00Z
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T23:30:00Z') });
   auth.set({ user: { username: 'paul', timezone: 'Europe/Berlin' } as never, loading: false });
+  sharedRange.set(null);
   sharedScope.set(null);
   clearHistory();
 });
@@ -53,6 +55,32 @@ describe('loadViewHistory', () => {
     expect(get(history)).toEqual({ state: 'unavailable' });
     expect(get(sharedScope)).toEqual({
       span: { from: '2026-11-01', to: '2026-11-30' }, tz: 'Europe/Berlin'
+    });
+  });
+
+  describe('on the next day of a share', () => {
+    const scope = (floor: string | null) => ({ floor, ceiling: null, tz: 'UTC' });
+
+    async function nextDay(before: string | null, after: string | null) {
+      mockApi({ '/shared/tok/scope': scope(before), '/shared/tok/history': [point('2026-12-20')] });
+      await loadViewHistory('tok');
+      sharedRange.set({ from: '2026-12-19', to: '2026-12-21' });
+      vi.setSystemTime(new Date('2026-12-26T00:05:00Z'));
+      const stop = now.subscribe(() => {});
+      mockApi({ '/shared/tok/scope': scope(after) });
+      await loadViewHistory('tok');
+      stop();
+    }
+
+    it('moves the scope and the narrowed range on, also when the history fails', async () => {
+      await nextDay('2026-12-19T00:00:00Z', '2026-12-20T00:00:00Z');
+      expect(get(sharedScope)?.span).toEqual({ from: '2026-12-20', to: '2026-12-26' });
+      expect(get(sharedRange)).toEqual({ from: '2026-12-20', to: '2026-12-21' });
+    });
+
+    it('takes only the start from the series when the share has no first day', async () => {
+      await nextDay(null, null);
+      expect(get(sharedScope)?.span).toEqual({ from: '2026-12-20', to: '2026-12-26' });
     });
   });
 
