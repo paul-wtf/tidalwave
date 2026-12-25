@@ -261,7 +261,7 @@
     {loading}
     tools={played ? tools : undefined}
   >
-    <NowPlaying {token} compact />
+    <NowPlaying {token} />
     {#if unknownLengths}<p class="note">{unknownLengths}</p>{/if}
     {#if importNote}
       <!-- Until the sources of the new range are known, the old note only holds its place. -->

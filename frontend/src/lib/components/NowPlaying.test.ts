@@ -30,29 +30,49 @@ afterEach(() => {
 });
 
 describe('NowPlaying', () => {
-  it('shows cover, track and artist with moving bars while a track plays', async () => {
+  it('shows cover, track and artist in one line with moving bars while a track plays', async () => {
     const calls = serve([track]);
-    render(NowPlaying);
+    const { container } = render(NowPlaying);
     const title = await screen.findByRole('link', { name: 'Nightcall' });
     expect(title).toHaveAttribute('href', '/track?artist=Kavinsky&track=Nightcall');
     expect(screen.getByRole('link', { name: 'Kavinsky' })).toHaveAttribute('href', '/artist?artist=Kavinsky');
-    expect(screen.getByText('now playing')).toBeInTheDocument();
-    expect(document.querySelector('img')).toHaveAttribute('src', 'https://img/outrun.jpg');
+    const line = screen.getByTestId('line');
+    expect(line.textContent!.replace(/\s+/g, ' ').trim()).toBe('now playing Nightcall · Kavinsky');
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://img/outrun.jpg');
+    expect(container.querySelector('img')).toHaveAttribute('width', '34');
     expect(screen.getByTestId('equalizer')).toHaveClass('live');
     expect(screen.getByTestId('equalizer').children).toHaveLength(3);
+    expect(container.querySelector('section')).not.toHaveClass('glass');
     expect(calls).toEqual(['/stats/now-playing']);
   });
 
-  it('the compact variant is one line with a 34 px cover', async () => {
-    serve([track]);
-    const { container } = render(NowPlaying, { props: { compact: true } });
-    await screen.findByRole('link', { name: 'Nightcall' });
-    const line = screen.getByTestId('line');
-    expect(line.textContent!.replace(/\s+/g, ' ').trim()).toBe('now playing Nightcall · Kavinsky');
-    expect(screen.getByRole('link', { name: 'Kavinsky' })).toHaveAttribute('href', '/artist?artist=Kavinsky');
-    expect(container.querySelector('img')).toHaveAttribute('width', '34');
-    expect(screen.getByTestId('equalizer')).toHaveClass('live');
-    expect(container.querySelector('section')).not.toHaveClass('glass');
+  it('drops the track of one share at once when another is shown', async () => {
+    vi.useFakeTimers();
+    const gates: (() => void)[] = [];
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      calls.push(url);
+      const first = url.startsWith('/shared/ONE/');
+      if (calls.length > 1) await new Promise<void>((r) => gates.push(r));
+      return Response.json(first ? track : { ...track, track: 'Roadgame' });
+    }));
+    const { rerender } = render(NowPlaying, { props: { token: 'ONE' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByRole('link', { name: 'Nightcall' })).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await rerender({ token: 'TWO' });
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(calls).toEqual(['ONE', 'ONE', 'TWO'].map((t) => `/shared/${t}/now-playing`));
+    const [late, fresh] = gates;
+    fresh();
+    await vi.advanceTimersByTimeAsync(0);
+    late();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByRole('link', { name: 'Roadgame' })).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(calls).toHaveLength(4);
   });
 
   it('renders nothing when nothing plays', async () => {
