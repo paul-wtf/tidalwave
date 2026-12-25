@@ -1,9 +1,13 @@
 import { derived, writable } from 'svelte/store';
 import { browser } from '$app/env';
 import type { Bucket, StatsParams } from '#lib/api/client.ts';
+import {
+  addDays, clampSpan, fmtYmd, localDate, parseYmd, spanDays, type Span
+} from '#lib/days.ts';
 import { auth } from './auth';
 
-export type RollingKey = '24h' | '7d' | '30d' | '365d' | 'all';
+export type RollingKey = '24h' | '7d' | '30d' | '90d' | '365d' | 'all';
+export type PresetKey = Exclude<RollingKey, '24h'>;
 export type CalendarKey =
   | 'this_week' | 'this_month' | 'this_year' | 'last_week' | 'last_month' | 'last_year';
 
@@ -23,8 +27,17 @@ export const ROLLING: { key: RollingKey; label: string }[] = [
   { key: '24h', label: 'Last 24 hours' },
   { key: '7d', label: 'Last 7 days' },
   { key: '30d', label: 'Last 30 days' },
+  { key: '90d', label: 'Last 90 days' },
   { key: '365d', label: 'Last 365 days' },
   { key: 'all', label: 'All time' }
+];
+
+export const PRESETS: { key: PresetKey; label: string; days: number | null }[] = [
+  { key: '7d', label: '7d', days: 7 },
+  { key: '30d', label: '30d', days: 30 },
+  { key: '90d', label: '90d', days: 90 },
+  { key: '365d', label: '1y', days: 365 },
+  { key: 'all', label: 'all', days: null }
 ];
 
 export const CALENDAR: { key: CalendarKey; label: string }[] = [
@@ -36,14 +49,11 @@ export const CALENDAR: { key: CalendarKey; label: string }[] = [
   { key: 'last_year', label: 'Last year' }
 ];
 
-const ROLLING_MS: Record<Exclude<RollingKey, 'all'>, number> = {
-  '24h': 86_400_000,
-  '7d': 7 * 86_400_000,
-  '30d': 30 * 86_400_000,
-  '365d': 365 * 86_400_000
-};
-
 const DAY_MS = 86_400_000;
+
+function presetDays(key: PresetKey): number | null {
+  return PRESETS.find((p) => p.key === key)!.days;
+}
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -94,11 +104,13 @@ export function rangeLabel(sel: RangeSel): string {
 }
 
 export type MovingKey =
-  | 'rolling_7d' | 'rolling_30d' | 'rolling_365d' | 'this_week' | 'this_month' | 'this_year';
+  | 'rolling_7d' | 'rolling_30d' | 'rolling_90d' | 'rolling_365d'
+  | 'this_week' | 'this_month' | 'this_year';
 
 const MOVING: Record<MovingKey, RangeSel> = {
   rolling_7d: { kind: 'rolling', key: '7d' },
   rolling_30d: { kind: 'rolling', key: '30d' },
+  rolling_90d: { kind: 'rolling', key: '90d' },
   rolling_365d: { kind: 'rolling', key: '365d' },
   this_week: { kind: 'calendar', key: 'this_week' },
   this_month: { kind: 'calendar', key: 'this_month' },
@@ -119,34 +131,6 @@ export function movingLabel(key: string): string {
   return Object.hasOwn(MOVING, key) ? rangeLabel(MOVING[key as MovingKey]) : key;
 }
 
-type Ymd = [number, number, number];
-
-function parseYmd(s: string): Ymd {
-  const [y, m, d] = s.split('-').map(Number);
-  return [y, m, d];
-}
-
-function fmtYmd(y: number, m: number, d: number): string {
-  return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
-}
-
-function addDays(s: string, n: number): string {
-  const [y, m, d] = parseYmd(s);
-  return fmtYmd(y, m, d + n);
-}
-
-function diffDays(a: string, b: string): number {
-  const [ay, am, ad] = parseYmd(a);
-  const [by, bm, bd] = parseYmd(b);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / DAY_MS);
-}
-
-function localDate(now: Date, tz: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit'
-  }).format(now);
-}
-
 function weekStart(s: string): string {
   const [y, m, d] = parseYmd(s);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -162,9 +146,9 @@ function yearStart(s: string, offset = 0): string {
   return fmtYmd(parseYmd(s)[0] + offset, 1, 1);
 }
 
-type Span = { start: string; end?: string; calendar?: 'week' | 'month' | 'year' };
+type CalendarSpan = { start: string; end?: string; calendar?: 'week' | 'month' | 'year' };
 
-function calendarSpan(key: CalendarKey, today: string): Span {
+function calendarSpan(key: CalendarKey, today: string): CalendarSpan {
   switch (key) {
     case 'this_week': return { start: weekStart(today), calendar: 'week' };
     case 'this_month': return { start: monthStart(today), calendar: 'month' };
@@ -178,28 +162,86 @@ function calendarSpan(key: CalendarKey, today: string): Span {
   }
 }
 
+function lastDays(n: number, today: string): Span {
+  return { from: addDays(today, -(n - 1)), to: today };
+}
+
 export function toParams(sel: RangeSel, tz: string, now: Date): StatsParams {
   if (sel.kind === 'rolling') {
-    return sel.key === 'all'
-      ? {}
-      : { since: new Date(now.getTime() - ROLLING_MS[sel.key]).toISOString() };
+    if (sel.key === 'all') return {};
+    if (sel.key === '24h') return { since: new Date(now.getTime() - DAY_MS).toISOString() };
+    return { start: lastDays(presetDays(sel.key)!, localDate(now, tz)).from };
   }
   if (sel.kind === 'calendar') return calendarSpan(sel.key, localDate(now, tz));
   return { start: sel.from, end: addDays(sel.to, 1) };
 }
 
-export function bucketFor(sel: RangeSel, tz: string, now: Date): Bucket {
-  let days: number;
-  if (sel.kind === 'rolling') {
-    days = sel.key === 'all' ? Infinity : ROLLING_MS[sel.key] / DAY_MS;
-  } else if (sel.kind === 'calendar') {
-    const today = localDate(now, tz);
-    const span = calendarSpan(sel.key, today);
-    days = diffDays(span.start, span.end ?? addDays(today, 1));
-  } else {
-    days = diffDays(sel.from, sel.to) + 1;
+export function bucketForDays(days: number): Bucket {
+  if (days <= 92) return 'day';
+  return days <= 644 ? 'week' : 'month';
+}
+
+/** The days a selection names; null for all time, which only the history can bound. */
+function namedSpan(sel: RangeSel, tz: string, now: Date): Span | null {
+  if (sel.kind === 'custom') return { from: sel.from, to: sel.to };
+  const today = localDate(now, tz);
+  if (sel.kind === 'calendar') {
+    const { start, end } = calendarSpan(sel.key, today);
+    return { from: start, to: end ? addDays(end, -1) : today };
   }
-  return days <= 92 ? 'day' : 'month';
+  if (sel.key === 'all') return null;
+  if (sel.key === '24h') return { from: localDate(new Date(now.getTime() - DAY_MS), tz), to: today };
+  return lastDays(presetDays(sel.key)!, today);
+}
+
+export function bucketFor(sel: RangeSel, tz: string, now: Date, historyDays?: number): Bucket {
+  const span = namedSpan(sel, tz, now);
+  return bucketForDays(span ? spanDays(span) : historyDays ?? Infinity);
+}
+
+export function selectionSpan(sel: RangeSel, tz: string, now: Date, history: Span): Span {
+  const span = namedSpan(sel, tz, now);
+  if (!span) return history;
+  return sel.kind === 'rolling' ? clampSpan(span, history) : span;
+}
+
+export function selFromSpan(span: Span, today: string): RangeSel {
+  const days = spanDays(span);
+  const preset = span.to === today ? PRESETS.find((p) => p.days === days) : undefined;
+  return preset
+    ? { kind: 'rolling', key: preset.key }
+    : { kind: 'custom', from: span.from, to: span.to };
+}
+
+export function presetSel(key: PresetKey, current: Span, today: string, history: Span): RangeSel {
+  const days = presetDays(key);
+  if (days === null || current.to === today) return { kind: 'rolling', key };
+  return { kind: 'custom', ...clampSpan(lastDays(days, current.to), history) };
+}
+
+export function activePreset(sel: RangeSel): PresetKey | null {
+  return sel.kind === 'rolling' && sel.key !== '24h' ? sel.key : null;
+}
+
+function dayText(day: string, withYear: boolean): string {
+  const [y, m, d] = parseYmd(day);
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC', month: 'short', day: 'numeric', year: withYear ? 'numeric' : undefined
+  }).format(Date.UTC(y, m - 1, d));
+}
+
+export function readoutLines(
+  sel: RangeSel, span: Span, today: string, historyFirst: string
+): [string, string] {
+  if (sel.kind === 'rolling' && sel.key === 'all') {
+    return ['All time', `since ${dayText(historyFirst, true)}`];
+  }
+  const thisYear = today.slice(0, 4);
+  const withYear = !span.from.startsWith(thisYear) || !span.to.startsWith(thisYear);
+  const dates = `${dayText(span.from, withYear)} – ${dayText(span.to, withYear)}`;
+  if (sel.kind !== 'custom') return [dates, rangeLabel(sel)];
+  const days = spanDays(span);
+  return [dates, `${days} ${days === 1 ? 'day' : 'days'} selected`];
 }
 
 export const rangeQuery = derived([range, auth], ([$range, $auth]) => {

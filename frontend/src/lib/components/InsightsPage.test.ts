@@ -65,7 +65,7 @@ describe('InsightsPage', () => {
     expect(calls.find((c) => c.startsWith('/stats/on-this-day'))).toBe('/stats/on-this-day');
     expect(calls.find((c) => c.startsWith('/stats/milestones'))).toBe('/stats/milestones');
     for (const p of ['records', 'heatmap', 'hour-weekday', 'discoveries', 'genres', 'decades', 'album-runs', 'taste-evolution', 'habits']) {
-      expect(calls.find((c) => c.startsWith(`/stats/${p}?`))).toContain('since=');
+      expect(calls.find((c) => c.startsWith(`/stats/${p}?`))).toContain('start=');
     }
   });
 

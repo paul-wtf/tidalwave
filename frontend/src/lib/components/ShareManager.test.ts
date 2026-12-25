@@ -99,7 +99,7 @@ describe('ShareManager', () => {
     expect(body).toEqual({ start: '2026-11-01' });
   });
 
-  it('creates with a rolling range as range_from and range_to', async () => {
+  it('creates with a rolling range of days as start without end', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
     const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
     render(ShareManager);
@@ -108,8 +108,21 @@ describe('ShareManager', () => {
     await userEvent.click(screen.getByLabelText(/Current range/));
     await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await screen.findByText(/\/s\/NEW$/);
+    expect(JSON.parse(m.bodies['POST /shares'])).toEqual({ start: '2026-10-17' });
+  });
+
+  it('creates with the last 24 hours as range_from and range_to', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T12:00:00Z') });
+    range.set({ kind: 'rolling', key: '24h' });
+    const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
+    render(ShareManager);
+    await openPopover();
+    await screen.findByText('No active links');
+    await userEvent.click(screen.getByLabelText(/Current range/));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/\/s\/NEW$/);
     const body = JSON.parse(m.bodies['POST /shares']);
-    expect(body).toEqual({ range_from: '2026-10-16T12:00:00.000Z', range_to: '2026-11-15T12:00:00.000Z' });
+    expect(body).toEqual({ range_from: '2026-11-14T12:00:00.000Z', range_to: '2026-11-15T12:00:00.000Z' });
   });
 
   it('hides the current-range choice when the selection is all time', async () => {
@@ -173,6 +186,7 @@ describe('ShareManager', () => {
   it.each([
     [{ kind: 'rolling', key: '7d' }, 'Last 7 days, keeps moving', 'rolling_7d'],
     [{ kind: 'rolling', key: '30d' }, 'Last 30 days, keeps moving', 'rolling_30d'],
+    [{ kind: 'rolling', key: '90d' }, 'Last 90 days, keeps moving', 'rolling_90d'],
     [{ kind: 'rolling', key: '365d' }, 'Last 365 days, keeps moving', 'rolling_365d'],
     [{ kind: 'calendar', key: 'this_week' }, 'This week, keeps moving', 'this_week'],
     [{ kind: 'calendar', key: 'this_month' }, 'This month, keeps moving', 'this_month'],

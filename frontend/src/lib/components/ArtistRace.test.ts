@@ -43,7 +43,7 @@ describe('ArtistRace', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain('/stats/artist-race?');
     expect(calls[0]).toContain('bucket=day');
-    expect(calls[0]).toContain('since=');
+    expect(calls[0]).toContain('start=');
   });
 
   it('follows the scrubber', async () => {

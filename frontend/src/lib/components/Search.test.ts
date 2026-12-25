@@ -40,7 +40,7 @@ describe('Search', () => {
     const url = new URL(m.calls[0], 'http://localhost');
     expect(url.pathname).toBe('/stats/search');
     expect(url.searchParams.get('q')).toBe('daft');
-    expect(url.searchParams.get('since')).not.toBeNull();
+    expect(url.searchParams.get('start')).not.toBeNull();
   });
 
   it('debounces: one request for a word typed in one go', async () => {

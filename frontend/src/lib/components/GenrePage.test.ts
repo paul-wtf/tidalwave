@@ -54,7 +54,7 @@ describe('GenrePage', () => {
     for (const path of ['genre', 'metrics-over-time', 'top-artists']) {
       const call = calls.find((c) => c.startsWith(`/stats/${path}?`))!;
       expect(call).toContain('genre=french+house');
-      expect(call).toContain('since=');
+      expect(call).toContain('start=');
     }
   });
 
@@ -62,7 +62,7 @@ describe('GenrePage', () => {
     const { calls } = mockApi(routes('/shared/tok'));
     render(GenrePage, { token: 'tok' });
     await waitFor(() => expect(heading()).toHaveTextContent('french house'));
-    expect(calls.every((c) => c.startsWith('/shared/tok/') && !c.includes('since='))).toBe(true);
+    expect(calls.every((c) => c.startsWith('/shared/tok/') && !c.includes('start='))).toBe(true);
     expect(screen.getByRole('link', { name: 'Daft Punk' }))
       .toHaveAttribute('href', '/s/tok/artist?artist=Daft+Punk');
   });
