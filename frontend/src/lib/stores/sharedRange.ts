@@ -49,7 +49,8 @@ export const sharedQuery = onChange(
   derived([sharedRange, sharedScope], ([$range, $scope]) => {
     const span = $range ?? $scope?.span;
     const day = $scope ? `${$scope.span.to} ${$scope.tz}` : undefined;
-    if (day && shownDay && day !== shownDay) whole = {};
+    if (!day) whole = undefined;
+    else if (shownDay && day !== shownDay) whole = {};
     shownDay = day;
     const params = narrowedParams($range) ?? whole;
     const bucket = span ? bucketForDays(spanDays(span)) : 'day';

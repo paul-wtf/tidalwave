@@ -58,6 +58,19 @@ describe('sharedQuery', () => {
     expect(seen[2]).not.toBe(seen[1]);
     stop();
   });
+  it('asks once for the next share after one moved on to another day', async () => {
+    vi.resetModules();
+    const { sharedQuery, sharedScope } = await import('./sharedRange');
+    const month = (to: string) => ({ span: { from: '2026-12-01', to }, tz: 'UTC' });
+    const seen: unknown[] = [];
+    sharedScope.set(month('2026-12-25'));
+    const stop = sharedQuery.subscribe((q) => seen.push(q.params));
+    sharedScope.set(month('2026-12-26'));
+    sharedScope.set(null);
+    sharedScope.set(month('2026-12-25'));
+    expect(seen).toEqual([undefined, {}, undefined]);
+    stop();
+  });
   it('does not emit again when the scope arrives under a narrowed range', () => {
     sharedRange.set(NOVEMBER);
     const { seen, stop } = record();
