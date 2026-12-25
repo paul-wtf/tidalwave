@@ -453,6 +453,7 @@
   .window.outside {
     background: none;
     box-shadow: none;
+    outline-offset: -2px;
     pointer-events: none;
   }
   .window:not(.outside)::before,
