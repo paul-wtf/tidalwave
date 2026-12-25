@@ -29,6 +29,10 @@ export function spanDays(span: Span): number {
   return diffDays(span.from, span.to) + 1;
 }
 
+export function lastDays(days: number, to: string): Span {
+  return { from: addDays(to, 1 - days), to };
+}
+
 export function localDate(now: Date, tz: string): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit'

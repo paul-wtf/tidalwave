@@ -2,10 +2,13 @@ import { derived, writable } from 'svelte/store';
 import { browser } from '$app/env';
 import type { Bucket, StatsParams } from '#lib/api/client.ts';
 import {
-  DAY_MS, addDays, clampSpan, fmtYmd, localDate, parseYmd, spanDays, type Span
+  DAY_MS, addDays, clampSpan, fmtYmd, lastDays, localDate, parseYmd, spanDays, type Span
 } from '#lib/days.ts';
-import { fullDate, resizeSpan, spanText } from '#lib/strip.ts';
+import { dayCount, fullDate, resizeSpan, spanText } from '#lib/strip.ts';
 import { auth } from './auth';
+import { history } from './history';
+import { onChange } from './onChange';
+import type { PageQuery } from './sharedRange';
 
 export type RollingKey = '24h' | '7d' | '30d' | '90d' | '365d' | 'all';
 export type PresetKey = Exclude<RollingKey, '24h'>;
@@ -161,10 +164,6 @@ function calendarSpan(key: CalendarKey, today: string): CalendarSpan {
   }
 }
 
-function lastDays(n: number, today: string): Span {
-  return { from: addDays(today, -(n - 1)), to: today };
-}
-
 export function toParams(sel: RangeSel, tz: string, now: Date): StatsParams {
   if (sel.kind === 'rolling') {
     if (sel.key === 'all') return {};
@@ -230,16 +229,21 @@ export function readoutLines(
   }
   const dates = spanText(span, today);
   if (sel.kind !== 'custom') return [dates, rangeLabel(sel)];
-  const days = spanDays(span);
-  return [dates, `${days} ${days === 1 ? 'day' : 'days'} selected`];
+  return [dates, `${dayCount(spanDays(span))} selected`];
 }
 
-export const rangeQuery = derived([range, auth], ([$range, $auth]) => {
-  const tz = $auth.user?.timezone ?? 'UTC';
-  const now = new Date();
-  return {
-    params: toParams($range, tz, now),
-    bucket: bucketFor($range, tz, now),
-    compare: !($range.kind === 'rolling' && $range.key === 'all')
-  };
-});
+export const rangeQuery = onChange(
+  derived([range, auth, history], ([$range, $auth, $history]) => {
+    const tz = $auth.user?.timezone ?? 'UTC';
+    const now = new Date();
+    const historyDays = $history.state === 'ready' ? $history.counts.length : undefined;
+    const bucket = bucketFor($range, tz, now, historyDays);
+    const value: PageQuery & { params: StatsParams } = {
+      params: toParams($range, tz, now),
+      bucket,
+      compare: !($range.kind === 'rolling' && $range.key === 'all')
+    };
+    // Not the params: "since" of the last 24 hours differs on every computation.
+    return { key: [$range, tz, bucket, localDate(now, tz)], value };
+  })
+);

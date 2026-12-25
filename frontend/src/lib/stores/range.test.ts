@@ -5,6 +5,8 @@ import {
   selectionSpan, selFromSpan, presetSel, activePreset, readoutLines, PRESETS, type RangeSel
 } from './range';
 import { auth } from './auth';
+import { loadHistory } from './history';
+import { mockApi } from '../test/mockApi';
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso: string) => new Date(iso);
@@ -269,5 +271,54 @@ describe('rangeQuery', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('computes fresh values for each first subscriber', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+    try {
+      range.set({ kind: 'rolling', key: '24h' });
+      expect(get(rangeQuery).params.since).toBe('2026-12-24T12:00:00.000Z');
+      vi.advanceTimersByTime(3_600_000);
+      expect(get(rangeQuery).params.since).toBe('2026-12-24T13:00:00.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('emits again only once the local day has changed', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+    try {
+      auth.set({ user: user('UTC'), loading: false });
+      range.set({ kind: 'rolling', key: '24h' });
+      const seen: (string | undefined)[] = [];
+      const stop = rangeQuery.subscribe((q) => seen.push(q.params.since));
+      vi.advanceTimersByTime(3_600_000);
+      auth.set({ user: user('UTC'), loading: false });
+      vi.advanceTimersByTime(24 * 3_600_000);
+      auth.set({ user: user('UTC'), loading: false });
+      stop();
+      expect(seen).toEqual(['2026-12-24T12:00:00.000Z', '2026-12-25T13:00:00.000Z']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not emit again when the history loads and nothing changes', async () => {
+    range.set({ kind: 'rolling', key: '30d' });
+    const seen: unknown[] = [];
+    const stop = rangeQuery.subscribe((q) => seen.push(q));
+    mockApi({ '/stats/history': [{ period: '2021-05-27T00:00:00', count: 1 }] });
+    await loadHistory(undefined, { last: '2026-12-25' });
+    expect(seen).toHaveLength(1);
+    stop();
+  });
+
+  it('uses day buckets for all time over a short history', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    mockApi({ '/stats/history': [{ period: '2026-11-01T00:00:00', count: 1 }] });
+    await loadHistory(undefined, { last: '2026-12-25' });
+    expect(get(rangeQuery).bucket).toBe('day');
   });
 });

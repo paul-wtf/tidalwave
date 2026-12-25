@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addDays, clampSpan, diffDays, localDate, spanDays } from './days';
+import { addDays, clampSpan, diffDays, lastDays, localDate, spanDays } from './days';
 
 const HISTORY = { from: '2021-05-27', to: '2026-12-25' };
 
@@ -11,6 +11,11 @@ describe('days', () => {
   it('counts the difference and the inclusive length', () => {
     expect(diffDays('2026-11-26', '2026-12-25')).toBe(29);
     expect(spanDays({ from: '2026-11-26', to: '2026-12-25' })).toBe(30);
+  });
+
+  it('spans a number of days ending on a day', () => {
+    expect(lastDays(30, '2026-12-25')).toEqual({ from: '2026-11-26', to: '2026-12-25' });
+    expect(lastDays(1, '2026-03-01')).toEqual({ from: '2026-03-01', to: '2026-03-01' });
   });
 
   it('reads the date in the given timezone', () => {

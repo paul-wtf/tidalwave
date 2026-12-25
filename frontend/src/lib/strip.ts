@@ -1,4 +1,6 @@
-import { addDays, clampSpan, diffDays, fmtYmd, parseYmd, spanDays, type Span } from '#lib/days.ts';
+import {
+  addDays, clampSpan, diffDays, fmtYmd, lastDays, parseYmd, spanDays, type Span
+} from '#lib/days.ts';
 
 export function smooth(values: number[], radius: number): number[] {
   return values.map((_, i) => {
@@ -11,7 +13,6 @@ export function viewLength(selDays: number, historyDays: number): number {
   return Math.min(historyDays, Math.max(84, 12 * selDays));
 }
 
-/** A span of `length` days starting as close to `from` as the history allows. */
 function fit(from: string, length: number, history: Span): Span {
   const days = Math.min(length, spanDays(history));
   const latest = addDays(history.to, 1 - days);
@@ -39,7 +40,7 @@ export function moveSpan(sel: Span, delta: number, history: Span): Span {
 }
 
 export function resizeSpan(sel: Span, days: number, history: Span): Span {
-  return clampSpan({ from: addDays(sel.to, 1 - days), to: sel.to }, history);
+  return clampSpan(lastDays(days, sel.to), history);
 }
 
 export function xOf(day: string, width: number, view: Span): number {
@@ -99,7 +100,10 @@ export function spanText(span: Span, today: string): string {
   return dates(span, today, ' – ');
 }
 
+export function dayCount(days: number): string {
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
 export function ariaText(span: Span, today: string): string {
-  const days = spanDays(span);
-  return `${dates(span, today, ' to ')}, ${days} ${days === 1 ? 'day' : 'days'}`;
+  return `${dates(span, today, ' to ')}, ${dayCount(spanDays(span))}`;
 }

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { addDays } from './days';
 import {
   smooth, viewLength, centreView, keepInside, moveSpan, centreOn, resizeSpan, xOf, dayAt,
-  stripLabels, yearMarks, spanText, ariaText
+  stripLabels, yearMarks, spanText, ariaText, dayCount
 } from './strip';
 
 const HISTORY = { from: '2021-05-27', to: '2026-12-25' };   // 2039 days
@@ -107,6 +107,9 @@ describe('texts', () => {
     expect(spanText({ from: '2026-11-26', to: today }, today)).toBe('Nov 26 – Dec 25');
     expect(spanText({ from: '2024-10-27', to: '2025-01-24' }, today)).toBe('Oct 27, 2024 – Jan 24, 2025');
     expect(ariaText({ from: '2026-11-26', to: today }, today)).toBe('Nov 26 to Dec 25, 30 days');
+  });
+  it('counts days in singular and plural', () => {
+    expect([1, 2, 30].map(dayCount)).toEqual(['1 day', '2 days', '30 days']);
   });
   it('writes a single day once', () => {
     expect(spanText({ from: today, to: today }, today)).toBe('Dec 25');
