@@ -275,6 +275,36 @@ describe('rangeQuery', () => {
     }
   });
 
+  describe('over "all time", where the params stay empty', () => {
+    let seen: StatsParams[];
+    let stop: () => void;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+      auth.set({ user: user('Europe/Berlin'), loading: false });
+      range.set({ kind: 'rolling', key: 'all' });
+      seen = [];
+      stop = rangeQuery.subscribe((q) => seen.push(q.params));
+    });
+    afterEach(() => {
+      stop();
+      vi.useRealTimers();
+    });
+
+    it('hands out a new params object for a new timezone', () => {
+      auth.set({ user: user('America/Los_Angeles'), loading: false });
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).not.toBe(seen[0]);
+    });
+
+    it('hands out a new params object for a new day', () => {
+      vi.advanceTimersByTime(24 * 3_600_000);
+      refreshNow();
+      expect(seen).toHaveLength(2);
+      expect(seen[1]).not.toBe(seen[0]);
+    });
+  });
+
   it('computes fresh values for each first subscriber', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));

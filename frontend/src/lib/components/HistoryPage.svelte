@@ -84,7 +84,9 @@
     const picks: Readable<unknown> = token == null ? range : sharedRange;
     let listening = false;
     const stop = picks.subscribe(() => {
-      if (listening) dateFilter = '';
+      if (!listening) return;
+      dateFilter = '';
+      targetSession = null;
     });
     listening = true;
     return stop;

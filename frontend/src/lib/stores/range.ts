@@ -236,8 +236,9 @@ export function readoutLines(
   return [dates, `${dayCount(spanDays(span))} selected`];
 }
 
-// Kept while equal, so that a page which only reads the params does not load again for a new bucket.
-let params: StatsParams = {};
+// The params object is kept while only the bucket changes, so that a page which reads nothing else
+// does not load again. The same params on another day or in another timezone ask for other data.
+let kept: { asked: string; params: StatsParams } = { asked: '', params: {} };
 
 export const rangeQuery = onChange(
   derived([range, auth, history, now], ([$range, $auth, $history, $now]) => {
@@ -245,13 +246,15 @@ export const rangeQuery = onChange(
     const historyDays = $history.state === 'ready' ? $history.counts.length : undefined;
     const bucket = bucketFor($range, tz, $now, historyDays);
     const next = toParams($range, tz, $now);
-    if (JSON.stringify(next) !== JSON.stringify(params)) params = next;
+    // The day too: a calendar start stays put while its comparison with the previous period moves on.
+    const today = localDate($now, tz);
+    const asked = JSON.stringify([$range, tz, today, next]);
+    if (asked !== kept.asked) kept = { asked, params: next };
     const value: PageQuery & { params: StatsParams } = {
-      params,
+      params: kept.params,
       bucket,
       compare: !($range.kind === 'rolling' && $range.key === 'all')
     };
-    // The day too: a calendar start stays put while its comparison with the previous period moves on.
-    return { key: [$range, tz, bucket, localDate($now, tz), value.params], value };
+    return { key: [asked, bucket], value };
   })
 );

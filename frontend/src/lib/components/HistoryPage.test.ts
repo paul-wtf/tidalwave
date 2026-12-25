@@ -166,6 +166,37 @@ describe('HistoryPage', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Filter listens').value).toBe('punk');
   });
 
+  it('drops the date filter when "all" is picked in a share that is not narrowed', async () => {
+    pageState.url = new URL('http://localhost/s/TOK/history?date=2026-10-05');
+    const seen = stubFetch((_, url) =>
+      url.startsWith('/shared/TOK/recent') ? Response.json([row(1, '2026-10-05T10:00:00Z')]) : undefined
+    );
+    render(HistoryPage, { token: 'TOK' });
+    await screen.findByText('Track 1');
+    sharedRange.set(null);
+    await settle();
+    expect(seen).toEqual([
+      'GET /shared/TOK/recent?limit=50&start=2026-10-05&end=2026-10-06',
+      'GET /shared/TOK/recent?limit=50'
+    ]);
+    expect(dateField().value).toBe('');
+  });
+
+  it('drops the highlighted session for a range picked after it', async () => {
+    pageState.url = new URL('http://localhost/history?session=2026-10-05T10:00:00Z');
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-10-31' });
+    stubFetch((_, url) =>
+      url.startsWith('/stats/recent') ? Response.json([row(1, '2026-10-05T10:00:00Z')]) : undefined
+    );
+    const { container } = render(HistoryPage);
+    await screen.findByText('Track 1');
+    expect(container.querySelector('[data-session-target]')).not.toBeNull();
+    toOctober();
+    await settle();
+    expect(screen.getByText('Track 1')).toBeInTheDocument();
+    expect(container.querySelector('[data-session-target]')).toBeNull();
+  });
+
   it('keeps the date it was opened with while the range only moves on by itself', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {

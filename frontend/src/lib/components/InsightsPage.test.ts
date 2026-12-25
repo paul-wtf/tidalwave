@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { auth } from '#lib/stores/auth.ts';
 import { range } from '#lib/stores/range.ts';
 import { clearHistory, loadHistory } from '#lib/stores/history.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
@@ -135,6 +136,30 @@ describe('InsightsPage', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(calls.filter((c) => !c.startsWith('/stats/history'))).toHaveLength(10);
     clearHistory();
+  });
+
+  it('asks again over all time after a timezone change', async () => {
+    const me = (timezone: string) => ({
+      user: { username: 'p', is_admin: false, timezone, tidal_user_id: '1' }, loading: false
+    });
+    auth.set(me('UTC'));
+    range.set({ kind: 'rolling', key: 'all' });
+    const { calls } = mockApi(routes('/stats'));
+    render(InsightsPage);
+    await waitFor(() => expect(calls).toHaveLength(10));
+    auth.set(me('Europe/Berlin'));
+    await waitFor(() => expect(calls).toHaveLength(20));
+    auth.set({ user: null, loading: true });
+  });
+
+  it('asks again when an open share on screen moves on to another day', async () => {
+    const to = (day: string) => ({ span: { from: '2026-11-01', to: day }, tz: 'UTC' });
+    const { calls } = mockApi(routes('/shared/tok'));
+    render(InsightsPage, { token: 'tok' });
+    await waitFor(() => expect(calls).toHaveLength(10));
+    sharedScope.set(to('2026-12-25'));
+    sharedScope.set(to('2026-12-26'));
+    await waitFor(() => expect(calls).toHaveLength(20));
   });
 
   it('shows an error message when a request fails', async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { scopeBounds, sharedQuery, sharedRange, sharedScope } from './sharedRange';
 
@@ -42,6 +42,20 @@ describe('sharedQuery', () => {
     const { seen, stop } = record();
     sharedScope.set(LONG);
     expect(seen).toHaveLength(2);
+    stop();
+  });
+  it('hands out new params when a share on screen moves on to another day or timezone', async () => {
+    vi.resetModules();
+    const { sharedQuery, sharedScope } = await import('./sharedRange');
+    const seen: unknown[] = [];
+    sharedScope.set(LONG);
+    const stop = sharedQuery.subscribe((q) => seen.push(q.params));
+    sharedScope.set({ ...LONG });
+    expect(seen).toEqual([undefined]);
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-26' }, tz: 'UTC' });
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-26' }, tz: 'Europe/Berlin' });
+    expect(seen).toEqual([undefined, {}, {}]);
+    expect(seen[2]).not.toBe(seen[1]);
     stop();
   });
   it('does not emit again when the scope arrives under a narrowed range', () => {
