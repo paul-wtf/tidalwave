@@ -93,7 +93,7 @@
     const allTime = !shared && asked.sel.kind === 'rolling' && asked.sel.key === 'all';
     const rangeParams = params;
     const days = untrack(() => ridgeDays(asked, limitsOf(asked, late)));
-    const [sort, bucket] = [genres.wanted, evolution.wanted];
+    const [sort, bucket] = [genres.begin(), evolution.begin()];
     const askGenres = (by: SortBy) =>
       client.genres(10, by === 'time' ? { ...rangeParams, sort: by } : rangeParams);
     const askEvolution = (by: 'month' | 'year') => client.tasteEvolution(by, rangeParams);
@@ -120,8 +120,8 @@
           ...asked, allTime, onThisDay, records, milestones, heatmap, hourWeekday, discoveries,
           decades, albumRuns, habits
         };
-        genres.take(sort, genreData, askGenres);
-        evolution.take(bucket, evolutionData, askEvolution);
+        genres.take(sort, genreData, shared, askGenres);
+        evolution.take(bucket, evolutionData, shared, askEvolution);
       },
       (st) => (error = st !== 'ok')
     );
@@ -131,13 +131,14 @@
     const client = statsApi(token);
     const { params, bucket } = q;
     const asked = untrack(ask);
-    let stale = false;
-    void Promise.all([client.metricsOverTime(bucket, params), client.clock(params)])
-      .then(([points, hours]) => ({ points, hours }), () => null)
-      .then((values) => {
-        if (!stale) ridge = { ...asked, values };
-      });
-    return () => { stale = true; };
+    return loadDetail(
+      token != null,
+      () => Promise.all([client.metricsOverTime(bucket, params), client.clock(params)]),
+      ([points, hours]) => (ridge = { ...asked, values: { points, hours } }),
+      (state) => {
+        if (state !== 'ok') ridge = { ...asked, values: null };
+      }
+    );
   });
 
   let settled: Ridge | null = null;

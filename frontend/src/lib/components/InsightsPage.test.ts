@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { get } from 'svelte/store';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { Span } from '#lib/days.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
@@ -532,11 +533,54 @@ describe('InsightsPage, switches', () => {
     range.set(OCTOBER);
     await settle();
     await userEvent.click(button('Time'));
-    await waitFor(() => expect(button('Time')).toHaveAttribute('aria-pressed', 'true'));
+    await settle();
+    expect(calls('genres').map(start)).toEqual(['2026-11-26', OCTOBER.from]);
     await release();
-    await waitFor(() => expect(calls('genres').at(-1)!.search)
-      .toBe('?limit=10&start=2026-10-01&end=2026-11-01&sort=time'));
     await waitFor(() => expect(button('Time')).toHaveAttribute('aria-pressed', 'true'));
+    expect(calls('genres')).toHaveLength(3);
+    expect(calls('genres')[2].search).toBe('?limit=10&start=2026-10-01&end=2026-11-01&sort=time');
+  });
+
+  it('keeps a position whose request fails after the range has moved on', async () => {
+    const { release, calls } = serve({
+      genres: (u: URL) => (u.searchParams.has('sort') && start(u) !== OCTOBER.from
+        ? undefined : (BODIES.genres as (u: URL) => unknown)(u))
+    }, (u) => (u.searchParams.has('sort') && start(u) !== OCTOBER.from)
+      || (start(u) === OCTOBER.from && pathOf(u) === 'records'));
+    render(InsightsPage);
+    await screen.findByRole('region', { name: 'Taste' });
+    await userEvent.click(button('Time'));
+    range.set(OCTOBER);
+    await settle();
+    await release();
+    await waitFor(() => expect(button('Time')).toHaveAttribute('aria-pressed', 'true'));
+    await settle();
+    expect(button('Time')).toHaveAttribute('aria-pressed', 'true');
+    expect(calls('genres')).toHaveLength(3);
+  });
+});
+
+describe('InsightsPage, expired sign-in', () => {
+  /** From now on `path` and the check of the sign-in are refused. */
+  function expire(path: string) {
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: string) =>
+      ([path, 'me'].includes(pathOf(new URL(input, 'http://localhost')))
+        ? new Response(null, { status: 401 }) : answer(input))));
+  }
+
+  it('leaves the page to the layout when a switch is refused', async () => {
+    await show();
+    expire('genres');
+    await userEvent.click(screen.getByRole('button', { name: 'Time' }));
+    await waitFor(() => expect(get(auth).user).toBeNull());
+  });
+
+  it('leaves the page to the layout when the ridge is refused', async () => {
+    serve();
+    expire('clock');
+    render(InsightsPage);
+    await waitFor(() => expect(get(auth).user).toBeNull());
   });
 });
 
