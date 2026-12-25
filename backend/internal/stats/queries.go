@@ -32,10 +32,11 @@ type ArtistCount struct {
 }
 
 type TrackCount struct {
-	Track   string `json:"track"`
-	Artist  string `json:"artist"`
-	Count   int    `json:"count"`
-	Seconds int    `json:"seconds"`
+	Track    string  `json:"track"`
+	Artist   string  `json:"artist"`
+	Count    int     `json:"count"`
+	Seconds  int     `json:"seconds"`
+	ImageURL *string `json:"image_url"`
 }
 
 type AlbumCount struct {
@@ -124,17 +125,33 @@ func TopTracks(ctx context.Context, q db.Querier, scope Scope, limit int, artist
 	ApplyEntity(&w, artist, album, track, nil)
 	limitArg := w.Arg(limit)
 
-	orderBy := "count DESC, listens.track_title ASC, listens.artist ASC"
+	orderBy := "count DESC, track_title ASC, artist ASC"
 	if sort == SortTime {
-		orderBy = "seconds DESC, count DESC, listens.track_title ASC, listens.artist ASC"
+		orderBy = "seconds DESC, count DESC, track_title ASC, artist ASC"
 	}
 
-	sql := `SELECT listens.track_title, listens.artist, COUNT(*) AS count, COALESCE(SUM(listens.duration_sec), 0) AS seconds
-		FROM listens
-		WHERE ` + w.SQL() + `
-		GROUP BY listens.artist, listens.track_title
-		ORDER BY ` + orderBy + `
-		LIMIT ` + limitArg
+	// Covers are looked up after the limit; the subquery's own listens shadows the outer one, so the scope applies to it as written.
+	sql := `WITH top AS (
+			SELECT listens.track_title, listens.artist, COUNT(*) AS count, COALESCE(SUM(listens.duration_sec), 0) AS seconds
+			FROM listens
+			WHERE ` + w.SQL() + `
+			GROUP BY listens.artist, listens.track_title
+			ORDER BY ` + orderBy + `
+			LIMIT ` + limitArg + `
+		)
+		SELECT track_title, artist, count, seconds, (
+			SELECT album_art.image_url
+			FROM listens
+			JOIN album_art ON album_art.artist = listens.artist AND album_art.album = listens.album
+			WHERE ` + w.SQL() + `
+				AND listens.artist = top.artist AND listens.track_title = top.track_title
+				AND album_art.image_url IS NOT NULL
+			GROUP BY listens.album, album_art.image_url
+			ORDER BY COUNT(*) DESC, listens.album ASC
+			LIMIT 1
+		)
+		FROM top
+		ORDER BY ` + orderBy
 
 	rows, err := q.Query(ctx, sql, w.Args()...)
 	if err != nil {
@@ -145,7 +162,7 @@ func TopTracks(ctx context.Context, q db.Querier, scope Scope, limit int, artist
 	out := []TrackCount{}
 	for rows.Next() {
 		var r TrackCount
-		if err := rows.Scan(&r.Track, &r.Artist, &r.Count, &r.Seconds); err != nil {
+		if err := rows.Scan(&r.Track, &r.Artist, &r.Count, &r.Seconds, &r.ImageURL); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

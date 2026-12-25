@@ -192,6 +192,36 @@ func TestStatsReturnsOwnData(t *testing.T) {
 	}
 }
 
+func TestTopTracksResponseCarriesCovers(t *testing.T) {
+	srv, q := newStatsTestServer(t)
+	userID := seedStatsUser(t, q, "cover_user", nil)
+	seedListens(t, q, userID, []statsListenSeed{
+		{artist: "Daft Punk", trackTitle: "Aerodynamic", album: statsStrPtr("Discovery"), playedAt: statsUTC(2024, time.June, 1, 10, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Aerodynamic", album: statsStrPtr("Discovery"), playedAt: statsUTC(2024, time.June, 2, 10, 0, 0)},
+		{artist: "Daft Punk", trackTitle: "Storm", playedAt: statsUTC(2024, time.June, 3, 10, 0, 0)},
+	})
+	seedAlbumArt(t, q, "Daft Punk", "Discovery", "https://img.test/discovery.jpg")
+	token := strings.Repeat("C", 43)
+	seedShare(t, q, userID, token, nil, nil, nil, false, nil)
+
+	for path, cookie := range map[string]string{
+		"/stats/top-tracks":                authCookie(srv, userID),
+		"/shared/" + token + "/top-tracks": "",
+	} {
+		resp := doGet(t, srv, path, cookie, true)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", path, resp.StatusCode)
+		}
+		got := decodeJSON[[]map[string]any](t, resp)
+		if len(got) != 2 || got[0]["image_url"] != "https://img.test/discovery.jpg" {
+			t.Fatalf("%s: got %#v", path, got)
+		}
+		if cover, present := got[1]["image_url"]; !present || cover != nil {
+			t.Fatalf("%s: second image_url = %#v, present=%v, want null", path, cover, present)
+		}
+	}
+}
+
 func TestWeekdayReturns7ElementList(t *testing.T) {
 	srv, q := newStatsTestServer(t)
 	userID := seedStatsUser(t, q, "weekday_user", nil)
@@ -926,7 +956,8 @@ func TestYearInReviewAndYearsEndpoints(t *testing.T) {
 	if year.TopArtists[1].ImageURL == nil || *year.TopArtists[1].ImageURL != "http://img/outrun.jpg" {
 		t.Fatalf("kavinsky image_url = %v", year.TopArtists[1].ImageURL)
 	}
-	if len(year.TopTracks) == 0 || year.TopTracks[0] != (stats.TrackCount{Track: "Nightcall", Artist: "Kavinsky", Count: 3, Seconds: 0}) {
+	wantTopTrack := stats.TrackCount{Track: "Nightcall", Artist: "Kavinsky", Count: 3, ImageURL: statsStrPtr("http://img/outrun.jpg")}
+	if len(year.TopTracks) == 0 || !reflect.DeepEqual(year.TopTracks[0], wantTopTrack) {
 		t.Fatalf("top_tracks = %#v", year.TopTracks)
 	}
 	if len(year.TopAlbums) == 0 || year.TopAlbums[0].Album == nil || *year.TopAlbums[0].Album != "Music Has the Right to Children" {
