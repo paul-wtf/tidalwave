@@ -11,7 +11,7 @@ import { range } from '#lib/stores/range.ts';
 import { api } from '#lib/api/client.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { get } from 'svelte/store';
-import { now } from '#lib/stores/now.ts';
+import { followDay, now } from '#lib/stores/now.ts';
 import { shareOpen } from '#lib/stores/shell.ts';
 import { ownSections } from '#lib/sections.ts';
 
@@ -82,6 +82,24 @@ describe('ShareManager', () => {
     await screen.findByText(/\/s\/NEW$/);
     expect(JSON.parse(m.bodies['POST /shares']))
       .toEqual({ range_from: '2026-11-14T12:00:00.000Z', range_to: '2026-11-15T12:00:00.000Z' });
+    unsubscribe();
+  });
+
+  it('carries the days of today right after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-15T23:59:50Z') });
+    range.set({ kind: 'rolling', key: '7d' });
+    const unsubscribe = now.subscribe(() => {});
+    const unfollow = followDay('UTC');
+    const m = mockApi({ '/shares': [], 'POST /shares': share('NEW') });
+    render(ShareManager);
+    await openPopover();
+    await screen.findByText('No active links');
+    await userEvent.click(screen.getByLabelText(/Current range/));
+    vi.setSystemTime(new Date('2026-11-16T00:00:05Z'));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/\/s\/NEW$/);
+    expect(JSON.parse(m.bodies['POST /shares'])).toEqual({ start: '2026-11-10' });
+    unfollow();
     unsubscribe();
   });
 

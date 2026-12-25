@@ -3,7 +3,7 @@
   import { onDestroy } from 'svelte';
   import { api, type Share, type ShareCreate } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
-  import { now } from '#lib/stores/now.ts';
+  import { now, refreshDay } from '#lib/stores/now.ts';
   import { range, rangeLabel, toParams, movingKey, movingLabel } from '#lib/stores/range.ts';
   import { shareOpen } from '#lib/stores/shell.ts';
   import { sidePanel } from '#lib/sidePanel.ts';
@@ -70,6 +70,7 @@
     if (effectiveScope === 'moving' && moving) {
       body.range_key = moving;
     } else if (effectiveScope === 'current') {
+      refreshDay();
       const p = toParams($range, tz, $now);
       if (p.since) {
         body.range_from = p.since;

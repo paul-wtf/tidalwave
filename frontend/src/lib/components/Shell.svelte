@@ -17,7 +17,7 @@
   import { narrowed, ownPreset, ownStrip, sharedPreset, sharedStrip } from '#lib/stripModel.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { clearHistory, history } from '#lib/stores/history.ts';
-  import { now, refreshNow } from '#lib/stores/now.ts';
+  import { followDay, now, refreshDay, refreshNow } from '#lib/stores/now.ts';
   import { range, selFromSpan, type PresetKey } from '#lib/stores/range.ts';
   import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
   import { phone } from '#lib/stores/shell.ts';
@@ -51,12 +51,16 @@
     void loadViewHistory(token);
   });
 
+  $effect(() => followDay(tz));
+
   function commit(span: Span) {
+    refreshDay();
     if (own) range.set(selFromSpan(span, today));
     else sharedRange.set(narrowed(span, scope));
   }
 
   function choose(key: PresetKey) {
+    refreshDay();
     if (own) range.set(ownPreset(key, $range, tz, $now, $history));
     else sharedRange.set(sharedPreset(key, $sharedRange, scope));
   }

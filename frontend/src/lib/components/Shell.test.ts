@@ -133,6 +133,57 @@ describe('Shell, own view', () => {
     expect(screen.getByText('Nov 27 – Dec 26')).toBeInTheDocument();
   });
 
+  describe('left open over midnight', () => {
+    beforeEach(() => vi.setSystemTime(new Date('2026-12-25T23:59:30Z')));
+
+    it('moves on to the new day, and reloads nothing before', async () => {
+      const { calls } = mockApi(SINCE_2021);
+      const { unmount } = show(own);
+      await slider();
+      const queries = vi.fn();
+      const stop = rangeQuery.subscribe(queries);
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
+      expect(queries).toHaveBeenCalledTimes(1);
+      expect(calls).toHaveLength(1);
+
+      await act(() => vi.advanceTimersByTimeAsync(41_000));
+      expect(screen.getByText('Nov 27 – Dec 26')).toBeInTheDocument();
+      expect(queries).toHaveBeenCalledTimes(2);
+      expect(queries.mock.lastCall![0].params).toEqual({ start: '2026-11-27' });
+      await vi.waitFor(() => expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '2039'));
+      expect(calls).toHaveLength(2);
+
+      await act(() => vi.advanceTimersByTimeAsync(3_600_000));
+      expect(queries).toHaveBeenCalledTimes(2);
+      expect(calls).toHaveLength(2);
+      stop();
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    const passMidnight = () => vi.setSystemTime(new Date('2026-12-26T00:00:05Z'));
+
+    it('takes a window dropped on yesterday as yesterday', async () => {
+      range.set({ kind: 'custom', from: '2026-12-10', to: '2026-12-16' });
+      mockApi(SINCE_2021);
+      show(own);
+      await press('End');
+      passMidnight();
+      await settle();
+      expect(get(range)).toEqual({ kind: 'custom', from: '2026-12-19', to: '2026-12-25' });
+    });
+
+    it('resizes a selection that ends yesterday from its own end', async () => {
+      range.set({ kind: 'custom', from: '2026-12-20', to: '2026-12-25' });
+      mockApi(SINCE_2021);
+      show(own);
+      await slider();
+      passMidnight();
+      await userEvent.click(button('7d'));
+      expect(get(range)).toEqual({ kind: 'custom', from: '2026-12-19', to: '2026-12-25' });
+    });
+  });
+
   it('loads the history again on a navigation, at most once a minute', async () => {
     const { calls } = mockApi(SINCE_2021);
     show(own);
