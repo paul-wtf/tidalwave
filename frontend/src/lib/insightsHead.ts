@@ -64,7 +64,20 @@ export function insightsMeta(
       { text: `, ${counted(session.listens, 'listen')}` }
     ]);
   }
+  const streak = streakDates(records, today);
+  if (streak) meta.push(streak);
   return meta;
+}
+
+function streakDates(records: Records, today: string): SentencePart[] | null {
+  const { current_streak: current, longest_streak: longest } = records;
+  if (current) {
+    if (current.start === longest?.start) return null;
+    return [{ text: 'streak since ' }, { text: dayText(current.start, today), strong: true }];
+  }
+  if (!longest) return null;
+  const span = { from: longest.start, to: longest.end };
+  return [{ text: 'streak ' }, { text: spanText(span, today), strong: true }];
 }
 
 export function latestOnThisDay(years: OnThisDayYear[]): OnThisDayYear | null {

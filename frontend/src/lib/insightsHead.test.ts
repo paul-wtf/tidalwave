@@ -86,10 +86,40 @@ describe('insightsMeta', () => {
   it('lists the next milestone and the longest session', () => {
     const meta = insightsMeta(records, next, '', 'Europe/Berlin', today);
     expect(meta.map(sentenceText)).toEqual([
-      '1,263 listens to 2,500', 'longest session Aug 14, 3h 43m, 61 listens'
+      '1,263 listens to 2,500', 'longest session Aug 14, 3h 43m, 61 listens', 'streak since Dec 14'
     ]);
     expect(strong(meta[0])).toEqual(['1,263']);
     expect(strong(meta[1])).toEqual(['3h 43m']);
+  });
+
+  const streakItem = (over: Partial<Records> = {}, on = today) =>
+    insightsMeta({ ...records, longest_session: null, ...over }, null, '', null, on).at(-1);
+
+  it('ends with the start of the current streak', () => {
+    const item = streakItem()!;
+    expect(sentenceText(item)).toBe('streak since Dec 14');
+    expect(strong(item)).toEqual(['Dec 14']);
+  });
+
+  it('ends with the days of the longest streak when that is the statement', () => {
+    const item = streakItem({ current_streak: null })!;
+    expect(sentenceText(item)).toBe('streak Mar 2 – Apr 11');
+    expect(strong(item)).toEqual(['Mar 2 – Apr 11']);
+  });
+
+  it('gives the year of streak dates outside this one', () => {
+    expect(sentenceText(streakItem({}, '2027-01-02')!)).toBe('streak since Dec 14, 2026');
+    expect(sentenceText(streakItem({ current_streak: null }, '2027-01-02')!))
+      .toBe('streak Mar 2, 2026 – Apr 11, 2026');
+  });
+
+  it('does not date a current streak that the sentence already dates as the longest', () => {
+    const running = { days: 41, start: '2026-03-02' };
+    expect(streakItem({ current_streak: running })).toBeUndefined();
+  });
+
+  it('dates no streak when there is none', () => {
+    expect(streakItem({ current_streak: null, longest_streak: null })).toBeUndefined();
   });
 
   it('links the longest session to its day and start in History', () => {
@@ -118,7 +148,9 @@ describe('insightsMeta', () => {
   });
 
   it('leaves out what it does not know', () => {
-    expect(insightsMeta(records, null, '', null, today)).toHaveLength(1);
+    expect(insightsMeta(records, null, '', null, today).map(sentenceText)).toEqual([
+      'longest session Aug 14, 3h 43m, 61 listens', 'streak since Dec 14'
+    ]);
     expect(insightsMeta(none, { ...next, next: null }, '', null, today)).toEqual([]);
     expect(insightsMeta(none, null, '', null, today)).toEqual([]);
   });
