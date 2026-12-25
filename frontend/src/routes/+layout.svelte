@@ -14,9 +14,8 @@
 {@render children?.()}
 
 <!-- Zen-Frame, as in Frame.qml / paul.wtf: a mantle border strip around the
-     viewport with concave corners. The top edge is normally replaced by the
-     header (--viewport-top overridden to --bar-h in Header.svelte); routes
-     without a header fall back to the plain --frame thickness. -->
+     viewport with concave corners. Shell.svelte widens the edges it puts the
+     rail, the phone bar and the time strip on. -->
 <div class="zen-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <style>
@@ -24,9 +23,15 @@
     position: fixed;
     inset: 0;
     border: solid var(--mantle);
-    border-width: var(--viewport-top) var(--frame) var(--frame);
+    border-width: var(--viewport-top) var(--viewport-right) var(--viewport-bottom) var(--viewport-left);
     pointer-events: none;
     z-index: 60;
+  }
+  /* In step with the folding time strip. */
+  @media (max-width: 899px) {
+    .zen-frame {
+      transition: border-bottom-width var(--dur-fast) var(--ease-out);
+    }
   }
   .zen-frame i {
     position: absolute;

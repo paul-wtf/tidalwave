@@ -3,6 +3,7 @@
   import { statsApi, type SearchResults } from '#lib/api/client.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
   import { artistHref, albumHref, trackHref } from '#lib/links.ts';
+  import { isSearchKey } from '#lib/searchKey.ts';
   import Cover from './Cover.svelte';
 
   let { token, placement = 'rail', onnavigate }: {
@@ -106,22 +107,10 @@
     }
   }
 
-  function typingElsewhere(target: EventTarget | null): boolean {
-    return (
-      target instanceof HTMLElement &&
-      (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-    );
-  }
-
   function onWindowKey(e: KeyboardEvent) {
-    // A second search field on the page has already taken the key.
-    if (e.defaultPrevented) return;
-    const chord = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
-    const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typingElsewhere(e.target);
-    if (chord || slash) {
-      e.preventDefault();
-      input?.focus();
-    }
+    if (!isSearchKey(e)) return;
+    e.preventDefault();
+    input?.focus();
   }
 
   function onWindowClick(e: MouseEvent) {

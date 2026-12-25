@@ -486,11 +486,13 @@
   }
   .popover {
     position: absolute;
-    right: 8px;
+    right: calc(var(--viewport-right) + 8px);
     bottom: calc(100% + 8px);
     z-index: 70;
     width: 18rem;
     max-width: calc(100vw - 2rem);
+    max-height: calc(100dvh - var(--viewport-top) - var(--strip-h) - 16px);
+    overflow-y: auto;
     padding: 0.85rem;
     border-radius: var(--r-sm);
     background: var(--surface0);

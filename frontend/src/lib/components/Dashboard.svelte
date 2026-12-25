@@ -16,7 +16,6 @@
   import ListeningClock from './ListeningClock.svelte';
   import WeekdayChart from './WeekdayChart.svelte';
   import RecentList from './RecentList.svelte';
-  import TrendWave from './TrendWave.svelte';
   import NowPlaying from './NowPlaying.svelte';
 
   // `token` switches to shared-link mode: data comes from the shared endpoints
@@ -116,7 +115,6 @@
 {#if error}
   <p class="error">{errorMessage}</p>
 {:else}
-  <TrendWave values={metrics.map((m) => m.listens)} />
   <div class="dashboard">
     <NowPlaying {token} />
     <div class="row stats">

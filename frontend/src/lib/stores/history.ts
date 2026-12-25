@@ -28,6 +28,12 @@ export const history: Readable<HistoryState> = { subscribe: store.subscribe };
 let calls = 0;
 let loadedToken: string | undefined;
 
+/** For a change of the view: drops the series and any load that is still on its way. */
+export function clearHistory(): void {
+  calls++;
+  store.set({ state: 'loading' });
+}
+
 export async function loadHistory(token: string | undefined, bounds: Bounds): Promise<void> {
   const call = ++calls;
   // A reload keeps the old series: going through "loading" would flip the bucket of all time.

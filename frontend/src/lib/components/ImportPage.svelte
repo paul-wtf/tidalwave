@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, ApiError, type ImportJob } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
+  import { loadViewHistory } from '#lib/stores/viewHistory.ts';
   import { formatCount, formatLongDate, formatLongDateTime } from '#lib/format.ts';
 
   let { pollMs = 1500 }: { pollMs?: number } = $props();
@@ -50,6 +51,7 @@
         if (stopped) return;
         jobs = jobs.map((j) => (j.id === id ? fresh : j));
         if (fresh.status === 'pending' || fresh.status === 'running') timer = setTimeout(tick, pollMs);
+        else if (fresh.status === 'done' || fresh.added > 0) void loadViewHistory();
       } catch {
         if (!stopped) timer = setTimeout(tick, pollMs * 4);
       }
@@ -94,6 +96,7 @@
       const undone = await api.undoImport(job.id);
       jobs = jobs.map((j) => (j.id === job.id ? undone : j));
       confirming = null;
+      void loadViewHistory();
     } catch {
       error = `Could not undo the import of ${job.filename}.`;
     }

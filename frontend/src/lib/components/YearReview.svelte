@@ -340,7 +340,7 @@
   .review {
     max-width: 980px;
     margin: 0 auto;
-    padding: calc(var(--viewport-r) + 16px) clamp(1rem, 4vw, 2rem) 4rem;
+    padding: clamp(1.25rem, 4vw, 2rem) clamp(1rem, 4vw, 2rem) 4rem;
     display: flex;
     flex-direction: column;
     gap: 1.1rem;

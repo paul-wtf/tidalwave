@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { get } from 'svelte/store';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
+import { mockApi } from '#lib/test/mockApi.ts';
+import { auth } from './auth';
+import { clearHistory, history } from './history';
+import { sharedScope } from './sharedRange';
+import { loadViewHistory } from './viewHistory';
+
+const point = (day: string, count = 1) => ({ period: `${day}T00:00:00`, count });
+const NOVEMBER = { floor: '2026-10-31T23:00:00Z', ceiling: '2026-11-30T23:00:00Z', tz: 'Europe/Berlin' };
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T23:30:00Z') });
+  auth.set({ user: { username: 'paul', timezone: 'Europe/Berlin' } as never, loading: false });
+  sharedScope.set(null);
+  clearHistory();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('loadViewHistory', () => {
+  it('ends the own history today in the timezone of the user', async () => {
+    mockApi({ '/stats/history': [point('2026-12-24')] });
+    await loadViewHistory();
+    expect(get(history)).toMatchObject({ span: { from: '2026-12-24', to: '2026-12-26' } });
+  });
+
+  it('bounds the history of a share by its scope and publishes both', async () => {
+    mockApi({ '/shared/tok/scope': NOVEMBER, '/shared/tok/history': [point('2026-11-10')] });
+    await loadViewHistory('tok');
+    const span = { from: '2026-11-01', to: '2026-11-30' };
+    expect(get(history)).toMatchObject({ state: 'ready', span });
+    expect(get(sharedScope)).toEqual({ span, tz: 'Europe/Berlin' });
+  });
+
+  it('takes the first listen as the start of a share without a floor', async () => {
+    mockApi({
+      '/shared/tok/scope': { floor: null, ceiling: null, tz: 'UTC' },
+      '/shared/tok/history': [point('2026-11-10')]
+    });
+    await loadViewHistory('tok');
+    expect(get(sharedScope)).toEqual({ span: { from: '2026-11-10', to: '2026-12-25' }, tz: 'UTC' });
+  });
+
+  it('keeps the scope when only the history fails', async () => {
+    mockApi({ '/shared/tok/scope': NOVEMBER });
+    await loadViewHistory('tok');
+    expect(get(history)).toEqual({ state: 'unavailable' });
+    expect(get(sharedScope)).toEqual({
+      span: { from: '2026-11-01', to: '2026-11-30' }, tz: 'Europe/Berlin'
+    });
+  });
+
+  it('a revoked share ends in unavailable', async () => {
+    const { calls } = mockApi({});
+    await loadViewHistory('gone');
+    expect(calls).toEqual(['/shared/gone/scope', '/shared/gone/history?bucket=day']);
+    expect(get(history)).toEqual({ state: 'unavailable' });
+    expect(get(sharedScope)).toBeNull();
+  });
+
+  it('forgets a share whose scope arrives after the view has changed', async () => {
+    const { release } = stubDeferredFetch(
+      (url) => (url.pathname.endsWith('/scope') ? NOVEMBER : [point('2026-12-24', url.pathname === '/stats/history' ? 1 : 9)]),
+      (url) => url.pathname.endsWith('/scope')
+    );
+    const shared = loadViewHistory('tok');
+    await loadViewHistory();
+    release();
+    await shared;
+    expect(get(history)).toMatchObject({ counts: [1, 0, 0] });
+    expect(get(sharedScope)).toBeNull();
+  });
+});
+
+describe('clearHistory', () => {
+  it('drops the series and a load that is still on its way', async () => {
+    const { release } = stubDeferredFetch(() => [point('2026-12-24')], () => true);
+    const old = loadViewHistory();
+    clearHistory();
+    release();
+    await old;
+    expect(get(history)).toEqual({ state: 'loading' });
+  });
+});

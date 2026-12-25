@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import type { Writable } from 'svelte/store';
+  import Brand from './Brand.svelte';
   import Search from './Search.svelte';
   import ThemeToggle from './ThemeToggle.svelte';
   import { currentSection, type RailLink } from '#lib/sections.ts';
@@ -51,10 +52,7 @@
 
 <div class="rail" class:sheet>
   {#if !sheet}
-    <a class="brand" href="/" onclick={() => onnavigate?.()}>
-      <span class="mark" aria-hidden="true"></span>
-      tidalwave
-    </a>
+    <div class="brand"><Brand onclick={onnavigate} /></div>
   {/if}
   <Search {token} placement={sheet ? 'sheet' : 'rail'} {onnavigate} />
   <div class="middle">
@@ -122,23 +120,8 @@
     padding: 14px 14px 16px 20px;
   }
   .brand {
-    display: inline-flex;
-    align-self: flex-start;
-    align-items: center;
-    gap: 9px;
+    display: flex;
     margin: 4px 0 18px;
-    color: var(--text);
-    font-family: var(--font-display);
-    font-size: 21px;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    text-decoration: none;
-  }
-  .mark {
-    width: 11px;
-    height: 11px;
-    border-radius: 2px;
-    background: var(--accent);
   }
   .middle {
     flex: 1;
@@ -286,5 +269,9 @@
     margin-top: 14px;
     padding: 8px 12px 0;
     font-size: 14px;
+  }
+  .sheet .foot :global(button) {
+    min-width: 36px;
+    min-height: 36px;
   }
 </style>

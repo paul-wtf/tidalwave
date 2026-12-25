@@ -1,0 +1,249 @@
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { dayAgo, shared, signedIn, withOverview } from './fixtures';
+
+const WIDTHS = [320, 390, 768, 899, 900, 1024, 1280, 1440];
+const LONGEST_USERNAME = 'abcdefghijklmnopqrstuvwxyz1234';
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const overflow = (page: Page, sel: string) => page.locator(sel).evaluate((e) => e.scrollWidth - e.clientWidth);
+const slider = (page: Page) => page.getByRole('slider', { name: 'Selected range' });
+const strip = (page: Page) => page.getByRole('region', { name: 'Time range' });
+
+for (const theme of ['mocha', 'latte']) for (const width of WIDTHS) {
+  test(`the shell fits ${width}px in ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await signedIn(page, { theme, username: LONGEST_USERNAME, admin: true });
+    await page.goto('/');
+    await expect(strip(page)).toBeVisible();
+    expect(await sideways(page)).toBe(0);
+    const sections = page.getByRole('navigation', { name: 'Sections' });
+    if (width >= 900) {
+      await expect(sections.getByRole('link', { name: 'Admin' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Import' })).toBeVisible();
+      await expect(page.getByRole('button', { name: LONGEST_USERNAME })).toBeVisible();
+      expect(await overflow(page, '.rail')).toBe(0);
+    } else {
+      await expect(sections).toBeHidden();
+      await page.getByRole('button', { name: 'Overview' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Navigation' });
+      await expect(sheet.getByRole('link', { name: 'Spellings' })).toBeVisible();
+      expect(await overflow(page, '.rail')).toBe(0);
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Overview' })).toBeFocused();
+    }
+  });
+}
+
+for (const [path, label] of [['/scrobbling', 'Scrobbling'], ['/s/tok/year/2020', 'Sections']]) {
+  test(`the phone bar holds ${label} at 320px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    if (path.startsWith('/s/')) await shared(page, 'tok');
+    else await signedIn(page);
+    await page.goto(path);
+    await expect(page.getByRole('button', { name: label })).toBeVisible();
+    expect(await overflow(page, '.phone-bar')).toBe(0);
+  });
+}
+
+function summaryRequest(page: Page, matches: (query: URLSearchParams) => boolean) {
+  return page.waitForRequest((r) => {
+    const url = new URL(r.url());
+    return url.pathname.endsWith('/summary') && matches(url.searchParams);
+  });
+}
+
+test.describe('at 1280px', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('moving the window with the keyboard changes the range of the next requests', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/');
+    await slider(page).focus();
+    const next = summaryRequest(page, (q) => q.get('start') === dayAgo(30) && q.get('end') === dayAgo(0));
+    await page.keyboard.press('ArrowLeft');
+    await next;
+  });
+
+  test('dragging the window changes the range of the next requests', async ({ page }) => {
+    await signedIn(page);
+    const first = summaryRequest(page, () => true);
+    await page.goto('/');
+    const firstStart = new URL((await first).url()).searchParams.get('start')!;
+    const box = (await slider(page).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const next = summaryRequest(page, (q) => q.has('end'));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 120, y, { steps: 8 });
+    await page.mouse.up();
+    const start = new URL((await next).url()).searchParams.get('start')!;
+    expect(start < firstStart).toBe(true);
+  });
+
+  test('a shared view has the strip and a rail without account', async ({ page }) => {
+    await shared(page, 'tok');
+    await page.goto('/s/tok');
+    await expect(page.getByRole('link', { name: 'Insights' })).toBeVisible();
+    await expect(page.getByRole('link', { name: '2025' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Import' })).toHaveCount(0);
+    await expect(page.locator('.rail .account')).toHaveCount(0);
+    await page.getByRole('button', { name: '30d' }).click();
+    await slider(page).focus();
+    const next = page.waitForRequest((r) => {
+      const { pathname, searchParams } = new URL(r.url());
+      return pathname.startsWith('/shared/tok/') && searchParams.get('start') === dayAgo(30)
+        && searchParams.get('end') === dayAgo(0);
+    });
+    await page.keyboard.press('ArrowLeft');
+    await next;
+  });
+
+  for (const [opener, title] of [['Share links', 'Share links'], [LONGEST_USERNAME, 'Account']]) {
+    test(`the ${title} panel opens, toggles and closes with real clicks`, async ({ page }) => {
+      await signedIn(page, { username: LONGEST_USERNAME });
+      await page.goto('/');
+      const button = page.getByRole('button', { name: opener });
+      const panel = page.getByRole('dialog', { name: title });
+      await button.click();
+      await expect(panel).toBeVisible();
+      await button.click();
+      await expect(panel).toBeHidden();
+      await button.click();
+      await page.keyboard.press('Escape');
+      await expect(panel).toBeHidden();
+      await expect(button).toBeFocused();
+      await button.click();
+      await expect(panel).toBeVisible();
+      await page.mouse.click(1000, 300);
+      await expect(panel).toBeHidden();
+    });
+  }
+});
+
+type Edges = { top: number; right: number; bottom: number; left: number };
+
+async function expectInside(page: Page, inner: Locator, { top, right, bottom, left }: Edges) {
+  const box = (await inner.boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(left);
+  expect(box.x + box.width).toBeLessThanOrEqual(width - right);
+  expect(box.y).toBeGreaterThanOrEqual(top);
+  expect(box.y + box.height).toBeLessThanOrEqual(height - bottom);
+}
+
+const DESKTOP: Edges = { top: 10, right: 10, bottom: 96, left: 206 };
+const PHONE: Edges = { top: 54, right: 6, bottom: 112, left: 6 };
+
+for (const [width, height, edges] of [[900, 600, DESKTOP], [320, 568, PHONE], [844, 390, PHONE]] as const) {
+  test(`the range popover stays inside the content at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await signedIn(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: /Last 30 days|\u2013/ }).click();
+    const popover = page.getByRole('dialog', { name: 'Range' });
+    await expect(popover).toBeVisible();
+    await expectInside(page, popover, edges);
+    await popover.getByRole('button', { name: 'Last month' }).click();
+    await expect(popover).toBeHidden();
+  });
+}
+
+for (const [path, button] of [['/', 'Share stat card'], ['/albums', 'Collage']]) for (const [width, height] of [[900, 600], [390, 844]]) {
+  test(`the dialog of "${button}" covers the frame at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await signedIn(page);
+    await withOverview(page);
+    await page.goto(path);
+    await page.getByRole('button', { name: button }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    const covered = await page.evaluate(([w, h]) =>
+      [[20, 20], [w - 20, h - 20], [20, h - 20]].map(([x, y]) => document.elementFromPoint(x, y)?.tagName),
+      [width, height]
+    );
+    expect(covered).toEqual(['DIALOG', 'DIALOG', 'DIALOG']);
+  });
+}
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('Escape in the share panel returns the focus to the section button', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/');
+    const section = page.getByRole('button', { name: 'Overview' });
+    await section.click();
+    await page.getByRole('button', { name: 'Share links' }).click();
+    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
+    const panel = page.getByRole('dialog', { name: 'Share links' });
+    await expect(panel).toBeVisible();
+    await expectInside(page, panel, PHONE);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(section).toBeFocused();
+  });
+
+  test('a link in the sheet opens the page and closes the sheet', async ({ page }) => {
+    await signedIn(page);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Overview' }).click();
+    await page.getByRole('link', { name: 'Import' }).click();
+    await expect(page).toHaveURL('/import');
+    await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Import', exact: true }).first()).toBeVisible();
+  });
+
+  test('the page behind the open sheet does not scroll', async ({ page }) => {
+    await signedIn(page);
+    await withOverview(page);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await page.getByRole('button', { name: 'Overview' }).click();
+    await page.mouse.move(195, 400);
+    await page.mouse.wheel(0, 600);
+    await page.mouse.move(195, 20);
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+  test('the strip folds on the way down and unfolds on the way up', async ({ page }) => {
+    // The numbers on the cards count up otherwise, and change the height of the page.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signedIn(page);
+    await withOverview(page);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    const height = () => strip(page).evaluate((e) => Math.round(e.getBoundingClientRect().height));
+    const scrollBy = (y: number) => page.evaluate((by) => window.scrollBy(0, by), y);
+    const position = () => page.evaluate(() => scrollY);
+    const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+    expect(await height()).toBe(112);
+    const before = await pageHeight();
+
+    await scrollBy(300);
+    await expect.poll(height).toBe(44);
+    expect(await pageHeight()).toBe(before);
+    await scrollBy(-30);
+    await expect.poll(height).toBe(112);
+
+    await scrollBy(10_000);
+    await expect.poll(height).toBe(44);
+    const end = await position();
+    const seen = await page.evaluate(async () => {
+      const heights = new Set<number>();
+      for (let i = 0; i < 40; i++) {
+        await new Promise(requestAnimationFrame);
+        heights.add(Math.round(document.querySelector('[aria-label="Time range"]')!.getBoundingClientRect().height));
+      }
+      return [...heights];
+    });
+    expect(seen).toEqual([44]);
+    expect(await position()).toBe(end);
+
+    await strip(page).click({ position: { x: 5, y: 5 } });
+    await expect.poll(height).toBe(112);
+    expect(await position()).toBe(end);
+    const last = (await page.getByRole('button', { name: 'Share stat card' }).boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(844 - 112);
+  });
+});
