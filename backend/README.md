@@ -234,10 +234,11 @@ can narrow that range and never widen it. A revoked or unknown token is a 404.
 lies outside the share. `/shared/{token}/now-playing` always returns `null`
 for the same reason.
 
-A share created with `range_key` (`rolling_7d`, `rolling_30d`, `rolling_365d`,
-`this_week`, `this_month`, `this_year`) stores the symbol instead of two
-instants. Its range is resolved in the owner's timezone on every request, so
-the link keeps showing the last 30 days or the current month.
+A share created with `range_key` (`rolling_7d`, `rolling_30d`, `rolling_90d`,
+`rolling_365d`, `this_week`, `this_month`, `this_year`) stores the symbol
+instead of two instants. Its range is resolved in the owner's timezone on every
+request, so the link keeps showing the last 30 days or the current month. A
+rolling range counts whole days: it starts at midnight and includes today.
 
 Responses under `/shared/` carry `Access-Control-Allow-Origin: *`, so a page
 on another origin can read a share. No other route sends CORS headers.

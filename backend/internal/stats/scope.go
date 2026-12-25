@@ -158,15 +158,16 @@ func PreviousRange(tz string, since time.Time, until *time.Time, calendar string
 var rollingDays = map[string]int{
 	"rolling_7d":   7,
 	"rolling_30d":  30,
+	"rolling_90d":  90,
 	"rolling_365d": 365,
 }
 
 func MovingRangeStart(key, tz string, now time.Time) time.Time {
-	if days, ok := rollingDays[key]; ok {
-		return now.Add(-time.Duration(days) * 24 * time.Hour).UTC()
-	}
 	loc := loadLocation(tz)
 	today := now.In(loc)
+	if days, ok := rollingDays[key]; ok {
+		return time.Date(today.Year(), today.Month(), today.Day()-(days-1), 0, 0, 0, 0, loc).UTC()
+	}
 	var start time.Time
 	switch key {
 	case "this_week":

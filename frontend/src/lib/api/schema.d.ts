@@ -1675,7 +1675,7 @@ export interface components {
             /** End */
             end?: string | null;
             /** Range Key */
-            range_key?: ("rolling_7d" | "rolling_30d" | "rolling_365d" | "this_week" | "this_month" | "this_year") | null;
+            range_key?: ("rolling_7d" | "rolling_30d" | "rolling_90d" | "rolling_365d" | "this_week" | "this_month" | "this_year") | null;
             /**
              * Include Now Playing
              * @default false

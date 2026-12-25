@@ -141,6 +141,7 @@ func TestSharePageRangeLabelsAndEmptyAndCoverFallback(t *testing.T) {
 	seedSocialListen(t, tx, alice, "Old", "c", nil, now.Add(-401*24*time.Hour))
 
 	r30 := "rolling_30d"
+	r90 := "rolling_90d"
 	thisYear := "this_year"
 	since := time.Date(2026, 9, 30, 22, 0, 0, 0, time.UTC)
 	until := time.Date(2026, 10, 31, 23, 0, 0, 0, time.UTC)
@@ -161,6 +162,7 @@ func TestSharePageRangeLabelsAndEmptyAndCoverFallback(t *testing.T) {
 	insertShare("DDD", &since, nil, nil)
 	insertShare("EEE", nil, &until, nil)
 	insertShare("FFF", &emptyFrom, &emptyTo, nil)
+	insertShare("GGG", nil, nil, &r90)
 
 	extractDesc := func(tok string) string {
 		body := readBody(t, socialReq(t, srv, http.MethodGet, "/s/"+tok, 0, nil, "", false))
@@ -178,6 +180,9 @@ func TestSharePageRangeLabelsAndEmptyAndCoverFallback(t *testing.T) {
 	}
 	if got := extractDesc("BBB"); got != "Last 30 days · 1 listen · Top artist: Recent" {
 		t.Errorf("BBB = %q", got)
+	}
+	if got := extractDesc("GGG"); got != "Last 90 days · 1 listen · Top artist: Recent" {
+		t.Errorf("GGG = %q", got)
 	}
 	if got := extractDesc("CCC"); !strings.HasPrefix(got, "This year · ") {
 		t.Errorf("CCC = %q", got)

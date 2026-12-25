@@ -149,6 +149,22 @@ func TestCreateShareValidationAndLabelTrimming(t *testing.T) {
 	}
 }
 
+func TestCreateShareAcceptsRolling90d(t *testing.T) {
+	tx := testdb.BeginTx(t, socialPkgKey)
+	srv := newSocialServer(t, tx, nil, nil)
+	alice := seedSocialUser(t, tx, "alice", nil)
+
+	resp := doJSONReq(t, srv, http.MethodPost, "/shares", alice, map[string]any{"range_key": "rolling_90d"}, true)
+	if resp.StatusCode != http.StatusCreated {
+		resp.Body.Close()
+		t.Fatalf("status = %d, want 201", resp.StatusCode)
+	}
+	body := decodeJSON[shareResponse](t, resp)
+	if body.RangeKey == nil || *body.RangeKey != "rolling_90d" {
+		t.Fatalf("body = %+v", body)
+	}
+}
+
 func TestCreateMovingSharesAndListAndRevoke(t *testing.T) {
 	tx := testdb.BeginTx(t, socialPkgKey)
 	srv := newSocialServer(t, tx, nil, nil)

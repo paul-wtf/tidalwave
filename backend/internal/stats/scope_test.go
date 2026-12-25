@@ -159,16 +159,24 @@ func TestPreviousRangeYearClampsLeapDay(t *testing.T) {
 	}
 }
 
-func TestMovingRollingRangesStartFixedSpanBeforeNow(t *testing.T) {
+func TestMovingRollingRangesStartAtLocalMidnight(t *testing.T) {
 	now := utc(2026, time.November, 12, 9, 30, 0)
-	if got := MovingRangeStart("rolling_7d", "Europe/Berlin", now); !got.Equal(utc(2026, time.November, 5, 9, 30, 0)) {
-		t.Fatalf("rolling_7d: got %v", got)
+	cases := []struct {
+		key, tz string
+		now     time.Time
+		want    time.Time
+	}{
+		{"rolling_7d", "Europe/Berlin", now, utc(2026, time.November, 5, 23, 0, 0)},
+		{"rolling_30d", "Europe/Berlin", now, utc(2026, time.October, 13, 22, 0, 0)},
+		{"rolling_90d", "Europe/Berlin", now, utc(2026, time.August, 14, 22, 0, 0)},
+		{"rolling_365d", "Europe/Berlin", now, utc(2025, time.November, 12, 23, 0, 0)},
+		{"rolling_7d", "UTC", now, utc(2026, time.November, 6, 0, 0, 0)},
+		{"rolling_7d", "Europe/Berlin", utc(2026, time.November, 12, 23, 30, 0), utc(2026, time.November, 6, 23, 0, 0)},
 	}
-	if got := MovingRangeStart("rolling_30d", "Europe/Berlin", now); !got.Equal(utc(2026, time.October, 13, 9, 30, 0)) {
-		t.Fatalf("rolling_30d: got %v", got)
-	}
-	if got := MovingRangeStart("rolling_365d", "Europe/Berlin", now); !got.Equal(utc(2025, time.November, 12, 9, 30, 0)) {
-		t.Fatalf("rolling_365d: got %v", got)
+	for _, c := range cases {
+		if got := MovingRangeStart(c.key, c.tz, c.now); !got.Equal(c.want) {
+			t.Errorf("%s in %s at %s: got %s, want %s", c.key, c.tz, c.now, got, c.want)
+		}
 	}
 }
 
@@ -216,7 +224,7 @@ func TestISOFormattingAndLastFullWeekAndShareBounds(t *testing.T) {
 
 	key := "rolling_7d"
 	sLo, sHi := ShareBounds(&key, nil, nil, "UTC", now)
-	if sLo == nil || !sLo.Equal(utc(2026, time.November, 4, 23, 30, 0)) || sHi != nil {
+	if sLo == nil || !sLo.Equal(utc(2026, time.November, 5, 0, 0, 0)) || sHi != nil {
 		t.Fatalf("ShareBounds moving: got (%v, %v)", sLo, sHi)
 	}
 	from := utc(2026, time.January, 1, 0, 0, 0)
