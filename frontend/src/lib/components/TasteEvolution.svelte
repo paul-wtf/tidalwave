@@ -178,6 +178,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .swatch {
     width: 10px;

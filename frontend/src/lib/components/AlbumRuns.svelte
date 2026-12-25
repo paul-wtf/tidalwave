@@ -125,6 +125,26 @@
       overflow-wrap: anywhere;
     }
   }
+  /* Beside another block the column is as narrow as a phone. */
+  section:not(.glass) li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 0 0.75rem;
+    align-items: start;
+  }
+  section:not(.glass) :is(.who, li .meta) {
+    grid-column: 2;
+    margin: 0;
+    padding: 0;
+  }
+  section:not(.glass) .who {
+    display: grid;
+    gap: 0;
+  }
+  section:not(.glass) :is(.name, .artist) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
   .more {
     margin: 0.7rem 0 0;
     color: var(--text-dim);

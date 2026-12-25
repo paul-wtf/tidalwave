@@ -20,6 +20,12 @@ export const DATA_LINKS: RailLink[] = [
   { href: '/spellings', label: 'Spellings' }
 ];
 
+export const CHAPTERS = [
+  { href: '#time', label: 'Time' },
+  { href: '#taste', label: 'Taste' },
+  { href: '#marks', label: 'Marks' }
+];
+
 export function sharedSections(token: string, latestYear: number | null): RailLink[] {
   const base = `/s/${token}`;
   const links: RailLink[] = [

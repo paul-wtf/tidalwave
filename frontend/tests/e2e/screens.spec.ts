@@ -21,6 +21,13 @@ for (const { name, path, shows } of PAGES) for (const size of SIZES) for (const 
     await expect(page.getByText(shows).first()).toBeVisible();
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `test-results/screens/${name}-${size.width}-${theme}.png` });
+    const file = `test-results/screens/${name}-${size.width}-${theme}`;
+    await page.screenshot({ path: `${file}.png` });
+    if (name !== 'insights') return;
+    // The frame is fixed and would lie over a chapter that is taller than the window.
+    await page.setViewportSize({ ...size, height: 3000 });
+    for (const chapter of ['time', 'taste', 'marks']) {
+      await page.locator(`#${chapter}`).screenshot({ path: `${file}-${chapter}.png` });
+    }
   });
 }

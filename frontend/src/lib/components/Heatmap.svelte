@@ -50,6 +50,12 @@
     );
   });
   let activeTip = $state<string | null>(null);
+
+  /** Where the year is wider than the screen, the selection at its end is what counts. */
+  function toEnd(box: HTMLElement) {
+    void heatmap;
+    box.scrollLeft = box.scrollWidth;
+  }
 </script>
 
 <section>
@@ -58,7 +64,13 @@
     note={selection ? 'bright cells lie inside the selected range' : undefined}
     tip={activeTip}
   />
-  <div class="scroll" role="group" aria-label="Heatmap days" onpointerleave={() => (activeTip = null)}>
+  <div
+    class="scroll"
+    role="group"
+    aria-label="Heatmap days"
+    onpointerleave={() => (activeTip = null)}
+    {@attach toEnd}
+  >
     <svg
       role="img"
       aria-label="Listens per day, {heatmap.start} to {heatmap.end}"

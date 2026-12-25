@@ -386,6 +386,37 @@ describe('Shell, shared view', () => {
   });
 });
 
+describe('Shell, chapters', () => {
+  const chapters = () => screen.queryAllByRole('link')
+    .map((a) => a.getAttribute('href')).filter((href) => href?.startsWith('#'));
+
+  it.each([
+    ['/insights', own], ['/s/tok/insights', shared]
+  ])('passes the chapters to the rail on Insights, %s', (path, props) => {
+    setUrl(new URL(`http://localhost${path}`));
+    mockApi({});
+    show(props);
+    expect(chapters()).toEqual(['#time', '#taste', '#marks']);
+  });
+
+  it('passes them to the sheet', async () => {
+    onPhone();
+    setUrl(new URL('http://localhost/insights'));
+    mockApi({});
+    show(own);
+    await userEvent.click(button('Insights'));
+    expect(chapters()).toEqual(['#time', '#taste', '#marks']);
+  });
+
+  // A genre belongs to Insights, but its page has no chapters.
+  it.each(['/artists', '/genre'])('has none on %s', (path) => {
+    setUrl(new URL(`http://localhost${path}`));
+    mockApi({});
+    show(own);
+    expect(chapters()).toEqual([]);
+  });
+});
+
 describe('Shell on a phone', () => {
   const sheet = () => screen.queryByRole('dialog', { name: 'Navigation' });
 

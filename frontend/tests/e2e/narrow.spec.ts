@@ -22,6 +22,15 @@ test('long names and many months do not widen Insights at 320 px', async ({ page
   const first = '2026-10-02T12:00:00Z';
   await withInsights(page, {
     'on-this-day': [{ year: 2025, listens: 3, top_tracks: [{ track: long, artist: long, count: 3 }] }],
+    'album-runs': {
+      total: 1,
+      runs: [{ artist: long, album: long, started_at: first, tracks: 12, listens: 12, seconds: 60, image_url: null }]
+    },
+    'taste-evolution': {
+      bucket: 'month',
+      genres: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: long, values: [40, 80] }] },
+      decades: { periods: [], series: [] }
+    },
     discoveries: {
       new_artists: [{ artist: long, first_listen: first, listens: 4, image_url: null }],
       new_tracks_count: 1,
@@ -46,6 +55,65 @@ test('long names and many months do not widen Insights at 320 px', async ({ page
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth
   );
   expect(sideways).toBe(0);
+
+  // The body hides what sticks out, so the width of the page alone proves little.
+  const out = await page.locator('.page-head a, .legend li, #marks li a').evaluateAll((els) =>
+    els.filter((el) => el.getBoundingClientRect().right > innerWidth - 6 - 18 + 0.5).map((el) => el.className));
+  expect(out).toEqual([]);
+  const aside = (await page.getByRole('link', { name: /on this day/ }).boundingBox())!;
+  const meta = (await page.locator('.page-head .meta').boundingBox())!;
+  expect(aside.y).toBeGreaterThanOrEqual(meta.y + meta.height);
+});
+
+for (const [width, days] of [[320, 1], [390, 1], [900, 365], [1100, 1], [1440, 365]] as const) {
+  test(`the text of the Insights head stays above the ridge at ${width}px, ${days} days`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const long = 'Lift Your Skinny Fists Like Antennas to Heaven, and once more from the start';
+    await withInsights(page, {
+      'on-this-day': [{ year: 2025, listens: 3, top_tracks: [{ track: long, artist: long, count: 3 }] }],
+      records: {
+        longest_streak: { days: 7, start: '2025-12-19', end: '2025-12-25' },
+        current_streak: { days, start: '2024-11-30' },
+        busiest_day: { date: '2025-12-20', listens: 143 },
+        longest_session: { start: '2025-12-20T18:02:00+01:00', listens: 61, seconds: 13400 }
+      }
+    });
+    await page.goto('/insights');
+    await expect(page.getByRole('link', { name: /on this day/ })).toBeVisible();
+    await expect(page.locator('.page-head path.front')).toBeVisible();
+    const box = async (selector: string) => (await page.locator(`.page-head ${selector}`).boundingBox())!;
+    const [text, ridge] = [await box('.meta'), await box('path.front')];
+    const [aside, number] = [await box('.aside a'), await box('.statement')];
+    expect(text.y + text.height).toBeLessThanOrEqual(ridge.y);
+    expect(aside.y + aside.height).toBeLessThanOrEqual(ridge.y);
+    expect(number.y).toBeLessThan(110);
+    if (width >= 900) expect(number.x + number.width).toBeLessThanOrEqual(aside.x);
+  });
+}
+
+test('the heatmap shows the selected days first where the year does not fit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(page);
+  await withInsights(page);
+  await page.goto('/insights');
+  const days = page.getByRole('group', { name: 'Heatmap days' });
+  const box = (await days.boundingBox())!;
+  const last = (await days.locator('a').last().boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(last.x).toBeGreaterThan(box.x + box.width / 2);
+});
+
+test('played-through albums have readable names at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await signedIn(page);
+  await withInsights(page);
+  await page.goto('/insights');
+  const names = page.locator('#marks li a');
+  await expect(names.getByText(/^Lift Your Skinny Fists/)).toBeVisible();
+  const cut = await names.evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  expect(cut).toEqual([]);
 });
 
 for (const width of [320, 390, 1280]) {
@@ -54,6 +122,7 @@ for (const width of [320, 390, 1280]) {
     await signedIn(page);
     await withInsights(page);
     await page.goto('/insights');
+    await expect(page.getByText('bright cells lie inside the selected range')).toBeVisible();
     const heatmap = page.getByRole('group', { name: 'Heatmap days' });
     const hours = page.getByRole('img', { name: 'Listens by weekday and hour of day' });
     for (const [grid, cell] of [[heatmap, 'a'], [hours, 'button']] as const) {

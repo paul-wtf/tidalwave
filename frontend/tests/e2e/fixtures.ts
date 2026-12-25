@@ -13,15 +13,33 @@ const run = (album: string, artist: string, daysAgo: number, tracks: number, sec
   artist, album, tracks, listens: tracks, seconds, image_url: null, started_at: ago(daysAgo)
 });
 
+const thisYear = Number(dayAgo(0).slice(0, 4));
+const memory = (yearsAgo: number, listens: number, tracks: [string, string, number][]) => ({
+  year: thisYear - yearsAgo,
+  date: `${thisYear - yearsAgo}${dayAgo(0).slice(4)}`,
+  listens,
+  top_tracks: tracks.map(([track, artist, count]) => ({ track, artist, count }))
+});
+const reached = (count: number, daysAgo: number, track: string, artist: string) => (
+  { count, played_at: ago(daysAgo), track, artist, album: null }
+);
+
 export const insights: Record<string, unknown> = {
-  'on-this-day': [],
+  'on-this-day': [
+    memory(1, 9, [['Teardrop', 'Massive Attack', 4], ['Roads', 'Portishead', 3], ['Eple', 'Röyksopp', 2]]),
+    memory(3, 21, [['Dawn Chorus', 'Boards of Canada', 8], ['Destiny', 'Zero 7', 5]])
+  ],
   records: {
     longest_streak: { days: 41, start: '2026-03-02', end: '2026-04-11' },
     current_streak: { days: 12, start: iso(Date.now() - 11 * DAY) },
     busiest_day: { date: '2026-08-14', listens: 143 },
     longest_session: { start: '2026-08-14T18:02:00+02:00', listens: 61, seconds: 13400 }
   },
-  milestones: { total: 1237, reached: [], next: { count: 2500, remaining: 1263 } },
+  milestones: {
+    total: 1237,
+    reached: [reached(500, 290, 'Vienna', 'Billy Joel'), reached(1000, 84, 'Aerodynamic', 'Daft Punk')],
+    next: { count: 2500, remaining: 1263 }
+  },
   heatmap: {
     start: iso(Date.now() - 364 * DAY),
     end: iso(Date.now()),
@@ -30,7 +48,18 @@ export const insights: Record<string, unknown> = {
     })).filter((d) => d.listens > 3)
   },
   'hour-weekday': Array.from({ length: 7 }, (_, d) => clock.map((c) => Math.round(c * (d >= 4 ? 1.6 : 1) / 4))),
-  discoveries: { new_artists: [], new_tracks_count: 0, new_tracks: [], rediscoveries: [] },
+  discoveries: {
+    new_artists: ['Röyksopp', 'Zero 7', 'Boards of Canada', 'Air'].map((artist, i) => (
+      { artist, first_listen: ago(3 + i * 5), listens: 12 - i * 2, image_url: null }
+    )),
+    new_tracks_count: 8,
+    new_tracks: ['Eple', 'Sparks', 'Remind Me', 'Poor Leno', 'So Easy', 'In Space', 'Röyksopp’s Night Out', 'She’s So']
+      .map((track, i) => ({ track, artist: 'Röyksopp', first_listen: ago(3 + i), listens: 8 - i })),
+    rediscoveries: [
+      { artist: 'Portishead', previous_listen: ago(420), gap_days: 412, listens: 6 },
+      { artist: 'Godspeed You! Black Emperor', previous_listen: ago(230), gap_days: 219, listens: 3 }
+    ]
+  },
   genres: { genres: [{ genre: 'post-rock', listens: 120, artists: 3 }], artists: 10, tagged_artists: 8 },
   decades: { decades: [{ decade: 1990, listens: 40 }, { decade: 2010, listens: 120 }], known: 160, unknown: 12 },
   'taste-evolution': {
@@ -166,10 +195,11 @@ export async function signedIn(page: Page, { theme = 'mocha', username = 'paul',
   await withHistory(page);
 }
 
-export async function shared(page: Page, token: string) {
+export async function shared(page: Page, token: string, over: Record<string, unknown> = {}) {
   await notFound(page);
   await answer(page, `shared/${token}`, {
     ...overview,
+    ...over,
     scope: { floor: null, ceiling: null, tz: TZ },
     years: [{ year: 2025, listens: 9000 }],
     history: dailyHistory(HISTORY_DAYS)

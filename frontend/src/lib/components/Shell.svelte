@@ -12,7 +12,7 @@
   import { localDate, type Span } from '#lib/days.ts';
   import { OPEN, nextFold } from '#lib/fold.ts';
   import { isSearchKey } from '#lib/searchKey.ts';
-  import { currentSection, type RailLink } from '#lib/sections.ts';
+  import { CHAPTERS, currentSection, type RailLink } from '#lib/sections.ts';
   import { sidePanel } from '#lib/sidePanel.ts';
   import { narrowed, ownPreset, ownStrip, sharedPreset, sharedStrip } from '#lib/stripModel.ts';
   import { auth } from '#lib/stores/auth.ts';
@@ -74,6 +74,9 @@
   let searchButton: HTMLButtonElement | undefined = $state();
   let sectionButton: HTMLButtonElement | undefined = $state();
   const section = $derived(currentSection([...links, ...data], page.url.pathname)?.label ?? 'Sections');
+  const sub = $derived(
+    page.url.pathname === (own ? '/insights' : `/s/${token}/insights`) ? CHAPTERS : []
+  );
 
   let fold = $state.raw(OPEN);
   const folded = $derived($phone && fold.folded);
@@ -150,11 +153,11 @@
         bind:this={sheet}
         {@attach sidePanel(sheetOpen, 'navigation')}
       >
-        <Rail {links} {data} {user} {token} sheet onnavigate={leaveSheet} />
+        <Rail {links} {data} {sub} {user} {token} sheet onnavigate={leaveSheet} />
       </div>
     {/if}
   {:else}
-    <div class="side"><Rail {links} {data} {user} {token} /></div>
+    <div class="side"><Rail {links} {data} {sub} {user} {token} /></div>
   {/if}
 
   <main inert={$sheetOpen}>{@render children?.()}</main>

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { dayAgo, shared, signedIn, withHistory } from './fixtures';
+import { dayAgo, insights, shared, signedIn, withHistory, withInsights } from './fixtures';
 
 const WIDTHS = [320, 390, 768, 899, 900, 1024, 1280, 1440];
 const LONGEST_USERNAME = 'abcdefghijklmnopqrstuvwxyz1234';
@@ -192,8 +192,130 @@ for (const [path, button] of [['/', 'Stat card'], ['/albums', 'Collage']]) for (
   });
 }
 
+/** The heading lies in the window, below the frame or the phone bar and above the strip. */
+async function expectChapterInView(page: Page, name: string, edges: Edges) {
+  const heading = page.getByRole('heading', { level: 2, name });
+  await expect.poll(async () => {
+    const { y, height } = (await heading.boundingBox())!;
+    return y >= edges.top && y + height <= page.viewportSize()!.height - edges.bottom;
+  }).toBe(true);
+}
+const sub = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true });
+
+test.describe('chapters of Insights', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('a link to a chapter scrolls there after loading', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expectChapterInView(page, 'Taste', DESKTOP);
+    await expect(page.getByRole('heading', { level: 1 })).not.toBeInViewport();
+  });
+
+  test('a link to a chapter scrolls there in a share', async ({ page }) => {
+    await shared(page, 'tok', insights);
+    await page.goto('/s/tok/insights#marks');
+    await expectChapterInView(page, 'Marks', DESKTOP);
+    await expect(sub(page, 'Marks')).toHaveAttribute('href', '#marks');
+  });
+
+  test('the links in the rail load nothing again, keep the range, and Back works', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/artists');
+    await page.getByRole('button', { name: '90d', exact: true }).click();
+    await sub(page, 'Insights').click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Marks' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const requests: string[] = [];
+    page.on('request', (r) => requests.push(r.url()));
+
+    await sub(page, 'Marks').click();
+    await expectChapterInView(page, 'Marks', DESKTOP);
+    await sub(page, 'Taste').click();
+    await expectChapterInView(page, 'Taste', DESKTOP);
+    await expect(page).toHaveURL('/insights#taste');
+    await page.goBack();
+    await expect(page).toHaveURL('/insights#marks');
+    await expectChapterInView(page, 'Marks', DESKTOP);
+    await page.goBack();
+    await expect(page).toHaveURL('/insights');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    expect(requests).toEqual([]);
+    await expect(page.getByRole('button', { name: '90d', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goBack();
+    await expect(page).toHaveURL('/artists');
+  });
+
+  test('on this day in the head leads to the list', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    await page.getByRole('link', { name: /on this day/ }).click();
+    await expect(page.getByRole('heading', { level: 3, name: 'On this day' })).toBeInViewport();
+  });
+
+  test('a switch leaves the page where it is', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expectChapterInView(page, 'Taste', DESKTOP);
+    const position = () => page.evaluate(() => scrollY);
+    const before = await position();
+    for (const name of ['Time', 'Yearly']) {
+      const answered = page.waitForResponse(/sort=time|bucket=year/);
+      await page.getByRole('button', { name, exact: true }).click();
+      await answered;
+    }
+    await page.waitForTimeout(200);
+    expect(await position()).toBe(before);
+  });
+
+  test('the rail of an admin cuts nothing off in a window 600px high', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await signedIn(page, { admin: true });
+    await withInsights(page);
+    await page.goto('/insights');
+    await expect(sub(page, 'Marks')).toBeVisible();
+    expect(await overflow(page, '.rail')).toBe(0);
+    const foot = (await page.locator('.rail .foot').boundingBox())!;
+    expect(foot.y + foot.height).toBeLessThanOrEqual(600);
+    for (const link of [sub(page, 'Overview'), page.getByRole('button', { name: 'Share links' })]) {
+      await link.scrollIntoViewIfNeeded();
+      const box = (await link.boundingBox())!;
+      const middle = (await page.locator('.rail .middle').boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(middle.y - 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(foot.y + 0.5);
+    }
+  });
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('a chapter in the sheet closes it and scrolls there', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    await expect(page.getByRole('heading', { level: 2, name: 'Marks' })).toBeAttached();
+    for (const name of ['Marks', 'Taste']) {
+      await page.locator('.phone-bar').getByRole('button', { name: 'Insights' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Navigation' });
+      await sheet.getByRole('link', { name, exact: true }).click();
+      await expect(sheet).toBeHidden();
+      await expectChapterInView(page, name, PHONE);
+    }
+  });
+
+  test('a link to a chapter lands below the bar', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expectChapterInView(page, 'Taste', PHONE);
+  });
 
   test('Escape in the share panel returns the focus to the section button', async ({ page }) => {
     await signedIn(page);

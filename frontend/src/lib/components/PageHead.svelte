@@ -238,7 +238,7 @@
   onpointerleave={() => (hovered = null)}
   onpointercancel={() => (hovered = null)}
 >
-  <div class="column" bind:clientHeight={columnHeight}>
+  <div class="column" class:beside={side} bind:clientHeight={columnHeight}>
     {#if image}<div class="image">{@render image()}</div>{/if}
     <p class="eyebrow">{eyebrow}</p>
     <div class="main" style:--free={moon && !stacked ? `${moon.free}px` : undefined} bind:this={main}>
@@ -358,6 +358,10 @@
     max-width: 1240px;
     margin: 0 auto;
     padding: 34px 44px 0;
+  }
+  /* The height of the small ridge (SMALL in lib/ridge.ts), which the text must not reach. */
+  [data-size='small'] .column {
+    padding-bottom: 102px;
   }
   .image {
     grid-area: image;
@@ -599,9 +603,10 @@
     }
   }
 
-  /* The tools share a row with the eyebrow only, so that the headline has the whole width. */
+  /* The tools share a row with the eyebrow only, so that the headline has the whole width.
+     A side block is taller than that row and would push the headline down. */
   @media (min-width: 900px) and (max-width: 1180px) {
-    .column {
+    .column:not(.beside) {
       grid-template: 'image eyebrow aside' auto 'image main main' 1fr / auto minmax(0, 1fr) auto;
     }
     [data-size='hero'][data-flip='right'] .column {
