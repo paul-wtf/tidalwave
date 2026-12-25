@@ -134,19 +134,28 @@
     color: var(--accent-text);
   }
   details {
-    margin-top: 1rem;
+    margin-top: 12px;
   }
   summary {
     cursor: pointer;
     color: var(--text-dim);
     font-size: 11px;
+    line-height: 24px;
   }
   summary:hover {
     color: var(--accent-text);
   }
+  @media (pointer: coarse) {
+    details {
+      margin-top: 8px;
+    }
+    summary {
+      line-height: 32px;
+    }
+  }
   ul {
     list-style: none;
-    margin: 0.75rem 0 0;
+    margin: 8px 0 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

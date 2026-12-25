@@ -173,6 +173,28 @@ const comparison = {
   only_partner: [{ artist: 'Sigur Rós', count: 7 }]
 };
 
+for (const { pointer, hasTouch, least } of [
+  { pointer: 'fine', hasTouch: false, least: 24 },
+  { pointer: 'coarse', hasTouch: true, least: 32 }
+]) {
+  test.describe(`${pointer} pointer`, () => {
+    test.use({ hasTouch });
+
+    test(`earlier milestones can be pressed on ${least} px of height`, async ({ page }) => {
+      const reached = [500, 1000].map((count) => ({
+        count, played_at: '2026-03-09T10:00:00Z', track: `Track ${count}`, artist: 'Daft Punk', album: null
+      }));
+      await signedIn(page);
+      await withInsights(page, {
+        milestones: { total: 1237, reached, next: { count: 2500, remaining: 1263 } }
+      });
+      await page.goto('/insights');
+      const box = (await page.getByText('earlier milestones').boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(least);
+    });
+  });
+}
+
 for (const width of [320, 390]) {
   test(`shared artists stay readable next to a long partner name at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
