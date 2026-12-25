@@ -44,6 +44,11 @@ describe('historyFrom', () => {
   it('is empty when every listen is after the last day', () => {
     expect(historyFrom([point('2026-12-26', 1)], BOUNDS)).toEqual({ state: 'empty' });
   });
+  it('is empty when no listen lies between the given first and last day', () => {
+    const bounds = { first: '2026-12-21', last: '2026-12-25' };
+    expect(historyFrom([], bounds)).toEqual({ state: 'empty' });
+    expect(historyFrom([point('2026-12-20', 1)], bounds)).toEqual({ state: 'empty' });
+  });
 });
 
 describe('loadHistory', () => {
@@ -70,6 +75,19 @@ describe('loadHistory', () => {
     held[1].respond([point('2026-12-25', 2)]);
     await again;
     expect(counts()).toEqual([2]);
+  });
+  it('keeps the ready series when a reload fails', async () => {
+    mockApi({ '/stats/history': [point('2026-12-25', 1)] });
+    await loadHistory(undefined, BOUNDS);
+    mockApi({});
+    await loadHistory(undefined, BOUNDS);
+    expect(counts()).toEqual([1]);
+  });
+  it('becomes unavailable when the history of another token fails', async () => {
+    mockApi({ '/stats/history': [point('2026-12-25', 1)] });
+    await loadHistory(undefined, BOUNDS);
+    await loadHistory('t', BOUNDS);
+    expect(counts()).toBe('unavailable');
   });
   it('drops the series of another token while loading', async () => {
     mockApi({ '/stats/history': [point('2026-12-25', 1)] });

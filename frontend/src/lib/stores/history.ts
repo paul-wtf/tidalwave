@@ -13,11 +13,12 @@ type Bounds = { first?: string; last: string };
 export function historyFrom(points: HistoryPoint[], bounds: Bounds): HistoryState {
   const byDay = new Map(points.map((p) => [p.period.slice(0, 10), p.count]));
   const from = bounds.first ?? points[0]?.period.slice(0, 10);
-  if (!points.length || from > bounds.last) return { state: 'empty' };
+  if (!points.length) return { state: 'empty' };
   const counts = Array.from(
     { length: diffDays(from, bounds.last) + 1 },
     (_, i) => byDay.get(addDays(from, i)) ?? 0
   );
+  if (!counts.some(Boolean)) return { state: 'empty' };
   return { state: 'ready', span: { from, to: bounds.last }, counts };
 }
 
@@ -38,6 +39,8 @@ export async function loadHistory(token: string | undefined, bounds: Bounds): Pr
     next = { state: 'unavailable' };
   }
   if (call !== calls) return;
+  // Still "ready" means this was a reload of the same history, which stays when it fails.
+  if (next.state === 'unavailable' && get(store).state === 'ready') return;
   loadedToken = token;
   store.set(next);
 }

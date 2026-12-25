@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { get } from 'svelte/store';
 import {
   toParams, bucketFor, bucketForDays, rangeLabel, range, rangeQuery, movingKey, movingLabel,
@@ -6,7 +6,9 @@ import {
 } from './range';
 import { auth } from './auth';
 import { loadHistory } from './history';
+import { refreshNow } from './now';
 import { mockApi } from '../test/mockApi';
+import type { StatsParams } from '#lib/api/client.ts';
 
 const BERLIN = 'Europe/Berlin';
 const at = (iso: string) => new Date(iso);
@@ -286,23 +288,80 @@ describe('rangeQuery', () => {
     }
   });
 
-  it('emits again only once the local day has changed', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
-    try {
-      auth.set({ user: user('UTC'), loading: false });
-      range.set({ kind: 'rolling', key: '24h' });
-      const seen: (string | undefined)[] = [];
-      const stop = rangeQuery.subscribe((q) => seen.push(q.params.since));
-      vi.advanceTimersByTime(3_600_000);
-      auth.set({ user: user('UTC'), loading: false });
-      vi.advanceTimersByTime(24 * 3_600_000);
-      auth.set({ user: user('UTC'), loading: false });
-      stop();
-      expect(seen).toEqual(['2026-12-24T12:00:00.000Z', '2026-12-25T13:00:00.000Z']);
-    } finally {
-      vi.useRealTimers();
+  describe('when now is refreshed under a page change', () => {
+    const HOUR = 3_600_000;
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-25T12:00:00Z'));
+      auth.set({ user: user('Europe/Berlin'), loading: false });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    // The new page subscribes before the old one leaves, so the count never drops to zero.
+    function changePage<T>(read: (q: { params: StatsParams }) => T) {
+      const leave = rangeQuery.subscribe(() => {});
+      const seen: T[] = [];
+      const stop = rangeQuery.subscribe((q) => seen.push(read(q)));
+      leave();
+      return { seen, stop };
     }
+
+    it('sends a new since for the last 24 hours, once', () => {
+      range.set({ kind: 'rolling', key: '24h' });
+      const { seen, stop } = changePage((q) => q.params.since);
+      vi.advanceTimersByTime(HOUR);
+      refreshNow();
+      refreshNow();
+      expect(seen).toEqual(['2026-12-24T12:00:00.000Z', '2026-12-24T13:00:00.000Z']);
+      expect(get(rangeQuery).params.since).toBe('2026-12-24T13:00:00.000Z');
+      stop();
+    });
+
+    it('sends a new start only after midnight in the user timezone', () => {
+      range.set({ kind: 'rolling', key: '30d' });
+      const { seen, stop } = changePage((q) => q.params.start);
+      vi.advanceTimersByTime(10 * HOUR);
+      refreshNow();
+      expect(seen).toEqual(['2026-11-26']);
+      vi.advanceTimersByTime(1.5 * HOUR);
+      refreshNow();
+      vi.advanceTimersByTime(HOUR);
+      refreshNow();
+      expect(seen).toEqual(['2026-11-26', '2026-11-27']);
+      stop();
+    });
+
+    it('reloads a calendar range after midnight although its start stays', () => {
+      range.set({ kind: 'calendar', key: 'this_month' });
+      const { seen, stop } = changePage((q) => q.params.start);
+      vi.advanceTimersByTime(11.5 * HOUR);
+      refreshNow();
+      expect(seen).toEqual(['2026-12-01', '2026-12-01']);
+      stop();
+    });
+
+    it('ignores a refresh within 60 seconds', () => {
+      range.set({ kind: 'rolling', key: '24h' });
+      const { seen, stop } = changePage((q) => q.params.since);
+      vi.advanceTimersByTime(59_000);
+      refreshNow();
+      expect(seen).toHaveLength(1);
+      stop();
+    });
+  });
+
+  it('over "all time" moves from month to day buckets once, and not again on a reload', async () => {
+    vi.resetModules();
+    const { range, rangeQuery } = await import('./range');
+    const { loadHistory } = await import('./history');
+    range.set({ kind: 'rolling', key: 'all' });
+    mockApi({ '/stats/history': [{ period: '2026-11-01T00:00:00', count: 1 }] });
+    const seen: string[] = [];
+    const stop = rangeQuery.subscribe((q) => seen.push(q.bucket));
+    await loadHistory(undefined, { last: '2026-12-25' });
+    await loadHistory(undefined, { last: '2026-12-25' });
+    expect(seen).toEqual(['month', 'day']);
+    stop();
   });
 
   it('does not emit again when the history loads and nothing changes', async () => {

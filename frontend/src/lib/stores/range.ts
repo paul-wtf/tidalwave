@@ -7,6 +7,7 @@ import {
 import { dayCount, fullDate, resizeSpan, spanText } from '#lib/strip.ts';
 import { auth } from './auth';
 import { history } from './history';
+import { now } from './now';
 import { onChange } from './onChange';
 import type { PageQuery } from './sharedRange';
 
@@ -233,17 +234,16 @@ export function readoutLines(
 }
 
 export const rangeQuery = onChange(
-  derived([range, auth, history], ([$range, $auth, $history]) => {
+  derived([range, auth, history, now], ([$range, $auth, $history, $now]) => {
     const tz = $auth.user?.timezone ?? 'UTC';
-    const now = new Date();
     const historyDays = $history.state === 'ready' ? $history.counts.length : undefined;
-    const bucket = bucketFor($range, tz, now, historyDays);
+    const bucket = bucketFor($range, tz, $now, historyDays);
     const value: PageQuery & { params: StatsParams } = {
-      params: toParams($range, tz, now),
+      params: toParams($range, tz, $now),
       bucket,
       compare: !($range.kind === 'rolling' && $range.key === 'all')
     };
-    // Not the params: "since" of the last 24 hours differs on every computation.
-    return { key: [$range, tz, bucket, localDate(now, tz)], value };
+    // The day too: a calendar start stays put while its comparison with the previous period moves on.
+    return { key: [$range, tz, bucket, localDate($now, tz), value.params], value };
   })
 );
