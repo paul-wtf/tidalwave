@@ -58,10 +58,13 @@ describe('InsightsPage', () => {
     render(InsightsPage);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Discoveries' })).toBeInTheDocument());
     expect(headings()).toEqual([
-      'On this day', 'Streaks and records', 'Milestones', 'Listening heatmap',
+      'On this day', 'Streaks and records', 'Listening heatmap',
       'By weekday and hour (UTC)', 'Genres', 'By decade', 'Taste over time',
       'Listening habits', 'Albums played through', 'Discoveries'
     ]);
+    const milestones = screen.getByRole('heading', { name: 'Milestones', level: 3 });
+    const heatmap = screen.getByRole('heading', { name: 'Listening heatmap' });
+    expect(milestones.compareDocumentPosition(heatmap)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByRole('img', { name: 'Listens by release decade' })).toBeInTheDocument();
   });
 
