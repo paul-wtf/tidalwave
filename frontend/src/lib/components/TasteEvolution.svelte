@@ -26,7 +26,6 @@
 
   const W = 680;
   const H = 200;
-  const PAD_X = 8;
   const PAD_Y = 12;
 
   const polygons = $derived.by(() => {
@@ -37,7 +36,7 @@
       series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0)
     );
     const maxTotal = Math.max(1, ...totals);
-    const xOf = (i: number) => PAD_X + (i / (periods.length - 1)) * (W - PAD_X * 2);
+    const xOf = (i: number) => (i / (periods.length - 1)) * W;
     const yOf = (v: number) => H - PAD_Y - (v / maxTotal) * (H - PAD_Y * 2);
 
     const lower = new Array<number>(periods.length).fill(0);
@@ -98,7 +97,12 @@
   {#if polygons.length === 0}
     <p class="empty">Need at least two periods of tagged listens to draw this chart.</p>
   {:else}
-    <svg viewBox="0 0 {W} {H}" role="img" aria-label="Taste evolution stacked area chart">
+    <svg
+      viewBox="0 0 {W} {H}"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="Taste evolution stacked area chart"
+    >
       {#each polygons as poly (poly.name)}
         <polygon points={poly.points} fill={poly.color} fill-opacity="0.72">
           <title>{poly.name}: {poly.total} listens</title>

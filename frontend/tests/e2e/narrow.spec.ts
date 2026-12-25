@@ -104,6 +104,22 @@ test('the heatmap shows the selected days first where the year does not fit', as
   expect(last.x).toBeGreaterThan(box.x + box.width / 2);
 });
 
+for (const width of [390, 1440]) {
+  test(`the taste chart fills its column at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    const chart = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const box = (await chart.boundingBox())!;
+    const area = (await chart.locator('polygon').boundingBox())!;
+    expect(area.x).toBeCloseTo(box.x, 0);
+    expect(area.width).toBeCloseTo(box.width, 0);
+    // The one area ends at the peak, 12px from either edge.
+    expect(area.height).toBeCloseTo(200 - 24, 0);
+  });
+}
+
 test('played-through albums have readable names at 320 px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await signedIn(page);
