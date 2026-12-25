@@ -15,11 +15,11 @@
   } from '#lib/stores/range.ts';
   import { sharedQuery, sharedRange, sharedScope, type PageQuery } from '#lib/stores/sharedRange.ts';
   import { selectedSpan } from '#lib/stores/shell.ts';
-  import { durationStat, formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
+  import { formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
   import { artistItems, trackItems } from '#lib/listItems.ts';
   import {
-    busiestLabel, changePart, eyebrow, headline, headSide, hourText, metricText, overviewSentence,
-    type Metric, type SentencePart
+    busiestLabel, changePart, durationNote, eyebrow, headline, headSide, hourText, metricText,
+    overviewSentence, type Metric, type SentencePart
   } from '#lib/overview.ts';
   import { fillBuckets, previousBounds, previousLabel, ridgeSource } from '#lib/periods.ts';
   import { peakIndex } from '#lib/ridge.ts';
@@ -212,9 +212,9 @@
   });
 
   const played = $derived(loaded !== null && loaded.summary.total_listens > 0);
-  const durationNote = $derived(loaded && durationStat(
+  const unknownLengths = $derived(loaded && durationNote(
     loaded.summary.total_listens, loaded.summary.total_seconds, loaded.summary.unknown_duration_listens
-  ).sub);
+  ));
 
   const SOURCE_NAMES: Record<string, string> = {
     spotify: 'Spotify',
@@ -251,7 +251,7 @@
     tools={played ? tools : undefined}
   >
     <NowPlaying {token} compact />
-    {#if durationNote}<p class="note">{durationNote}</p>{/if}
+    {#if unknownLengths}<p class="note">{unknownLengths}</p>{/if}
     {#if importNote}
       <p class="note">
         {importNote}

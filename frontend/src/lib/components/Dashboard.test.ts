@@ -496,7 +496,7 @@ describe('Dashboard', () => {
     });
     expect(one('.moon-label')).not.toBeNull();
     await choose('time');
-    expect(screen.getByText('resolving durations…')).toBeInTheDocument();
+    expect(screen.getByText('resolving the durations of these listens…')).toBeInTheDocument();
     expect(one('.moon-label')).toBeNull();
   });
 
@@ -597,7 +597,7 @@ describe('Dashboard', () => {
 
   it('says how many listens in range have no known length', async () => {
     await show({ summary: { ...SUMMARY, unknown_duration_listens: 12 } });
-    expect(screen.getByText('12 without a known length')).toBeInTheDocument();
+    expect(screen.getByText('12 listens without a known length')).toBeInTheDocument();
   });
 
   it("labels the clock with the user's timezone, and with local time in share mode", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  busiestLabel, changePart, eyebrow, headline, headSide, hourText, metricText, overviewSentence, quietStretch,
-  sentenceText
+  busiestLabel, changePart, durationNote, eyebrow, headline, headSide, hourText, metricText,
+  overviewSentence, quietStretch, sentenceText
 } from './overview';
 
 const week = [3, 2, 4, 1, 6, 30, 8]; // Monday first
@@ -55,6 +55,16 @@ it('writes the change against the previous period', () => {
   expect(changePart(999, 1000)).toEqual({ text: '±0 % vs. previous' });
   expect(changePart(5, 0)).toBeNull();
   expect(changePart(5, undefined)).toBeNull();
+});
+
+it('writes a note about listens without a known length', () => {
+  expect(durationNote(50, 7200, 34)).toBe('34 listens without a known length');
+  expect(durationNote(50, 7200, 1)).toBe('1 listen without a known length');
+  expect(durationNote(5000, 7200, 2104)).toBe('2,104 listens without a known length');
+  expect(durationNote(3, 0, 3)).toBe('resolving the durations of these listens…');
+  expect(durationNote(50, 7200, 0)).toBeNull();
+  expect(durationNote(50, 7200, undefined)).toBeNull();
+  expect(durationNote(0, 0, 0)).toBeNull();
 });
 
 describe('busiestLabel', () => {

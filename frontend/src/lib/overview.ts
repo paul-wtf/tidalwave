@@ -47,6 +47,13 @@ export function metricText(metric: Metric, value: number): string {
   return metric === 'seconds' ? statement : `${statement} ${unit}`;
 }
 
+export function durationNote(listens: number, seconds: number, unknown = 0): string | null {
+  if (listens > 0 && seconds === 0) return 'resolving the durations of these listens…';
+  return unknown > 0
+    ? `${formatCount(unknown)} ${unknown === 1 ? 'listen' : 'listens'} without a known length`
+    : null;
+}
+
 export function changePart(current: number, previous: number | undefined): SentencePart | null {
   if (!previous) return null;
   const percent = Math.round(((current - previous) / previous) * 100);
