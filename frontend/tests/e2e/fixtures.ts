@@ -60,12 +60,22 @@ export const insights: Record<string, unknown> = {
       { artist: 'Godspeed You! Black Emperor', previous_listen: ago(230), gap_days: 219, listens: 3 }
     ]
   },
-  genres: { genres: [{ genre: 'post-rock', listens: 120, artists: 3 }], artists: 10, tagged_artists: 8 },
+  genres: (asked: URLSearchParams) => ({
+    genres: [{
+      genre: 'post-rock', listens: 120, artists: 3, ...(asked.get('sort') === 'time' && { seconds: 25200 })
+    }],
+    artists: 10,
+    tagged_artists: 8
+  }),
   decades: { decades: [{ decade: 1990, listens: 40 }, { decade: 2010, listens: 120 }], known: 160, unknown: 12 },
-  'taste-evolution': {
-    bucket: 'month',
-    genres: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: 'post-rock', values: [40, 80] }] },
-    decades: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: '2010s', values: [40, 80] }] }
+  'taste-evolution': (asked: URLSearchParams) => {
+    const bucket = asked.get('bucket');
+    const periods = bucket === 'year' ? ['2025-01-01', '2026-01-01'] : ['2026-09-01', '2026-10-01'];
+    return {
+      bucket,
+      genres: { periods, series: [{ name: 'post-rock', values: [40, 80] }] },
+      decades: { periods, series: [{ name: '2010s', values: [40, 80] }] }
+    };
   },
   habits: {
     session_count: 12,

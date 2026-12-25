@@ -264,13 +264,18 @@ test.describe('chapters of Insights', () => {
     await page.goto('/insights#taste');
     await expectChapterInView(page, 'Taste', DESKTOP);
     const position = () => page.evaluate(() => scrollY);
+    // Away from the chapter, or a second jump to it would go unseen.
+    await page.evaluate(() => scrollBy(0, 60));
     const before = await position();
-    for (const name of ['Time', 'Yearly']) {
-      const answered = page.waitForResponse(/sort=time|bucket=year/);
-      await page.getByRole('button', { name, exact: true }).click();
-      await answered;
-    }
-    await page.waitForTimeout(200);
+    const taste = page.getByRole('region', { name: 'Taste' });
+    const [time, yearly] = ['Time', 'Yearly'].map((name) => taste.getByRole('button', { name, exact: true }));
+    await time.click();
+    await expect(time).toHaveAttribute('aria-pressed', 'true');
+    await expect(taste.getByText('7h 0m')).toBeVisible();
+    expect(await position()).toBe(before);
+    await yearly.click();
+    await expect(yearly).toHaveClass(/active/);
+    await expect(taste.getByText('2025', { exact: true })).toBeAttached();
     expect(await position()).toBe(before);
   });
 
