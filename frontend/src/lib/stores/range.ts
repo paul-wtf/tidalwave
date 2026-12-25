@@ -7,7 +7,7 @@ import {
 import { dayCount, fullDate, resizeSpan, spanText } from '#lib/strip.ts';
 import { auth } from './auth';
 import { history } from './history';
-import { now } from './now';
+import { now, refreshNow } from './now';
 import { onChange } from './onChange';
 import type { PageQuery } from './sharedRange';
 
@@ -99,6 +99,9 @@ range.subscribe((value) => {
     return;
   }
 });
+
+// A new pick on a page left open must not count from the time the page was opened.
+range.subscribe(() => refreshNow());
 
 export function rangeLabel(sel: RangeSel): string {
   if (sel.kind === 'custom') return `${sel.from} – ${sel.to}`;

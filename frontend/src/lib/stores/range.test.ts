@@ -340,6 +340,26 @@ describe('rangeQuery', () => {
       stop();
     });
 
+    it('counts the last 24 hours from the moment they are picked on a page left open', () => {
+      range.set({ kind: 'rolling', key: '30d' });
+      const seen: (string | undefined)[] = [];
+      const stop = rangeQuery.subscribe((q) => seen.push(q.params.since));
+      vi.advanceTimersByTime(3 * HOUR);
+      range.set({ kind: 'rolling', key: '24h' });
+      expect(seen).toEqual([undefined, '2026-12-24T15:00:00.000Z']);
+      stop();
+    });
+
+    it('counts a range picked after midnight from the new day', () => {
+      range.set({ kind: 'rolling', key: '30d' });
+      const seen: (string | undefined)[] = [];
+      const stop = rangeQuery.subscribe((q) => seen.push(q.params.start));
+      vi.advanceTimersByTime(20 * HOUR);
+      range.set({ kind: 'rolling', key: '7d' });
+      expect(seen).toEqual(['2026-11-26', '2026-12-20']);
+      stop();
+    });
+
     it('ignores a refresh within 60 seconds', () => {
       range.set({ kind: 'rolling', key: '24h' });
       const { seen, stop } = changePage((q) => q.params.since);
