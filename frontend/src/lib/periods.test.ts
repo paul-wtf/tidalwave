@@ -100,7 +100,7 @@ describe('ridgeSpan', () => {
 });
 
 describe('ridgeSource', () => {
-  const src = (sel: RangeSel, now = XMAS) => ridgeSource(sel, 'UTC', now);
+  const src = (sel: RangeSel, now = XMAS) => ridgeSource(ridgeSpan(sel, 'UTC', now), 'day');
 
   it('draws one- and two-day ranges from the clock', () => {
     expect(src({ kind: 'rolling', key: '24h' })).toBe('clock');
@@ -110,13 +110,22 @@ describe('ridgeSource', () => {
     expect(src({ kind: 'rolling', key: '7d' })).toBe('buckets');
   });
 
-  it('draws all time from the buckets while the history is unknown', () => {
-    expect(src({ kind: 'rolling', key: 'all' })).toBe('buckets');
+  it('draws anything with fewer than three buckets from the clock', () => {
+    const tenDays = { from: '2026-12-16', to: '2026-12-25' };
+    expect(ridgeSource(tenDays, 'day')).toBe('buckets');
+    expect(ridgeSource(tenDays, 'week')).toBe('clock');
+    expect(ridgeSource({ from: '2026-12-13', to: '2026-12-21' }, 'week')).toBe('buckets');
+    expect(ridgeSource({ from: '2026-11-30', to: '2026-12-25' }, 'month')).toBe('clock');
+    expect(ridgeSource({ from: '2026-10-31', to: '2026-12-01' }, 'month')).toBe('buckets');
+  });
+
+  it('draws from the clock when no days are known', () => {
+    expect(ridgeSource(null, 'month')).toBe('clock');
   });
 
   it('measures a rolling range inside the history', () => {
     const history = { from: '2026-12-24', to: '2026-12-25' };
-    const young = (sel: RangeSel) => ridgeSource(sel, 'UTC', XMAS, history);
+    const young = (sel: RangeSel) => ridgeSource(ridgeSpan(sel, 'UTC', XMAS, history), 'day');
     expect(young({ kind: 'rolling', key: 'all' })).toBe('clock');
     expect(young({ kind: 'rolling', key: '30d' })).toBe('clock');
     expect(young({ kind: 'custom', from: '2026-12-01', to: '2026-12-03' })).toBe('buckets');

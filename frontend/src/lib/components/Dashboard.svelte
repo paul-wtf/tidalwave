@@ -81,8 +81,9 @@
 
   function loadPrevious(client: StatsApi, asked: Asked): Promise<Period[]> {
     const { sel, tz, now, query } = asked;
+    const span = ridgeSpan(sel, tz, now, boundsOf(asked));
     // The scope of a share may not contain them.
-    if (token != null || ridgeSource(sel, tz, now, boundsOf(asked)) === 'clock') return Promise.resolve([]);
+    if (token != null || ridgeSource(span, query.bucket) === 'clock') return Promise.resolve([]);
     return Promise.all((previousBounds(sel, tz, now) ?? []).map(async (params) => ({
       span: { from: params.start!, to: addDays(params.end!, -1) },
       points: await client.metricsOverTime(query.bucket, params).catch(() => [])
@@ -166,11 +167,8 @@
   const buckets = $derived.by((): Buckets | null => {
     if (!loaded) return null;
     const { sel, tz, now, query, points, previous } = loaded;
-    const bounds = boundsOf(loaded);
-    if (ridgeSource(sel, tz, now, bounds) === 'clock') return null;
-    const span = ridgeSpan(sel, tz, now, bounds) ?? hull(points);
-    // All time of an account without listens has no days to draw.
-    if (!span) return null;
+    const span = ridgeSpan(sel, tz, now, boundsOf(loaded)) ?? hull(points);
+    if (!span || ridgeSource(span, query.bucket) === 'clock') return null;
     return {
       unit: query.bucket,
       points: fillBuckets(points, query.bucket, span),

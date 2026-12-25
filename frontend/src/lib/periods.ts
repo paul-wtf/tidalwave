@@ -56,11 +56,9 @@ export function previousLabel(sel: RangeSel, tz: string, now: Date): string | un
   return span ? `previous ${dayCount(spanDays(span))}` : undefined;
 }
 
-export function ridgeSource(
-  sel: RangeSel, tz: string, now: Date, history?: Span
-): 'buckets' | 'clock' {
-  const span = ridgeSpan(sel, tz, now, history);
-  return span && spanDays(span) <= 2 ? 'clock' : 'buckets';
+/** Fewer than three buckets make no ridge. */
+export function ridgeSource(span: Span | null, bucket: Bucket): 'buckets' | 'clock' {
+  return span && bucketStarts(bucket, span).length >= 3 ? 'buckets' : 'clock';
 }
 
 function bucketStarts(bucket: Bucket, span: Span): string[] {

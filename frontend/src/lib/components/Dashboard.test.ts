@@ -570,6 +570,21 @@ describe('Dashboard', () => {
       expect(screen.getByText('busiest hour · 30 songs')).toBeInTheDocument();
     });
 
+    it('draws a year of a ten-day-old account from the clock, because it has two weeks', async () => {
+      range.set({ kind: 'rolling', key: '365d' });
+      const { one } = await show({ clock: HOURS, 'metrics-over-time': [day('2026-12-14', 20), day('2026-12-21', 22)] });
+      await history({ from: addDays(TODAY, -9), to: TODAY });
+      expect(vertices(one('path.front'))).toBe(24);
+      expect(screen.getByText('busiest hour · 30 songs')).toBeInTheDocument();
+    });
+
+    it('draws all time with two months and no history from the clock', async () => {
+      range.set({ kind: 'rolling', key: 'all' });
+      const { one } = await show({ clock: HOURS, 'metrics-over-time': [day('2026-11-01', 20), day('2026-12-01', 22)] });
+      expect(vertices(one('path.front'))).toBe(24);
+      expect(screen.getByText('busiest hour · 30 songs')).toBeInTheDocument();
+    });
+
     it('draws a two-day span of a share from the clock', async () => {
       sharedScope.set({ span: { from: '2026-09-01', to: '2026-09-30' }, tz: 'UTC' });
       sharedRange.set({ from: '2026-09-03', to: '2026-09-04' });
