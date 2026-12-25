@@ -63,10 +63,12 @@ const totals = {
 
 const HISTORY_DAYS = 400;
 
+/** Counted back from today and not from the calendar, so that the peak of a range stays in its place. */
 const listensOn = (day: string) => {
-  const n = diffDays('2020-01-01', day);
-  const weekend = [0, 6].includes(new Date(day).getUTCDay());
-  return Math.round(18 + 9 * Math.sin(n / 40) + ((n * 29) % 17) + (weekend ? 24 : 0));
+  const back = diffDays(day, dayAgo(0));
+  const n = 2550 - back;
+  const busy = [5, 6].includes(back % 7);
+  return Math.round(18 + 9 * Math.sin(n / 40) + ((n * 29) % 17) + (busy ? 24 : 0));
 };
 
 const BUCKET_START: Record<string, (day: string) => string> = {
