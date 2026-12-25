@@ -100,17 +100,14 @@
   const drawn = $derived(size !== 'title' && shape.series.length >= MIN_VALUES);
   const front = $derived(drawn ? ridgePoints(shape.series, shape.max, layout.front) : []);
   const back = $derived(
-    shape.behind
-      .filter((values) => values.length > 0)
-      .slice(0, layout.behind.length)
-      .map((values, i) => {
-        const spread = values.length === 1 ? [values[0], values[0]] : smooth(values, 2);
-        return ridgePoints(spread, shape.max, layout.behind[i]);
-      })
+    shape.behind.slice(0, layout.behind.length).map((values, i) => {
+      const spread = values.length === 1 ? [values[0], values[0]] : smooth(values, 2);
+      return ridgePoints(spread, Math.max(shape.max, ...spread), layout.behind[i]);
+    })
   );
 
   const behindNote = $derived.by(() => {
-    if (!drawn || stacked || !shape.behindLabel || !back.length) return null;
+    if (!drawn || stacked || !shape.behindLabel || !back[0]?.length) return null;
     const right = shape.flip === 'right';
     const end = right ? back[0][back[0].length - 1] : back[0][0];
     const y = end[1] - 9;
@@ -246,7 +243,7 @@
           <circle class="disc" cx={moon.x} cy={moon.y} r={moon.disc} />
         {/if}
         {#each back.map((points, i) => ({ points, i })).reverse() as { points, i } (i)}
-          <path class="behind" class:far={i > 0} d={ridgeArea(points, layout.height)} />
+          {#if points.length}<path class="behind" class:far={i > 0} d={ridgeArea(points, layout.height)} />{/if}
         {/each}
         <path class="ground" d={ridgeArea(front, layout.height)} />
         <path class="front" d={ridgeLine(front)} />
@@ -409,10 +406,10 @@
     text-underline-offset: 0.2em;
   }
   .page-head .up {
-    color: var(--green);
+    color: var(--success-text);
   }
   .page-head .down {
-    color: var(--red);
+    color: var(--error-text);
   }
   .more {
     margin-top: 12px;

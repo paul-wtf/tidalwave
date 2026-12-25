@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +28,9 @@ const xs = (path: Element | null) =>
 function movePointer(target: Element, clientX: number, clientY: number) {
   return fireEvent(target, new MouseEvent('pointermove', { bubbles: true, clientX, clientY }));
 }
+
+const top = (path: Element) =>
+  Math.min(...(path.getAttribute('d') ?? '').match(/,[\d.-]+/g)!.map((y) => parseFloat(y.slice(1))));
 
 function onPhone() {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 899px') }));
@@ -111,6 +115,21 @@ describe('PageHead', () => {
     }
   });
 
+  it.each([{ max: 9 }, { max: undefined }])('a higher period behind stays in its swing with max $max', ({ max }) => {
+    const { all } = draw({ ...HERO, max, behind: [TEN, TEN.map((v) => v * 10)] });
+    const [far, near] = all('path.behind').map(top);
+    expect(far).toBe(362 - 140);
+    expect(near).toBeGreaterThan(398 - 190);
+  });
+
+  it('a period behind without values keeps its place', () => {
+    const props = { ...HERO, series: [0, 0, 0, 9], behindLabel: 'previous 30 days' };
+    const { all } = draw({ ...props, behind: [[], [0, 0, 0, 9]] });
+    expect(all('path.behind')).toHaveLength(1);
+    expect(all('path.behind.far')).toHaveLength(1);
+    expect(screen.queryByText('previous 30 days')).toBeNull();
+  });
+
   it('the moon label stays inside at both ends', () => {
     const label = (index: number) => {
       const { one, unmount } = draw({ ...HERO, marker: { ...PEAK, index } });
@@ -192,6 +211,16 @@ describe('PageHead', () => {
     expect(one('.tip')).toBeNull();
   });
 
+  it('the tooltip stays inside at both ends', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200);
+    const { head, one } = draw({ ...HERO, tip: () => ({ label: 'Dec 1', value: '2 songs' }) });
+    const centre = () => parseFloat((one('.tip') as HTMLElement).style.left);
+    await movePointer(head, 0, 300);
+    expect(centre() - 100).toBe(8);
+    await movePointer(head, 1224, 300);
+    expect(centre() + 100).toBe(1224 - 8);
+  });
+
   it('shows no tooltip above the ridge or while loading', async () => {
     const tip = () => ({ label: 'Dec 1', value: '2 songs' });
     const { head, one, rerender } = draw({ ...HERO, tip });
@@ -247,5 +276,43 @@ describe('PageHead', () => {
       expect(308 - parseFloat(right) - parseFloat(maxWidth)).toBeGreaterThanOrEqual(0);
       expect(parseFloat(maxWidth)).toBeGreaterThan(110);
     });
+  });
+});
+
+describe('the colours of parts that rise or fall', () => {
+  const tokens = readFileSync('src/lib/theme/tokens.css', 'utf8');
+  const source = readFileSync('src/lib/components/PageHead.svelte', 'utf8');
+  const latteAt = tokens.indexOf(":root[data-theme='latte'] {");
+  const blocks = { mocha: tokens.slice(0, latteAt), latte: tokens.slice(latteAt) };
+
+  function hex(block: string, name: string): string {
+    const value = block.match(new RegExp(`\\s${name}: ([^;]+);`))![1];
+    return value.startsWith('var(') ? hex(block, value.slice(4, -1)) : value;
+  }
+  function luminance(colour: string): number {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(colour.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  function contrast(a: string, b: string): number {
+    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (light + 0.05) / (dark + 0.05);
+  }
+
+  it.each(['mocha', 'latte'] as const)('are readable on the head in %s', (name) => {
+    for (const tone of ['up', 'down']) {
+      const token = source.match(new RegExp(`\\.page-head \\.${tone} \\{\\s*color: var\\((--[\\w-]+)\\)`))![1];
+      for (const ground of ['--hero-top', '--hero-bottom']) {
+        const ratio = contrast(hex(blocks[name], token), hex(blocks[name], ground));
+        expect(ratio, `${tone} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('stay the same in Mocha', () => {
+    expect(hex(blocks.mocha, '--success-text')).toBe(hex(blocks.mocha, '--green'));
+    expect(hex(blocks.mocha, '--error-text')).toBe(hex(blocks.mocha, '--red'));
   });
 });
