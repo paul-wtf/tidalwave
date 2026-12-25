@@ -2,6 +2,7 @@
   import { formatCount } from '#lib/format.ts';
   import type { ListItem } from '#lib/listItems.ts';
   import Cover from './Cover.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   let { title, items, href, cover = 30 }:
     { title: string; items: ListItem[]; href?: string; cover?: number } = $props();
@@ -11,10 +12,7 @@
 </script>
 
 <section>
-  <div class="head">
-    <h2>{title}</h2>
-    {#if href}<a class="all" {href}>View all →</a>{/if}
-  </div>
+  <SectionHead {title} {href} />
   {#if items.length === 0}
     <p class="empty">No data yet.</p>
   {:else}
@@ -39,24 +37,6 @@
 <style>
   section {
     min-width: 0;
-  }
-  .head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 14px;
-  }
-  h2 {
-    min-width: 0;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
-  .all {
-    color: var(--text-dim);
-    font-size: 11px;
-    text-decoration: none;
-    white-space: nowrap;
   }
   ol {
     display: grid;

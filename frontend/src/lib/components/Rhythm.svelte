@@ -2,6 +2,7 @@
   import { hourText, quietStretch, WEEKDAYS } from '#lib/overview.ts';
   import { peakIndex } from '#lib/ridge.ts';
   import ListeningClock from './ListeningClock.svelte';
+  import SectionHead from './SectionHead.svelte';
   import WeekdayChart from './WeekdayChart.svelte';
 
   let { hours, days, tz = 'UTC' }: { hours: number[]; days: number[]; tz?: string | null } = $props();
@@ -12,7 +13,7 @@
 </script>
 
 <section>
-  <h2>Rhythm</h2>
+  <SectionHead title="Rhythm" />
   <div class="rhythm">
     <ListeningClock {hours} {tz} bare />
     <WeekdayChart {days} bare />
@@ -32,11 +33,6 @@
     /* size containment would otherwise make the section 0 px wide in an auto-sized column */
     contain-intrinsic-inline-size: 738px;
     min-width: 0;
-  }
-  h2 {
-    margin-bottom: 14px;
-    font-size: 19px;
-    letter-spacing: -0.02em;
   }
   .rhythm {
     display: grid;

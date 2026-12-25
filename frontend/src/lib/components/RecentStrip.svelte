@@ -3,6 +3,7 @@
   import { formatRelative } from '#lib/format.ts';
   import { trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   let { items, base = '', href, now = new Date() }:
     { items: RecentItem[]; base?: string; href?: string; now?: Date } = $props();
@@ -12,10 +13,7 @@
 
 {#if visible.length > 0}
   <section>
-    <div class="head">
-      <h2>Recent</h2>
-      {#if href}<a class="all" {href}>View all →</a>{/if}
-    </div>
+    <SectionHead title="Recent" {href} />
     <ul>
       {#each visible as item, i (item.id ?? `${i}`)}
         {@const ago = formatRelative(item.played_at, now)}
@@ -38,26 +36,6 @@
 <style>
   section {
     min-width: 0;
-  }
-  .head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 14px;
-  }
-  h2 {
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
-  .all {
-    color: var(--text-dim);
-    font-size: 11px;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .all:hover {
-    color: var(--accent-text);
   }
   ul {
     display: grid;
