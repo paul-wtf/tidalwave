@@ -25,7 +25,8 @@ export function recordsSentence(records: Records, base: string, today: string): 
   if (!busiest) return [{ text: 'Nothing played in this range.' }];
   const streak: SentencePart[] = longest && current
     ? [
-        { text: 'Longest streak ' },
+        // The API counts the current streak beyond the start of the range, the longest only inside it.
+        { text: current.days > longest.days ? 'Longest streak in this range ' : 'Longest streak ' },
         { text: counted(longest.days, 'day'), strong: true },
         { text: `, ${spanText({ from: longest.start, to: longest.end }, today)}. ` }
       ]

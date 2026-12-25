@@ -55,10 +55,24 @@ describe('recordsSentence', () => {
     const one = {
       ...records,
       longest_streak: { days: 1, start: '2026-03-02', end: '2026-03-02' },
+      current_streak: { days: 1, start: today },
       busiest_day: { date: '2026-03-02', listens: 1 }
     };
     expect(sentenceText(recordsSentence(one, '', today)))
       .toBe('Longest streak 1 day, Mar 2. Busiest day Mar 2 with 1 listen.');
+  });
+
+  it('names the range when the current streak is longer than the longest inside it', () => {
+    const week = {
+      ...records,
+      longest_streak: { days: 7, start: '2026-12-19', end: today },
+      current_streak: { days: 26, start: '2026-11-30' }
+    };
+    const parts = recordsSentence(week, '', today);
+    expect(sentenceText(parts)).toBe(
+      'Longest streak in this range 7 days, Dec 19 – Dec 25. Busiest day Aug 14 with 143 listens.'
+    );
+    expect(strong(parts)).toEqual(['7 days', '143 listens']);
   });
 
   it('does not repeat the longest streak when it is the statement', () => {
