@@ -359,6 +359,21 @@ describe('InsightsPage, loading', () => {
     expect(calls('metrics-over-time').map((u) => u.searchParams.get('bucket'))).toEqual(['month', 'day']);
   });
 
+  it('is not loading once the ridge has followed the bucket of the history', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    const { release, page } = serve({}, (u) => u.searchParams.get('bucket') === 'day');
+    const { container } = render(InsightsPage);
+    const head = () => container.querySelector('.page-head');
+    await waitFor(() => expect(head()).toHaveAttribute('aria-busy', 'false'));
+    await history({ from: '2026-11-01', to: TODAY });
+    expect(head()).toHaveAttribute('aria-busy', 'true');
+    await release();
+    await waitFor(() => expect(head()).toHaveAttribute('aria-busy', 'false'));
+    expect(container.querySelector('.ridge')).not.toHaveClass('loading');
+    expect(vertices(container.querySelector('path.front'))).toBe(55);
+    expect(page()).toHaveLength(10);
+  });
+
   it('drops the ridge of an earlier bucket that arrives last', async () => {
     range.set({ kind: 'rolling', key: 'all' });
     const { release, calls } = serve({}, (u) => u.searchParams.get('bucket') === 'month' && isRidge(u));
