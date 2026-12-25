@@ -1,5 +1,6 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { act, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { get } from 'svelte/store';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const goto = vi.fn();
@@ -7,7 +8,8 @@ vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 
 import CompareView from './CompareView.svelte';
 import { auth } from '#lib/stores/auth.ts';
-import { range } from '#lib/stores/range.ts';
+import { clearHistory, loadHistory } from '#lib/stores/history.ts';
+import { range, rangeQuery } from '#lib/stores/range.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
 import type { Comparison } from '#lib/api/client.ts';
 
@@ -30,6 +32,21 @@ describe('CompareView', () => {
     render(CompareView, { id: 3 });
     await screen.findByText('42%');
     expect(seen[0]).toMatch(/^GET \/comparisons\/3\?start=\d{4}-\d{2}-01&end=\d{4}-\d{2}-01/);
+  });
+
+  it('asks once when the history arrives and only changes the bucket', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    clearHistory();
+    const seen = stubFetch((_, url) =>
+      Response.json(url.startsWith('/stats/history') ? [{ period: '2026-12-01T00:00:00', count: 1 }] : data)
+    );
+    render(CompareView, { id: 3 });
+    await screen.findByText('42%');
+    expect(get(rangeQuery).bucket).toBe('month');
+    await act(() => loadHistory(undefined, { last: '2026-12-20' }));
+    expect(get(rangeQuery).bucket).toBe('day');
+    expect(seen.filter((call) => call.includes('/comparisons/'))).toEqual(['GET /comparisons/3']);
+    clearHistory();
   });
 
   it('shows the overlap and names how it is measured', async () => {

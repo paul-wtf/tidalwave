@@ -150,7 +150,7 @@
     <div class="side"><Rail {links} {data} {user} {token} /></div>
   {/if}
 
-  <main>{@render children?.()}</main>
+  <main inert={$sheetOpen}>{@render children?.()}</main>
 
   <div class="bottom">
     <TimeStrip

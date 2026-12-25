@@ -221,6 +221,32 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: 'Import', exact: true }).first()).toBeVisible();
   });
 
+  test('Tab never reaches the page behind the open sheet', async ({ page }) => {
+    await signedIn(page);
+    await withOverview(page);
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await page.getByRole('button', { name: 'Overview' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Navigation' });
+    await expect(sheet).toBeFocused();
+    const stops: string[] = [];
+    for (let i = 0; i < 40 && !stops.includes('strip'); i++) {
+      await page.keyboard.press('Tab');
+      stops.push(await page.evaluate(() => {
+        const at = document.activeElement!;
+        return at.closest('main') ? 'page' : at.closest('[role="dialog"]') ? 'sheet' : at.closest('.bottom') ? 'strip' : 'other';
+      }));
+    }
+    expect(stops).toContain('sheet');
+    expect(stops.at(-1)).toBe('strip');
+    expect(stops).not.toContain('page');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Overview' })).toBeFocused();
+    await page.keyboard.press('/');
+    await expect(page.getByRole('combobox', { name: 'Search' })).toBeFocused();
+  });
+
   test('the page behind the open sheet does not scroll', async ({ page }) => {
     await signedIn(page);
     await withOverview(page);
