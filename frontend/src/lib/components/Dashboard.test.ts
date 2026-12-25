@@ -750,7 +750,7 @@ describe('Dashboard', () => {
     });
   });
 
-  it('opens the stat card with the numbers of the range', async () => {
+  function drawnOnCard() {
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     const texts: string[] = [];
     const ctx = new Proxy({}, {
@@ -759,6 +759,21 @@ describe('Dashboard', () => {
       set: () => true
     });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    return texts;
+  }
+
+  it('gives the stat card the title of the numbers on it while another range loads', async () => {
+    const texts = drawnOnCard();
+    await show();
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    range.set(OCTOBER);
+    await userEvent.click(screen.getByRole('button', { name: 'Stat card' }));
+    expect(texts.slice(0, 4)).toEqual(['LISTENING SUMMARY', 'Last 30 days', 'LISTENS', '42']);
+    vi.restoreAllMocks();
+  });
+
+  it('opens the stat card with the numbers of the range', async () => {
+    const texts = drawnOnCard();
     await show({
       summary: { ...SUMMARY, distinct_tracks: 31 },
       'top-artists': [{ artist: 'Daft Punk', count: 10, image_url: null }]
