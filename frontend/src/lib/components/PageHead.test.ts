@@ -84,6 +84,17 @@ describe('PageHead', () => {
     expect(one('.meta')?.textContent).toBe('95 artists · 124 albums');
   });
 
+  it('marks parts that rise or fall', () => {
+    const { one } = draw({
+      sentence: [{ text: '+3', tone: 'up', strong: true }],
+      meta: [[{ text: '+7 %', tone: 'up' }, { text: ' vs. previous' }], [{ text: '−2 %', tone: 'down' }]]
+    });
+    expect(one('.sentence strong.up')).toHaveTextContent('+3');
+    expect(one('.meta .up')).toHaveTextContent(/^\+7 %$/);
+    expect(one('.meta .down')).toHaveTextContent(/^−2 %$/);
+    expect(one('.meta')?.textContent).toBe('+7 % vs. previous · −2 %');
+  });
+
   it('the hero draws the periods behind and the moon', () => {
     const { all } = draw({ ...HERO, behind: [TEN, TEN] });
     expect(all('path.behind')).toHaveLength(2);

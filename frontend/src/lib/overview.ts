@@ -5,7 +5,7 @@ import { peakIndex } from '#lib/ridge.ts';
 import { monthStart, weekStart } from '#lib/stores/range.ts';
 import { spanText } from '#lib/strip.ts';
 
-export type SentencePart = { text: string; strong?: boolean; href?: string };
+export type SentencePart = { text: string; strong?: boolean; href?: string; tone?: 'up' | 'down' };
 export type Metric = 'listens' | 'seconds' | 'artists';
 
 const WEEKDAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];

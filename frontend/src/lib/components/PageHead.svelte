@@ -184,7 +184,7 @@
 
 {#snippet parts(list: SentencePart[])}
   {#each list as part, i (i)}
-    {#if part.href}<a href={part.href}>{part.text}</a>{:else if part.strong}<strong>{part.text}</strong>{:else}{part.text}{/if}
+    {#if part.href}<a class={part.tone} href={part.href}>{part.text}</a>{:else if part.strong}<strong class={part.tone}>{part.text}</strong>{:else if part.tone}<span class={part.tone}>{part.text}</span>{:else}{part.text}{/if}
   {/each}
 {/snippet}
 
@@ -407,6 +407,12 @@
     color: var(--accent-text);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.2em;
+  }
+  .page-head .up {
+    color: var(--green);
+  }
+  .page-head .down {
+    color: var(--red);
   }
   .more {
     margin-top: 12px;
