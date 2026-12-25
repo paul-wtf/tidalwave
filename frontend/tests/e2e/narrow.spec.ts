@@ -47,6 +47,32 @@ for (const [width, beside] of [[1300, false], [1440, true]] as const) {
   });
 }
 
+test('the headline of Overview keeps clear of the moon and dims the line behind it', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await signedIn(page);
+  await page.goto('/');
+  for (const [range, flip] of [['30d', 'right'], ['90d', 'left']] as const) {
+    await page.getByRole('button', { name: range, exact: true }).click();
+    const head = page.locator('header.page-head');
+    await expect(head).toHaveAttribute('data-flip', flip);
+    await expect(head).toHaveAttribute('aria-busy', 'false');
+    const box = async (selector: string) => (await head.locator(selector).boundingBox())!;
+    const disc = await box('.disc');
+    for (const row of ['.number', '.sentence', '.meta']) {
+      const text = await box(row);
+      if (flip === 'right') expect(text.x).toBeGreaterThan(disc.x + disc.width);
+      else expect(text.x + text.width).toBeLessThan(disc.x);
+
+      const ridge = await box('.ridge');
+      const x = text.x + text.width / 2 - ridge.x;
+      const y = text.y + text.height / 2 - ridge.y;
+      const dimmed = await head.locator('mask g rect').evaluateAll((rects, at) =>
+        rects.some((r) => (r as SVGRectElement).isPointInFill(new DOMPoint(at.x, at.y))), { x, y });
+      expect(dimmed, row).toBe(true);
+    }
+  }
+});
+
 const PARTNER = 'abcdefghijklmno';
 const comparison = {
   id: 1, partner: PARTNER, created_at: '2026-10-01T00:00:00Z', overlap: 0.63,

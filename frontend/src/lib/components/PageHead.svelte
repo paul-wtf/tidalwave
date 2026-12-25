@@ -36,6 +36,7 @@
     children?: Snippet;
   } = $props();
 
+  const uid = $props.id();
   const FALLBACK_WIDTH = 1224;
   const MIN_VALUES = 3;
   const MOON = { halo: 54, disc: 22, lift: 70, gap: 38 };
@@ -50,6 +51,8 @@
   const LABEL_PX = 11;
   const BEHIND_LABEL_INSET = 14;
   const BEHIND_LABEL_TOP = 375;
+  /** The dimming reaches this far around the text, so that its soft edge lies outside. */
+  const DIM = { pad: 12, blur: 8 };
   /** Desktop: the band above belongs to the headline and the tools. */
   const HOVER_TOP = 150;
 
@@ -60,6 +63,8 @@
   let columnHeight = $state(0);
   let tipWidth = $state(0);
   let ridge: HTMLDivElement | undefined = $state();
+  let main: HTMLDivElement | undefined = $state();
+  let covered = $state.raw<{ x: number; y: number; width: number; height: number }[]>([]);
   let hovered = $state<number | null>(null);
   const width = $derived(measured || FALLBACK_WIDTH);
 
@@ -147,6 +152,40 @@
     };
   });
 
+  /** Where the text stands on the ridge, row by row. The rows are as wide as their text. */
+  $effect(() => {
+    if (!hero || stacked || !main || !ridge) {
+      covered = [];
+      return;
+    }
+    // These move the rows without changing the size of any.
+    void [shape.flip, width, columnHeight];
+    const [text, ground] = [main, ridge];
+    const rows = () => [...text.querySelectorAll('h1, .sentence, .meta, .more > *')];
+    const measure = () => {
+      const origin = ground.getBoundingClientRect();
+      covered = rows().map((row) => row.getBoundingClientRect()).filter((box) => box.width > 0).map((box) => ({
+        x: box.left - origin.left - DIM.pad,
+        y: box.top - origin.top - DIM.pad,
+        width: box.width + 2 * DIM.pad,
+        height: box.height + 2 * DIM.pad
+      }));
+    };
+    const sizes = new ResizeObserver(measure);
+    const watch = () => {
+      sizes.disconnect();
+      for (const row of rows()) sizes.observe(row);
+      measure();
+    };
+    const content = new MutationObserver(watch);
+    content.observe(text, { childList: true, subtree: true });
+    watch();
+    return () => {
+      sizes.disconnect();
+      content.disconnect();
+    };
+  });
+
   const hover = $derived.by(() => {
     if (!hero || !tip || loading || hovered === null || !front[hovered]) return null;
     const [x, y] = front[hovered];
@@ -203,13 +242,12 @@
   <div class="column" bind:clientHeight={columnHeight}>
     {#if image}<div class="image">{@render image()}</div>{/if}
     <p class="eyebrow">{eyebrow}</p>
-    <div class="main">
+    <div class="main" style:--free={moon && !stacked ? `${moon.free}px` : undefined} bind:this={main}>
       {#if statement !== undefined}
         <h1
           class="statement"
           style:--glyphs={statement.length}
           style:--unit-glyphs={unit ? unit.length + 1 : 0}
-          style:--free={moon && !stacked ? `${moon.free}px` : undefined}
         >
           <span class="number">{statement}</span>{#if unit}<span class="unit">{` ${unit}`}</span>{/if}
         </h1>
@@ -238,6 +276,17 @@
         preserveAspectRatio="none"
         aria-hidden="true"
       >
+        {#if covered.length}
+          <filter id="{uid}-soft" filterUnits="userSpaceOnUse" x="0" y="0" {width} height={layout.height}>
+            <feGaussianBlur stdDeviation={DIM.blur} />
+          </filter>
+          <mask id="{uid}-text" maskUnits="userSpaceOnUse" x="0" y="0" {width} height={layout.height}>
+            <rect {width} height={layout.height} fill="white" />
+            <g opacity="0.75" filter="url(#{uid}-soft)">
+              {#each covered as box, i (i)}<rect {...box} />{/each}
+            </g>
+          </mask>
+        {/if}
         {#if moon}
           <circle class="halo" cx={moon.x} cy={moon.y} r={moon.halo} />
           <circle class="disc" cx={moon.x} cy={moon.y} r={moon.disc} />
@@ -246,7 +295,7 @@
           {#if points.length}<path class="behind" class:far={i > 0} d={ridgeArea(points, layout.height)} />{/if}
         {/each}
         <path class="ground" d={ridgeArea(front, layout.height)} />
-        <path class="front" d={ridgeLine(front)} />
+        <path class="front" d={ridgeLine(front)} mask={covered.length ? `url(#${uid}-text)` : undefined} />
         {#if behindNote}
           <text class="behind-label" x={behindNote.x} y={behindNote.y} text-anchor={behindNote.right ? 'end' : 'start'}>{shape.behindLabel}</text>
         {/if}
@@ -314,8 +363,17 @@
   }
   /* The type sizes below are shares of this width (cqw). */
   .main {
+    /* --free ends at the moon; narrower than 320 px the text rather runs behind it. */
+    --text-room: min(100%, max(320px, var(--free, 100%)));
     grid-area: main;
     container-type: inline-size;
+  }
+  /* As wide as the text, because the line of the ridge is dimmed behind these boxes. */
+  h1,
+  .sentence,
+  .meta,
+  .more > :global(*) {
+    width: fit-content;
   }
   .aside {
     grid-area: aside;
@@ -375,7 +433,7 @@
   }
 
   .sentence {
-    max-width: 640px;
+    max-width: min(640px, var(--text-room));
     margin: 6px 0 0;
     color: var(--text);
     font-size: 21px;
@@ -389,7 +447,7 @@
     font-weight: inherit;
   }
   .meta {
-    max-width: 640px;
+    max-width: min(640px, var(--text-room));
     margin: 8px 0 0;
     color: var(--text-muted);
     font-size: 13.5px;
@@ -413,6 +471,9 @@
   }
   .more {
     margin-top: 12px;
+  }
+  .more > :global(*) {
+    max-width: var(--text-room);
   }
 
   .ridge {
@@ -512,7 +573,8 @@
       align-items: flex-start;
       margin: 0 24px 0 0;
     }
-    [data-size='hero'][data-flip='right'] :is(.sentence, .meta) {
+    [data-size='hero'][data-flip='right'] :is(h1, .sentence, .meta),
+    [data-size='hero'][data-flip='right'] .more > :global(*) {
       margin-left: auto;
     }
   }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, screen } from '@testing-library/svelte';
-import type { ComponentProps } from 'svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { createRawSnippet, tick, type ComponentProps } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { theme } from '#lib/stores/theme.ts';
 import PageHead from './PageHead.svelte';
@@ -151,10 +151,10 @@ describe('PageHead', () => {
     expect((one('.moon-label') as HTMLElement).style.right).toBe('718px');
   });
 
-  it('the number ends before the moon, whatever side it is on', () => {
+  it('the text ends before the moon, whatever side it is on', () => {
     const free = (props: Partial<Props>) => {
       const { one, unmount } = draw({ ...HERO, ...props });
-      const px = parseFloat((one('h1') as HTMLElement).style.getPropertyValue('--free'));
+      const px = parseFloat((one('.main') as HTMLElement).style.getPropertyValue('--free'));
       unmount();
       return px;
     };
@@ -198,6 +198,66 @@ describe('PageHead', () => {
     await rerender({ loading: false, series: [9, 1, 1, 2], flip: 'right' });
     expect(one('path.front')).not.toHaveAttribute('d', before);
     expect(one('header')).toHaveAttribute('data-flip', 'right');
+  });
+
+  describe('the line behind the text', () => {
+    const TEXT: Partial<Props> = {
+      ...HERO, sentence: [{ text: 'Mostly Saturdays.' }], meta: [[{ text: '95 artists' }]],
+      children: createRawSnippet(() => ({ render: () => '<p class="note">12 listens</p>' }))
+    };
+    const boxes: Record<string, [number, number, number, number]> = {
+      ridge: [200, 10, 1224, 452], statement: [244, 60, 400, 128], sentence: [244, 190, 500, 27],
+      meta: [244, 225, 300, 20], note: [244, 260, 250, 18]
+    };
+    const place = () =>
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const name = Object.keys(boxes).find((c) => this.classList.contains(c));
+        return new DOMRect(...(name ? boxes[name] : [0, 0, 0, 0] as const));
+      });
+    const covered = (mask: Element) => [...mask.querySelectorAll('g rect')].map((r) =>
+      ['x', 'y', 'width', 'height'].map((name) => Number(r.getAttribute(name))));
+
+    it('is dimmed where the text stands, and only the line', async () => {
+      place();
+      const { one, all } = draw(TEXT);
+      await tick();
+      const mask = one('mask')!;
+      expect(one('path.front')).toHaveAttribute('mask', `url(#${mask.id})`);
+      expect(all('[mask]')).toHaveLength(1);
+      const rows = covered(mask);
+      expect(rows).toHaveLength(4);
+      ['statement', 'sentence', 'meta', 'note'].forEach((name, i) => {
+        const [left, y, width, height] = boxes[name];
+        const [rx, ry, rw, rh] = rows[i];
+        expect(rx).toBeLessThan(left - 200);
+        expect(ry).toBeLessThan(y - 10);
+        expect(rx + rw).toBeGreaterThan(left - 200 + width);
+        expect(ry + rh).toBeGreaterThan(y - 10 + height);
+      });
+    });
+
+    it('is measured again when a row goes', async () => {
+      place();
+      const { one, rerender } = draw(TEXT);
+      await rerender({ meta: [] });
+      await waitFor(() => expect(covered(one('mask')!)).toHaveLength(3));
+    });
+
+    it('has a mask of its own in each head', async () => {
+      place();
+      const ids = [draw(TEXT), draw(TEXT)].map(({ one }) => one('mask')?.id);
+      expect(ids[0]).toBeTruthy();
+      expect(ids[0]).not.toBe(ids[1]);
+    });
+
+    it('is whole on a phone, where the text stands above the ridge', async () => {
+      onPhone();
+      place();
+      const { one } = draw(TEXT);
+      await tick();
+      expect(one('mask')).toBeNull();
+      expect(one('path.front')).not.toHaveAttribute('mask');
+    });
   });
 
   it('accent overrides the accent colour, also for text', () => {
