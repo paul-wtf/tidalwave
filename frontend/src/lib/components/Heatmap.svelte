@@ -3,6 +3,7 @@
   import type { Span } from '#lib/days.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
   import { historyHref } from '#lib/links.ts';
+  import TipHead from './TipHead.svelte';
 
   let { heatmap, base = '', selection = null }:
     { heatmap: Heatmap; base?: string; selection?: Span | null } = $props();
@@ -52,13 +53,11 @@
 </script>
 
 <section>
-  <div class="head">
-    <div>
-      <h3>Listening heatmap</h3>
-      {#if selection}<small>bright cells lie inside the selected range</small>{/if}
-    </div>
-    {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
-  </div>
+  <TipHead
+    title="Listening heatmap"
+    note={selection ? 'bright cells lie inside the selected range' : undefined}
+    tip={activeTip}
+  />
   <div class="scroll" role="group" aria-label="Heatmap days" onpointerleave={() => (activeTip = null)}>
     <svg
       role="img"
@@ -97,31 +96,6 @@
 </section>
 
 <style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 14px;
-  }
-  h3 {
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
-  small {
-    display: block;
-    font-size: 11px;
-    color: var(--text-dim);
-  }
-  .tip {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--accent-text);
-    background: var(--surface0);
-    padding: 0.15rem 0.5rem;
-    border-radius: var(--r-xs);
-  }
   .scroll {
     overflow-x: auto;
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatCount, weekdayName } from '#lib/format.ts';
+  import TipHead from './TipHead.svelte';
 
   let { grid, tz = 'UTC' }: { grid: number[][]; tz?: string | null } = $props();
 
@@ -25,10 +26,7 @@
 </script>
 
 <section>
-  <div class="head">
-    <h3>By weekday and hour ({tz ?? 'local time'})</h3>
-    {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
-  </div>
+  <TipHead title="By weekday and hour ({tz ?? 'local time'})" tip={activeTip} />
   <div
     class="grid"
     role="img"
@@ -60,26 +58,6 @@
 </section>
 
 <style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 14px;
-  }
-  h3 {
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
-  .tip {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--accent-text);
-    background: var(--surface0);
-    padding: 0.15rem 0.5rem;
-    border-radius: var(--r-xs);
-  }
   .grid {
     display: grid;
     grid-template-columns: auto repeat(24, minmax(0, 1fr));

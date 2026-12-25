@@ -48,6 +48,39 @@ test('long names and many months do not widen Insights at 320 px', async ({ page
   expect(sideways).toBe(0);
 });
 
+for (const width of [320, 390, 1280]) {
+  test(`the tips of the heatmap and the hour grid move nothing at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    const heatmap = page.getByRole('group', { name: 'Heatmap days' });
+    const hours = page.getByRole('img', { name: 'Listens by weekday and hour of day' });
+    for (const [grid, cell] of [[heatmap, 'a'], [hours, 'button']] as const) {
+      const measure = () => grid.evaluate((el) => {
+        const section = el.closest('section')!.getBoundingClientRect();
+        return { grid: el.getBoundingClientRect().top - section.top, section: section.height };
+      });
+      const before = await measure();
+      for (const show of ['hover', 'focus'] as const) {
+        await grid.locator(cell).first()[show]();
+        const section = page.locator('section').filter({ has: grid }).last();
+        const tip = section.getByRole('status');
+        await expect(tip).toBeVisible();
+        expect(await measure()).toEqual(before);
+        const box = (await tip.boundingBox())!;
+        for (const text of await section.locator('h3, small').all()) {
+          const other = (await text.boundingBox())!;
+          expect(box.y >= other.y + other.height || box.x >= other.x + other.width).toBe(true);
+        }
+        await grid.locator(cell).first().blur();
+        await page.mouse.move(0, 0);
+        await expect(tip).toBeHidden();
+      }
+    }
+  });
+}
+
 test('Overview does not scroll sideways at 320 and 390 px', async ({ page }) => {
   await signedIn(page);
   for (const width of [320, 390]) {
