@@ -67,8 +67,16 @@ func NaiveISO(t time.Time) string {
 }
 
 func LocalMidnight(day time.Time, tz string) time.Time {
-	loc := loadLocation(tz)
-	return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc).UTC()
+	return startOfDay(day.Year(), day.Month(), day.Day(), loadLocation(tz))
+}
+
+func startOfDay(year int, month time.Month, day int, loc *time.Location) time.Time {
+	start := time.Date(year, month, day, 0, 0, 0, 0, loc)
+	// Where the clocks skip midnight, time.Date may return a time on the evening before.
+	if start.Hour() >= 12 {
+		_, start = start.ZoneBounds()
+	}
+	return start.UTC()
 }
 
 func ResolveRange(tz string, since, until, start, end *time.Time) (*time.Time, *time.Time, error) {
@@ -123,8 +131,14 @@ func shiftBack(moment time.Time, tz string, unit string) time.Time {
 	y, m, d := local.Date()
 	hh, mm, ss := local.Clock()
 	ns := local.Nanosecond()
+	shifted := func(year int, month time.Month, day int) time.Time {
+		if moment.Equal(startOfDay(y, m, d, loc)) {
+			return startOfDay(year, month, day, loc)
+		}
+		return time.Date(year, month, day, hh, mm, ss, ns, loc).UTC()
+	}
 	if unit == "week" {
-		return time.Date(y, m, d-7, hh, mm, ss, ns, loc).UTC()
+		return shifted(y, m, d-7)
 	}
 	months := 1
 	if unit == "year" {
@@ -141,7 +155,7 @@ func shiftBack(moment time.Time, tz string, unit string) time.Time {
 	if maxDay := daysInMonth(year, month); d > maxDay {
 		d = maxDay
 	}
-	return time.Date(year, month, d, hh, mm, ss, ns, loc).UTC()
+	return shifted(year, month, d)
 }
 
 func PreviousRange(tz string, since time.Time, until *time.Time, calendar string, now time.Time) (time.Time, time.Time) {
@@ -166,19 +180,17 @@ func MovingRangeStart(key, tz string, now time.Time) time.Time {
 	loc := loadLocation(tz)
 	today := now.In(loc)
 	if days, ok := rollingDays[key]; ok {
-		return time.Date(today.Year(), today.Month(), today.Day()-(days-1), 0, 0, 0, 0, loc).UTC()
+		return startOfDay(today.Year(), today.Month(), today.Day()-(days-1), loc)
 	}
-	var start time.Time
 	switch key {
 	case "this_week":
 		offset := (int(today.Weekday()) + 6) % 7
-		start = time.Date(today.Year(), today.Month(), today.Day()-offset, 0, 0, 0, 0, loc)
+		return startOfDay(today.Year(), today.Month(), today.Day()-offset, loc)
 	case "this_month":
-		start = time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, loc)
+		return startOfDay(today.Year(), today.Month(), 1, loc)
 	default:
-		start = time.Date(today.Year(), time.January, 1, 0, 0, 0, 0, loc)
+		return startOfDay(today.Year(), time.January, 1, loc)
 	}
-	return start.UTC()
 }
 
 func LastFullWeek(tz string, now time.Time) (time.Time, time.Time) {
