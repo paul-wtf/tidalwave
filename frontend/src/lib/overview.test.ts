@@ -48,11 +48,11 @@ it('splits a total into the number and its unit', () => {
   expect(headline('seconds', 7200)).toEqual({ statement: '2h 0m', unit: 'listened' });
 });
 
-it('writes the change against the previous period', () => {
-  expect(changePart(110, 100)).toEqual({ text: '+10 % vs. previous', tone: 'up' });
-  expect(changePart(90, 100)).toEqual({ text: '\u221210 % vs. previous', tone: 'down' });
-  expect(changePart(1001, 1000)).toEqual({ text: '±0 % vs. previous' });
-  expect(changePart(999, 1000)).toEqual({ text: '±0 % vs. previous' });
+it('writes the change against the previous period, in one piece', () => {
+  expect(changePart(110, 100)).toEqual({ text: '+10\u00a0%\u00a0vs.\u00a0previous', tone: 'up' });
+  expect(changePart(90, 100)).toEqual({ text: '\u221210\u00a0%\u00a0vs.\u00a0previous', tone: 'down' });
+  expect(changePart(1001, 1000)).toEqual({ text: '±0\u00a0%\u00a0vs.\u00a0previous' });
+  expect(changePart(999, 1000)).toEqual({ text: '±0\u00a0%\u00a0vs.\u00a0previous' });
   expect(changePart(5, 0)).toBeNull();
   expect(changePart(5, undefined)).toBeNull();
 });

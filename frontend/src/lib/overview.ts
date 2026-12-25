@@ -57,10 +57,11 @@ export function durationNote(listens: number, seconds: number, unknown = 0): str
 export function changePart(current: number, previous: number | undefined): SentencePart | null {
   if (!previous) return null;
   const percent = Math.round(((current - previous) / previous) * 100);
-  if (percent === 0) return { text: '±0 % vs. previous' };
+  const against = '\u00a0%\u00a0vs.\u00a0previous';
+  if (percent === 0) return { text: `±0${against}` };
   return percent > 0
-    ? { text: `+${percent} % vs. previous`, tone: 'up' }
-    : { text: `−${-percent} % vs. previous`, tone: 'down' };
+    ? { text: `+${percent}${against}`, tone: 'up' }
+    : { text: `−${-percent}${against}`, tone: 'down' };
 }
 
 function bucketText(period: string, bucket: Bucket | 'hour', today?: string): string {
