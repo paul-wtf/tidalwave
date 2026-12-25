@@ -197,6 +197,29 @@ describe('Dashboard across a range change', () => {
     expect(screen.getByText('Tue, Oct 20')).toBeInTheDocument();
   });
 
+  it('names the range of the numbers on screen while another one loads', async () => {
+    const { release } = stubDeferredFetch(answer, () => true);
+    const publish = (span: Span) => act(() => selectedSpan.set({ span, today: TODAY }));
+    const known = { from: '2026-03-05', to: TODAY };
+    await history(known);
+    range.set({ kind: 'rolling', key: '365d' });
+    const { container } = render(Dashboard);
+    const dates = () => container.querySelector('.eyebrow')!.textContent;
+    await publish(known);
+    expect(dates()).toBe('overview · mar 5 – dec 25');
+    release();
+    await screen.findByText('222');
+
+    range.set(OCTOBER);
+    await publish({ from: OCTOBER.from, to: OCTOBER.to });
+    await settle();
+    expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'true');
+    expect(dates()).toBe('overview · mar 5 – dec 25');
+    release();
+    await waitFor(() => expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'false'));
+    expect(dates()).toBe('overview · oct 1 – oct 31');
+  });
+
   it('changes number and moon together when the metric changes while loading', async () => {
     const { release } = stubDeferredFetch(
       (u) => (u.pathname === '/stats/metrics-over-time' ? [day('2026-09-10', 5)] : answer(u)),

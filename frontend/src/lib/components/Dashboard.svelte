@@ -10,7 +10,9 @@
   import { auth } from '#lib/stores/auth.ts';
   import { history } from '#lib/stores/history.ts';
   import { now, ticking } from '#lib/stores/now.ts';
-  import { range, rangeLabel, rangeQuery, type RangeSel } from '#lib/stores/range.ts';
+  import {
+    range, rangeLabel, rangeQuery, selectionSpan, type RangeSel
+  } from '#lib/stores/range.ts';
   import { sharedQuery, sharedRange, sharedScope, type PageQuery } from '#lib/stores/sharedRange.ts';
   import { selectedSpan } from '#lib/stores/shell.ts';
   import { formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
@@ -78,6 +80,13 @@
     if ($history.state !== 'ready') return undefined;
     return { from: $history.span.from, to: localDate(asked.now, asked.tz) };
   }
+
+  /** The days of the numbers on screen; the strip already shows the new ones while they load. */
+  const shownSpan = $derived.by(() => {
+    if (!loaded || !loading) return $selectedSpan?.span ?? null;
+    const bounds = boundsOf(loaded);
+    return bounds ? selectionSpan(loaded.sel, loaded.tz, loaded.now, bounds) : null;
+  });
 
   function loadPrevious(client: StatsApi, asked: Asked): Promise<Period[]> {
     const { sel, tz, now, query } = asked;
@@ -246,7 +255,7 @@
 {:else}
   <PageHead
     size="hero"
-    eyebrow={eyebrow('overview', $selectedSpan?.span ?? null, today)}
+    eyebrow={eyebrow('overview', shownSpan, today)}
     {...head}
     {...ridge}
     {loading}
