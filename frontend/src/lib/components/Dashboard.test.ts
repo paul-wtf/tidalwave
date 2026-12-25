@@ -125,6 +125,19 @@ describe('Dashboard across a range change', () => {
     await waitFor(() => expect(screen.queryByText(/of these listens/)).toBeNull());
   });
 
+  it('shows a good range after a failed one', async () => {
+    const failing = (u: URL) => u.searchParams.get('start') === '2026-10-01';
+    stubDeferredFetch((u) => (failing(u) ? undefined : answer(u)), () => false);
+    render(Dashboard);
+    await screen.findByText('111');
+    range.set(OCTOBER);
+    await screen.findByText('Could not load your stats. Please try again.');
+    range.set({ kind: 'custom', from: '2026-11-01', to: '2026-11-30' });
+    expect(await screen.findByText('222')).toBeInTheDocument();
+    expect(screen.queryByText('Could not load your stats. Please try again.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'New' })).toBeInTheDocument();
+  });
+
   it('asks once, with the bucket of the new range', async () => {
     range.set({ kind: 'custom', from: '2025-09-01', to: '2026-08-31' });
     stubDeferredFetch(answer, () => false);
@@ -570,6 +583,29 @@ describe('Dashboard', () => {
       expect(vertices(one('path.front'))).toBe(30);
     });
 
+    it('keeps the old days until the data of a moved scope is there', async () => {
+      sharedScope.set(scope);
+      const { release } = stubDeferredFetch(
+        (u) => ({
+          '/shared/tok/summary': SUMMARY, '/shared/tok/metrics-over-time': [day('2026-09-10', 4)],
+          '/shared/tok/clock': NO_HOURS, '/shared/tok/weekday': NO_DAYS
+        })[u.pathname] ?? (/top-|recent/.test(u.pathname) ? [] : undefined),
+        () => true
+      );
+      const { container } = render(Dashboard, { props: { token: 'tok' } });
+      const days = () => vertices(container.querySelector('path.front'));
+      await settle();
+      release();
+      await waitFor(() => expect(days()).toBe(30));
+      await act(() => moveScope({ span: { from: '2026-09-01', to: '2026-10-01' }, tz: 'UTC' }));
+      await settle();
+      expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'true');
+      expect(days()).toBe(30);
+      release();
+      await waitFor(() => expect(days()).toBe(31));
+      expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'false');
+    });
+
     it('never shows the numbers of one share under another', async () => {
       const { release } = stubDeferredFetch(
         (u) => {
@@ -654,6 +690,12 @@ describe('Dashboard', () => {
   it('says how many listens in range have no known length', async () => {
     await show({ summary: { ...SUMMARY, unknown_duration_listens: 12 } });
     expect(screen.getByText('12 listens without a known length')).toBeInTheDocument();
+  });
+
+  it('leads from the recent listens to the history', async () => {
+    await show({ recent: [{ id: 1, track: 'Nightcall', artist: 'Kavinsky', album: null, played_at: NOW.toISOString() }] });
+    const head = screen.getByRole('heading', { level: 2, name: 'Recent' }).parentElement!;
+    expect(within(head).getByRole('link')).toHaveAttribute('href', '/history');
   });
 
   it("labels the clock with the user's timezone, and with local time in share mode", async () => {
