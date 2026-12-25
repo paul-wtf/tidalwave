@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
 import { range } from '#lib/stores/range.ts';
+import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import ArtistRace from './ArtistRace.svelte';
 
 const race = {
@@ -23,6 +24,18 @@ describe('ArtistRace', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    sharedRange.set(null);
+    sharedScope.set(null);
+  });
+
+  it('a shared view sends the narrowed range', async () => {
+    sharedScope.set({ span: { from: '2026-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    sharedRange.set({ from: '2026-11-01', to: '2026-11-30' });
+    const { calls } = mockApi({ '/shared/t/artist-race': race });
+    render(ArtistRace, { token: 't' });
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toContain('start=2026-11-01');
+    expect(calls[0]).toContain('end=2026-12-01');
   });
 
   it('opens on the final standings with the last date', async () => {
@@ -120,11 +133,12 @@ describe('ArtistRace', () => {
     await waitFor(() => expect(screen.getByText('Nov 2026')).toBeInTheDocument());
   });
 
-  it('lets the server pick the bucket in a share and links inside it', async () => {
+  it('asks a share for its own bucket and links inside it', async () => {
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' });
     const { calls } = mockApi({ '/shared/tok/artist-race': race });
     render(ArtistRace, { token: 'tok' });
     await waitFor(() => expect(screen.getByText('Late')).toBeInTheDocument());
-    expect(calls).toEqual(['/shared/tok/artist-race']);
+    expect(calls).toEqual(['/shared/tok/artist-race?bucket=month']);
     expect(screen.getByRole('link', { name: 'Late' })).toHaveAttribute('href', '/s/tok/artist?artist=Late');
   });
 

@@ -31,8 +31,6 @@ function narrowedParams(r: SharedRange | null): StatsParams | undefined {
   return r ? { start: r.from, end: addDays(r.to, 1) } : undefined;
 }
 
-export const sharedRangeParams = derived(sharedRange, narrowedParams);
-
 export const sharedQuery = onChange(
   derived([sharedRange, sharedScope], ([$range, $scope]) => {
     const span = $range ?? $scope?.span;

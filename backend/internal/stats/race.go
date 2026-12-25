@@ -8,7 +8,7 @@ import (
 	"github.com/paul-wtf/tidalwave/backend/internal/db"
 )
 
-// Matches the frontend trend chart rule: days up to ~1 quarter, months beyond.
+// The longest quarter.
 const dayBucketSpan = 92 * 24 * time.Hour
 
 type RaceArtist struct {

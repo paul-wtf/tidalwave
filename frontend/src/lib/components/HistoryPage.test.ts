@@ -1,12 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://localhost/history') }));
 vi.mock('$app/state', () => ({ page: pageState }));
 
 import HistoryPage from './HistoryPage.svelte';
 import { auth } from '#lib/stores/auth.ts';
+import { range } from '#lib/stores/range.ts';
+import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
 
 const row = (id: number, played_at: string, overrides: Record<string, unknown> = {}) => ({
@@ -33,6 +36,10 @@ describe('HistoryPage', () => {
       },
       loading: false
     });
+  });
+  afterEach(() => {
+    sharedRange.set(null);
+    sharedScope.set(null);
   });
 
   it('groups listens into sessions and highlights a targeted session from URL params', async () => {
@@ -75,6 +82,76 @@ describe('HistoryPage', () => {
     await screen.findByText('Older Track');
     expect(seen.some((u) => u.includes('before_id=51') && u.includes('before_played_at='))).toBe(true);
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  const page50 = (first: string) =>
+    Array.from({ length: 50 }, (_, i) =>
+      row(100 - i, new Date(Date.UTC(2026, 8, 30, 12, 0) - i * 60_000).toISOString(),
+        i === 0 ? { track: first } : {})
+    );
+  const isSeptember = (u: URL) => u.searchParams.get('start') === '2026-09-01';
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const toOctober = () => range.set({ kind: 'custom', from: '2026-10-01', to: '2026-10-31' });
+
+  it('drops a further page of a range it has left and starts paging anew', async () => {
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-09-30' });
+    const { release } = stubDeferredFetch(
+      (u) => {
+        if (u.searchParams.has('before_id')) {
+          return [row(1, '2026-09-01T10:00:00Z', { track: 'Older Track' })];
+        }
+        return page50(isSeptember(u) ? 'September Song' : 'October Song');
+      },
+      (u) => u.searchParams.has('before_id')
+    );
+    render(HistoryPage);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    toOctober();
+    await screen.findByText('October Song');
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeEnabled();
+    release();
+    await settle();
+    expect(screen.queryByText('Older Track')).toBeNull();
+  });
+
+  it('offers no further page until the new range has answered', async () => {
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-09-30' });
+    stubDeferredFetch(
+      (u) => page50(isSeptember(u) ? 'September Song' : 'October Song'),
+      (u) => !isSeptember(u)
+    );
+    render(HistoryPage);
+    await screen.findByRole('button', { name: 'Load more' });
+    toOctober();
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('says so when a load is refused although the sign-in holds', async () => {
+    stubFetch((_, url) =>
+      url === '/auth/me'
+        ? Response.json({ username: 'paul', is_admin: false, timezone: 'UTC' })
+        : new Response(null, { status: 401 })
+    );
+    render(HistoryPage);
+    expect(await screen.findByText('Could not load your listening history. Please try again.'))
+      .toBeInTheDocument();
+  });
+
+  it('follows the narrowed range of a share and asks nothing new when its scope arrives', async () => {
+    const seen = stubFetch((_, url) =>
+      url.startsWith('/shared/TOK/recent') ? Response.json([row(1, '2026-11-05T10:00:00Z')]) : undefined
+    );
+    render(HistoryPage, { token: 'TOK' });
+    await screen.findByText('Track 1');
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    await settle();
+    expect(seen).toEqual(['GET /shared/TOK/recent?limit=50']);
+    sharedRange.set({ from: '2026-11-01', to: '2026-11-30' });
+    await waitFor(() =>
+      expect(seen.at(-1)).toBe('GET /shared/TOK/recent?limit=50&start=2026-11-01&end=2026-12-01')
+    );
+    expect(seen).toHaveLength(2);
   });
 
   it('filters by source and search query and works in shared mode', async () => {

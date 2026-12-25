@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
 import { range } from '#lib/stores/range.ts';
+import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import InsightsPage from './InsightsPage.svelte';
 
 const routes = (prefix: string) => ({
@@ -45,6 +46,10 @@ const headings = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h
 
 describe('InsightsPage', () => {
   beforeEach(() => range.set({ kind: 'rolling', key: '30d' }));
+  afterEach(() => {
+    sharedRange.set(null);
+    sharedScope.set(null);
+  });
 
   it('shows the sections in order', async () => {
     mockApi(routes('/stats'));
@@ -98,6 +103,22 @@ describe('InsightsPage', () => {
     ]);
     expect(screen.queryByRole('heading', { name: 'Milestones' })).toBeNull();
     expect(screen.getByRole('link', { name: 'synthwave' })).toHaveAttribute('href', '/s/tok/genre?genre=synthwave');
+  });
+
+  it('follows the narrowed range of a share and asks nothing new when its scope arrives', async () => {
+    const { calls } = mockApi(routes('/shared/tok'));
+    render(InsightsPage, { token: 'tok' });
+    await waitFor(() => expect(calls).toHaveLength(10));
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls).toHaveLength(10);
+    calls.length = 0;
+    sharedRange.set({ from: '2026-11-01', to: '2026-11-30' });
+    await waitFor(() => expect(calls).toHaveLength(10));
+    expect(calls.filter((c) => !c.includes('start=2026-11-01&end=2026-12-01'))).toEqual(
+      ['/shared/tok/on-this-day']
+    );
+    expect(calls).toContain('/shared/tok/taste-evolution?bucket=month&start=2026-11-01&end=2026-12-01');
   });
 
   it('shows an error message when a request fails', async () => {

@@ -2,11 +2,13 @@
   import { page } from '$app/state';
   import {
     statsApi,
-    type Bucket, type TrackDetail, type MetricPoint, type RecentItem
+    type TrackDetail, type MetricPoint, type RecentItem
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
+  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { durationStat, formatCount, formatLongDate } from '#lib/format.ts';
   import { artistHref, albumHref } from '#lib/links.ts';
   import DetailHeader from './DetailHeader.svelte';
@@ -27,27 +29,20 @@
   let recent = $state<RecentItem[]>([]);
   let notFound = $state(false);
   let error = $state(false);
-  let bucketOverride = $state<Bucket | null>(null);
-  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const bucket = bucketChoice(() => q);
 
   $effect(() => {
-    void $rangeQuery;
-    bucketOverride = null;
-  });
-
-  $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
-    const q = shared ? undefined : $rangeQuery;
-    const params = q?.params;
-    const bucket = activeBucket;
+    const { params } = q;
+    const metricsBucket = bucket.current;
     const artist = artistName;
     const track = trackName;
     return loadDetail(
-      shared,
+      token != null,
       () => Promise.all([
         client.track(artist, track, params),
-        client.metricsOverTime(bucket, { ...params, artist, track }),
+        client.metricsOverTime(metricsBucket, { ...params, artist, track }),
         client.recent(20, { ...params, artist, track })
       ]),
       ([d, m, rc]) => {
@@ -111,8 +106,8 @@
       <AreaTrend
         title="Listens over time"
         points={trend}
-        bucket={activeBucket}
-        onBucketChange={(b) => (bucketOverride = b)}
+        bucket={bucket.current}
+        onBucketChange={bucket.pick}
       />
     </DetailHeader>
     {#if detail.albums && detail.albums.length > 1}

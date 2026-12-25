@@ -2,11 +2,13 @@
   import { page } from '$app/state';
   import {
     statsApi,
-    type ArtistDetail, type Bucket, type MetricPoint, type RecentItem
+    type ArtistDetail, type MetricPoint, type RecentItem
   } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
+  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { formatCount, durationStat, formatLongDate } from '#lib/format.ts';
   import { genreHref } from '#lib/links.ts';
   import { trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
@@ -30,26 +32,19 @@
   let recent = $state<RecentItem[]>([]);
   let notFound = $state(false);
   let error = $state(false);
-  let bucketOverride = $state<Bucket | null>(null);
-  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const bucket = bucketChoice(() => q);
 
   $effect(() => {
-    void $rangeQuery;
-    bucketOverride = null;
-  });
-
-  $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
-    const q = shared ? undefined : $rangeQuery;
-    const params = q?.params;
-    const bucket = activeBucket;
+    const { params } = q;
+    const metricsBucket = bucket.current;
     const artist = name;
     return loadDetail(
-      shared,
+      token != null,
       () => Promise.all([
         client.artist(artist, params),
-        client.metricsOverTime(bucket, { ...params, artist }),
+        client.metricsOverTime(metricsBucket, { ...params, artist }),
         client.topTracks(10, { ...params, artist }),
         client.topAlbums(10, { ...params, artist }),
         client.recent(12, { ...params, artist })
@@ -104,8 +99,8 @@
       <AreaTrend
         title="Listens over time"
         points={trend}
-        bucket={activeBucket}
-        onBucketChange={(b) => (bucketOverride = b)}
+        bucket={bucket.current}
+        onBucketChange={bucket.pick}
       />
     </DetailHeader>
     {#if hasTiming && detail.hours && detail.weekdays}

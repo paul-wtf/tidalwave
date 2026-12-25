@@ -7,11 +7,13 @@
   import { prefersReducedMotion } from '#lib/motion.ts';
   import { RACE_SIZE, standings, stepMs } from '#lib/race.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import Cover from './Cover.svelte';
 
   let { token, sort = 'listens' }: { token?: string; sort?: SortBy } = $props();
 
   const base = $derived(token ? `/s/${token}` : '');
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
   const still = prefersReducedMotion();
 
   let race = $state<ArtistRace | null>(null);
@@ -42,15 +44,14 @@
   }
 
   $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
-    const q = shared ? undefined : $rangeQuery;
+    const { params, bucket } = q;
     const s = sort;
-    const params = s === 'time' ? { ...q?.params, sort: s } : q?.params;
+    const raceParams = s === 'time' ? { ...params, sort: s } : params;
     pause();
     return loadDetail(
-      shared,
-      () => client.artistRace(q?.bucket, params),
+      token != null,
+      () => client.artistRace(bucket, raceParams),
       (r) => {
         race = r;
         frame = Math.max(0, r.periods.length - 1);

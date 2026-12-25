@@ -1,8 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { statsApi, type Bucket, type GenreDetail, type MetricPoint } from '#lib/api/client.ts';
+  import { statsApi, type GenreDetail, type MetricPoint } from '#lib/api/client.ts';
+  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { durationStat } from '#lib/format.ts';
   import { artistItems, type ListItem } from '#lib/listItems.ts';
   import StatCard from './StatCard.svelte';
@@ -19,26 +21,19 @@
   let artists = $state<ListItem[]>([]);
   let notFound = $state(false);
   let error = $state(false);
-  let bucketOverride = $state<Bucket | null>(null);
-  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const bucket = bucketChoice(() => q);
 
   $effect(() => {
-    void $rangeQuery;
-    bucketOverride = null;
-  });
-
-  $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
-    const q = shared ? undefined : $rangeQuery;
-    const params = q?.params;
-    const bucket = activeBucket;
+    const { params } = q;
+    const metricsBucket = bucket.current;
     const genre = name;
     return loadDetail(
-      shared,
+      token != null,
       () => Promise.all([
         client.genre(genre, params),
-        client.metricsOverTime(bucket, { ...params, genre }),
+        client.metricsOverTime(metricsBucket, { ...params, genre }),
         client.topArtists(100, { ...params, genre })
       ]),
       ([d, m, a]) => {
@@ -77,8 +72,8 @@
     <AreaTrend
       title="Listens over time"
       points={trend}
-      bucket={activeBucket}
-      onBucketChange={(b) => (bucketOverride = b)}
+      bucket={bucket.current}
+      onBucketChange={bucket.pick}
     />
     <TopList title="Top Artists" items={artists} initial={100} covers={true} />
   </div>

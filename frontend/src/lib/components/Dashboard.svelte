@@ -1,12 +1,14 @@
 <script lang="ts">
   import {
-    statsApi, ApiError,
-    type Bucket, type Summary, type MetricPoint, type RecentItem,
+    statsApi,
+    type Summary, type MetricPoint, type RecentItem,
     type ArtistCount, type TrackCount, type AlbumCount, type Sources
   } from '#lib/api/client.ts';
-  import { auth, loadMe } from '#lib/stores/auth.ts';
+  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
+  import { loadDetail } from '#lib/detailLoader.ts';
+  import { auth } from '#lib/stores/auth.ts';
   import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
-  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { durationStat, formatCount, formatDuration, formatLongDate } from '#lib/format.ts';
   import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
   import StatCard from './StatCard.svelte';
@@ -39,17 +41,12 @@
   let recent = $state<RecentItem[]>([]);
   let error = $state(false);
   let sources = $state<Sources | null>(null);
-  let bucketOverride = $state<Bucket | null>(null);
   let cardOpen = $state(false);
 
   const base = $derived(token ? `/s/${token}` : '');
   const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
-  const activeBucket = $derived<Bucket>(bucketOverride ?? (token == null ? $rangeQuery.bucket : 'day'));
-
-  $effect(() => {
-    void $rangeQuery;
-    bucketOverride = null;
-  });
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const bucket = bucketChoice(() => q);
 
   function apply(
     s: Summary, m: MetricPoint[], ar: ArtistCount[], tr: TrackCount[], al: AlbumCount[],
@@ -65,26 +62,29 @@
   }
 
   $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
-    const q = shared ? undefined : $rangeQuery;
-    const params = shared ? $sharedRangeParams : q?.params;
-    const bucket = activeBucket;
-    (async () => {
-      try {
-        const [s, m, ar, tr, al, cl, wd, rc] = await Promise.all([
-          client.summary(params, q?.compare), client.metricsOverTime(bucket, params),
-          client.topArtists(5, params), client.topTracks(5, params), client.topAlbums(5, params),
-          client.clock(params), client.weekday(params), client.recent(12, params)
-        ]);
-        apply(s, m, ar, tr, al, cl, wd, rc);
-        error = false;
-        sources = await client.sources(params).catch(() => null);
-      } catch (e) {
-        if (!shared && e instanceof ApiError && e.status === 401) await loadMe();
-        else error = true;
-      }
-    })();
+    const { params, compare } = q;
+    const metricsBucket = bucket.current;
+    let stale = false;
+    const stop = loadDetail(
+      token != null,
+      () => Promise.all([
+        client.summary(params, compare), client.metricsOverTime(metricsBucket, params),
+        client.topArtists(5, params), client.topTracks(5, params), client.topAlbums(5, params),
+        client.clock(params), client.weekday(params), client.recent(12, params)
+      ]),
+      (result) => {
+        apply(...result);
+        void client.sources(params).catch(() => null).then((found) => {
+          if (!stale) sources = found;
+        });
+      },
+      (st) => (error = st !== 'ok')
+    );
+    return () => {
+      stale = true;
+      stop();
+    };
   });
 
   const listensTrend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
@@ -144,21 +144,21 @@
       <AreaTrend
         title="Listens over time"
         points={listensTrend}
-        bucket={activeBucket}
-        onBucketChange={(b) => (bucketOverride = b)}
+        bucket={bucket.current}
+        onBucketChange={bucket.pick}
       />
       <AreaTrend
         title="Time listened"
         points={timeTrend}
         formatValue={formatDuration}
-        bucket={activeBucket}
-        onBucketChange={(b) => (bucketOverride = b)}
+        bucket={bucket.current}
+        onBucketChange={bucket.pick}
       />
       <AreaTrend
         title="Artists over time"
         points={artistsTrend}
-        bucket={activeBucket}
-        onBucketChange={(b) => (bucketOverride = b)}
+        bucket={bucket.current}
+        onBucketChange={bucket.pick}
       />
     </div>
     <div class="row charts">

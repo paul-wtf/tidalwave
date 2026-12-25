@@ -1,12 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import {
-    statsApi, ApiError,
-    type ListenSource, type RecentItem, type StatsParams
-  } from '#lib/api/client.ts';
-  import { auth, loadMe } from '#lib/stores/auth.ts';
+  import { statsApi, type ListenSource, type RecentItem, type StatsParams } from '#lib/api/client.ts';
+  import { loadDetail } from '#lib/detailLoader.ts';
+  import { auth } from '#lib/stores/auth.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedRangeParams } from '#lib/stores/sharedRange.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { formatCount, formatDuration, formatLongDate, formatTime } from '#lib/format.ts';
   import { albumHref, artistHref, trackHref } from '#lib/links.ts';
   import { groupSessions, matchesSession } from '#lib/sessions.ts';
@@ -35,6 +33,9 @@
 
   const base = $derived(token ? `/s/${token}` : '');
   const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  // Apart from the bucket, which a list of listens does not have.
+  const rangeParams = $derived(q.params);
 
   const urlDate = $derived.by(() => {
     const raw = page.url.searchParams.get('date') ?? '';
@@ -82,12 +83,9 @@
   }
 
   function buildParams(extra: StatsParams = {}): StatsParams {
-    const shared = token != null;
     const baseRange: StatsParams = dateFilter
       ? { start: dateFilter, end: nextDay(dateFilter) }
-      : shared
-        ? ($sharedRangeParams ?? {})
-        : $rangeQuery.params;
+      : (rangeParams ?? {});
     return {
       ...baseRange,
       artist: urlArtist,
@@ -114,35 +112,36 @@
     queryFilter = queryInput;
   }
 
+  // Counts the first pages asked for; a further page belongs to the one it was asked under.
+  let listing = 0;
+
   $effect(() => {
-    const shared = token != null;
     const client = statsApi(token);
     const params = buildParams();
-    let cancelled = false;
+    listing++;
     loading = true;
     error = false;
-    (async () => {
-      try {
-        const rows = await client.recent(PAGE_SIZE, params);
-        if (cancelled) return;
+    hasMore = false;
+    loadingMore = false;
+    return loadDetail(
+      token != null,
+      () => client.recent(PAGE_SIZE, params),
+      (rows) => {
         items = rows;
         hasMore = rows.length === PAGE_SIZE;
-      } catch (e) {
-        if (cancelled) return;
-        if (!shared && e instanceof ApiError && e.status === 401) await loadMe();
-        else error = true;
-      } finally {
-        if (!cancelled) loading = false;
+        loading = false;
+      },
+      (st) => {
+        error = st !== 'ok';
+        loading = false;
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    );
   });
 
   async function loadMore() {
     const last = items.at(-1);
     if (!last || loadingMore) return;
+    const asked = listing;
     loadingMore = true;
     try {
       const client = statsApi(token);
@@ -150,12 +149,13 @@
         PAGE_SIZE,
         buildParams({ before_played_at: last.played_at, before_id: last.id })
       );
+      if (asked !== listing) return;
       items = [...items, ...rows];
       hasMore = rows.length === PAGE_SIZE;
     } catch {
-      error = true;
+      if (asked === listing) error = true;
     } finally {
-      loadingMore = false;
+      if (asked === listing) loadingMore = false;
     }
   }
 

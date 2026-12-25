@@ -1,10 +1,55 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import TopPage from './TopPage.svelte';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
+import { range } from '#lib/stores/range.ts';
+import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 
 describe('TopPage', () => {
+  afterEach(() => {
+    sharedRange.set(null);
+    sharedScope.set(null);
+  });
+
+  it('ignores a response that arrives after a newer request', async () => {
+    const isSeptember = (u: URL) => u.searchParams.get('start') === '2026-09-01';
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-09-30' });
+    const { release } = stubDeferredFetch(
+      (u) => {
+        if (u.pathname === '/stats/metrics-over-time') return [];
+        if (u.pathname !== '/stats/top-artists') return undefined;
+        return [{ artist: isSeptember(u) ? 'Old' : 'New', count: 1, image_url: null }];
+      },
+      isSeptember
+    );
+    render(TopPage, { props: { kind: 'artists' } });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    range.set({ kind: 'custom', from: '2026-10-01', to: '2026-10-31' });
+    await screen.findByText('New');
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.queryByText('Old')).toBeNull();
+  });
+
+  it('a shared view asks for the bucket of its range', async () => {
+    const { calls } = mockApi({ '/shared/TOK/metrics-over-time': [], '/shared/TOK/top-artists': [] });
+    const metrics = () => calls.filter((c) => c.startsWith('/shared/TOK/metrics-over-time'));
+    sharedScope.set({ span: { from: '2026-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    sharedRange.set({ from: '2026-11-01', to: '2026-11-30' });
+    const narrowed = render(TopPage, { props: { kind: 'artists', token: 'TOK' } });
+    await waitFor(() => expect(metrics()).toEqual([expect.stringContaining('bucket=day')]));
+    narrowed.unmount();
+
+    calls.length = 0;
+    sharedRange.set(null);
+    sharedScope.set({ span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' });
+    render(TopPage, { props: { kind: 'artists', token: 'TOK' } });
+    await waitFor(() => expect(metrics()).toEqual([expect.stringContaining('bucket=month')]));
+  });
+
   it('labels tracks with their artist so same-titled songs are distinguishable', async () => {
     mockApi({
       '/stats/metrics-over-time': [],

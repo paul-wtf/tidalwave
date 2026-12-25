@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
-import { scopeBounds, sharedQuery, sharedRange, sharedRangeParams, sharedScope } from './sharedRange';
+import { scopeBounds, sharedQuery, sharedRange, sharedScope } from './sharedRange';
 
 const LONG = { span: { from: '2024-01-01', to: '2026-12-25' }, tz: 'UTC' };
 const NOVEMBER = { from: '2026-11-01', to: '2026-11-30' };
@@ -34,7 +34,6 @@ describe('sharedQuery', () => {
     expect(get(sharedQuery)).toEqual({ params: undefined, bucket: 'month', compare: false });
     sharedRange.set(NOVEMBER);
     expect(get(sharedQuery)).toEqual({ params: NOVEMBER_PARAMS, bucket: 'day', compare: false });
-    expect(get(sharedRangeParams)).toEqual(NOVEMBER_PARAMS);
   });
   it('uses day buckets while the scope is unknown', () => {
     expect(get(sharedQuery)).toEqual({ params: undefined, bucket: 'day', compare: false });

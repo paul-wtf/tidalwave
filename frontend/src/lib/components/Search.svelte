@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import { statsApi, type SearchResults } from '#lib/api/client.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
+  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { artistHref, albumHref, trackHref } from '#lib/links.ts';
   import { isSearchKey } from '#lib/searchKey.ts';
   import Cover from './Cover.svelte';
@@ -23,10 +24,10 @@
   let active = $state(0);
   let input: HTMLInputElement | undefined = $state();
   let root: HTMLDivElement | undefined = $state();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let latest = 0;
 
   const base = $derived(token ? `/s/${token}` : '');
+  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const rangeParams = $derived(q.params);
   const groups = $derived.by((): Group[] => {
     if (!results) return [];
     return [
@@ -57,31 +58,32 @@
   );
   const showPanel = $derived(open && results !== null);
 
-  function schedule() {
-    clearTimeout(timer);
-    const q = query.trim();
-    const ticket = ++latest;
-    if (!q) {
+  $effect(() => {
+    const term = query.trim();
+    const params = rangeParams;
+    const client = statsApi(token);
+    if (!term) {
       results = null;
       return;
     }
-    open = true;
-    const params = token == null ? $rangeQuery.params : undefined;
-    timer = setTimeout(async () => {
+    let stale = false;
+    const timer = setTimeout(async () => {
       try {
-        const found = await statsApi(token).search(q, params);
-        if (ticket !== latest) return;
+        const found = await client.search(term, params);
+        if (stale) return;
         results = found;
         active = 0;
       } catch {
-        if (ticket === latest) results = null;
+        if (!stale) results = null;
       }
     }, DEBOUNCE_MS);
-  }
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  });
 
   function close() {
-    clearTimeout(timer);
-    latest++;
     open = false;
     query = '';
     results = null;
@@ -134,7 +136,7 @@
     placeholder={placement === 'sheet' ? 'Search artists, albums, tracks' : 'Search'}
     autocomplete="off"
     spellcheck="false"
-    oninput={schedule}
+    oninput={() => (open = true)}
     onfocus={() => (open = true)}
     onkeydown={onInputKey}
   />
