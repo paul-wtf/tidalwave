@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import type { MetricPoint } from '#lib/api/client.ts';
+import { fillBuckets, previousBounds, ridgeSource } from './periods';
+import type { RangeSel } from './stores/range';
+
+const at = (iso: string) => new Date(iso);
+const XMAS = at('2026-12-25T12:00:00Z'); // a Friday
+
+describe('previousBounds', () => {
+  const prev = (sel: RangeSel, now = XMAS) => previousBounds(sel, 'UTC', now);
+
+  it('rolling and custom ranges take the spans directly before', () => {
+    expect(prev({ kind: 'rolling', key: '30d' })).toEqual([
+      { start: '2026-10-27', end: '2026-11-26' }, { start: '2026-09-27', end: '2026-10-27' }]);
+    expect(prev({ kind: 'custom', from: '2026-06-01', to: '2026-06-30' })).toEqual([
+      { start: '2026-05-02', end: '2026-06-01' }, { start: '2026-04-02', end: '2026-05-02' }]);
+  });
+
+  it('a completed calendar unit takes the units before', () => {
+    expect(prev({ kind: 'calendar', key: 'last_week' })).toEqual([
+      { start: '2026-12-07', end: '2026-12-14' }, { start: '2026-11-30', end: '2026-12-07' }]);
+    expect(prev({ kind: 'calendar', key: 'last_month' })).toEqual([
+      { start: '2026-10-01', end: '2026-11-01' }, { start: '2026-09-01', end: '2026-10-01' }]);
+    expect(prev({ kind: 'calendar', key: 'last_year' })).toEqual([
+      { start: '2024-01-01', end: '2025-01-01' }, { start: '2023-01-01', end: '2024-01-01' }]);
+  });
+
+  it('a unit in progress compares its elapsed days', () => {
+    expect(prev({ kind: 'calendar', key: 'this_month' })).toEqual([
+      { start: '2026-11-01', end: '2026-11-26' }, { start: '2026-10-01', end: '2026-10-26' }]);
+    expect(prev({ kind: 'calendar', key: 'this_week' })).toEqual([
+      { start: '2026-12-14', end: '2026-12-19' }, { start: '2026-12-07', end: '2026-12-12' }]);
+    expect(prev({ kind: 'calendar', key: 'this_year' }, at('2026-02-10T12:00:00Z'))).toEqual([
+      { start: '2025-01-01', end: '2025-02-11' }, { start: '2024-01-01', end: '2024-02-11' }]);
+  });
+
+  it('cuts the elapsed days at the end of a shorter unit', () => {
+    expect(prev({ kind: 'calendar', key: 'this_month' }, at('2026-03-31T12:00:00Z'))).toEqual([
+      { start: '2026-02-01', end: '2026-03-01' }, { start: '2026-01-01', end: '2026-02-01' }]);
+  });
+
+  it('counts from the local day', () => {
+    expect(previousBounds(
+      { kind: 'rolling', key: '7d' }, 'Pacific/Auckland', XMAS
+    )![0]).toEqual({ start: '2026-12-13', end: '2026-12-20' });
+  });
+
+  it('has no previous period for all time and for 24 hours', () => {
+    expect(prev({ kind: 'rolling', key: 'all' })).toBeNull();
+    expect(prev({ kind: 'rolling', key: '24h' })).toBeNull();
+  });
+});
+
+describe('ridgeSource', () => {
+  const src = (sel: RangeSel, now = XMAS) => ridgeSource(sel, 'UTC', now);
+
+  it('draws one- and two-day ranges from the clock', () => {
+    expect(src({ kind: 'rolling', key: '24h' })).toBe('clock');
+    expect(src({ kind: 'custom', from: '2026-12-01', to: '2026-12-01' })).toBe('clock');
+    expect(src({ kind: 'calendar', key: 'this_week' }, at('2026-12-21T12:00:00Z'))).toBe('clock');
+    expect(src({ kind: 'custom', from: '2026-12-01', to: '2026-12-03' })).toBe('buckets');
+    expect(src({ kind: 'rolling', key: '7d' })).toBe('buckets');
+  });
+
+  it('draws all time from the buckets while the history is unknown', () => {
+    expect(src({ kind: 'rolling', key: 'all' })).toBe('buckets');
+  });
+
+  it('measures a rolling range inside the history', () => {
+    const history = { from: '2026-12-24', to: '2026-12-25' };
+    const young = (sel: RangeSel) => ridgeSource(sel, 'UTC', XMAS, history);
+    expect(young({ kind: 'rolling', key: 'all' })).toBe('clock');
+    expect(young({ kind: 'rolling', key: '30d' })).toBe('clock');
+    expect(young({ kind: 'custom', from: '2026-12-01', to: '2026-12-03' })).toBe('buckets');
+  });
+});
+
+describe('fillBuckets', () => {
+  const point = (day: string, n: number): MetricPoint =>
+    ({ period: `${day}T00:00:00`, listens: n, artists: n + 1, albums: n + 2, seconds: n * 100 });
+  const zero = (day: string): MetricPoint =>
+    ({ period: `${day}T00:00:00`, listens: 0, artists: 0, albums: 0, seconds: 0 });
+
+  it('fills missing days at the start, in the middle and at the end', () => {
+    const points = [point('2026-12-02', 3), point('2026-12-04', 5)];
+    expect(fillBuckets(points, 'day', { from: '2026-12-01', to: '2026-12-05' })).toEqual([
+      zero('2026-12-01'), point('2026-12-02', 3), zero('2026-12-03'),
+      point('2026-12-04', 5), zero('2026-12-05')
+    ]);
+  });
+
+  it('starts weeks on the Monday of the first day', () => {
+    const points = [point('2026-11-30', 2), point('2026-12-14', 4)];
+    expect(fillBuckets(points, 'week', { from: '2026-12-02', to: '2026-12-20' })).toEqual([
+      point('2026-11-30', 2), zero('2026-12-07'), point('2026-12-14', 4)
+    ]);
+  });
+
+  it('walks months across a year', () => {
+    const points = [point('2026-01-01', 7)];
+    expect(fillBuckets(points, 'month', { from: '2025-11-15', to: '2026-02-01' })).toEqual([
+      zero('2025-11-01'), zero('2025-12-01'), point('2026-01-01', 7), zero('2026-02-01')
+    ]);
+  });
+
+  it('drops points outside the span', () => {
+    const points = [point('2026-11-30', 1), point('2026-12-01', 2), point('2026-12-02', 3)];
+    expect(fillBuckets(points, 'day', { from: '2026-12-01', to: '2026-12-01' }))
+      .toEqual([point('2026-12-01', 2)]);
+  });
+
+  it('gives zero buckets without any points', () => {
+    expect(fillBuckets([], 'day', { from: '2026-12-01', to: '2026-12-02' }))
+      .toEqual([zero('2026-12-01'), zero('2026-12-02')]);
+  });
+});

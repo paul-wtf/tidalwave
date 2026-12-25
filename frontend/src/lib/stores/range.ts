@@ -137,24 +137,24 @@ export function movingLabel(key: string): string {
   return Object.hasOwn(MOVING, key) ? rangeLabel(MOVING[key as MovingKey]) : key;
 }
 
-function weekStart(s: string): string {
+export function weekStart(s: string): string {
   const [y, m, d] = parseYmd(s);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return addDays(s, -((dow + 6) % 7));
 }
 
-function monthStart(s: string, offset = 0): string {
+export function monthStart(s: string, offset = 0): string {
   const [y, m] = parseYmd(s);
   return fmtYmd(y, m + offset, 1);
 }
 
-function yearStart(s: string, offset = 0): string {
+export function yearStart(s: string, offset = 0): string {
   return fmtYmd(parseYmd(s)[0] + offset, 1, 1);
 }
 
-type CalendarSpan = { start: string; end?: string; calendar?: 'week' | 'month' | 'year' };
+type CalendarSpan = { start: string; end?: string; calendar: 'week' | 'month' | 'year' };
 
-function calendarSpan(key: CalendarKey, today: string): CalendarSpan {
+export function calendarSpan(key: CalendarKey, today: string): CalendarSpan {
   switch (key) {
     case 'this_week': return { start: weekStart(today), calendar: 'week' };
     case 'this_month': return { start: monthStart(today), calendar: 'month' };
@@ -184,7 +184,7 @@ export function bucketForDays(days: number): Bucket {
 }
 
 /** The days a selection names; null for all time, which only the history can bound. */
-function namedSpan(sel: RangeSel, tz: string, now: Date): Span | null {
+export function namedSpan(sel: RangeSel, tz: string, now: Date): Span | null {
   if (sel.kind === 'custom') return { from: sel.from, to: sel.to };
   const today = localDate(now, tz);
   if (sel.kind === 'calendar') {
