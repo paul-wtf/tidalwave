@@ -62,7 +62,7 @@
     : lines
   );
 
-  const max = $derived(Math.max(...smooth(counts, 2)));
+  const max = $derived(smooth(counts, 2).reduce((most, count) => Math.max(most, count), 0));
   const step = (days: number) => Math.ceil(days / MAX_POINTS);
   const viewStart = $derived(bounds && view ? diffDays(bounds.from, view.from) : 0);
   const viewDays = $derived(view ? spanDays(view) : counts.length);

@@ -1,7 +1,7 @@
 import { createEvent, fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync, type ComponentProps } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Span } from '#lib/days.ts';
+import { addDays, type Span } from '#lib/days.ts';
 import TimeStrip from './TimeStrip.svelte';
 
 const HISTORY = {
@@ -407,6 +407,12 @@ describe('TimeStrip states', () => {
     expect(screen.getByRole('button', { name: '90d' })).toHaveAttribute('aria-pressed', 'false');
     await fireEvent.click(screen.getByRole('button', { name: '90d' }));
     expect(onpreset).toHaveBeenCalledExactlyOnceWith('90d');
+  });
+
+  it('draws a history with more days than a call takes arguments', () => {
+    const counts = new Array(200_000).fill(1);
+    setup({ history: { state: 'ready', span: { from: addDays('2026-12-25', 1 - counts.length), to: '2026-12-25' }, counts } });
+    expect(slider()).toHaveAttribute('aria-valuemax', '199999');
   });
 
   it('an empty history disables the presets', () => {
