@@ -318,10 +318,10 @@ h1, h2, h3 {
   }
 }
 
-/* Dashboard layout — shared by the private and shared-link views.
+/* Dashboard layout — every page except Overview.
    A vertical stack of full-width blocks; the .row blocks lay their cards out
-   horizontally so the three top-lists and the two charts sit side by side
-   instead of stacking into one long scroll. */
+   horizontally so the charts sit side by side instead of stacking into one
+   long scroll. */
 .dashboard {
   max-width: 1180px;
   margin: 0 auto;
@@ -334,17 +334,11 @@ h1, h2, h3 {
   display: grid;
   gap: 1.1rem;
 }
-.dashboard .tops {
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-}
 .dashboard .charts {
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 .dashboard .stats {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
-.dashboard .trends {
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
 }
 
 .eyebrow {

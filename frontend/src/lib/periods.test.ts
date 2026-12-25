@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MetricPoint } from '#lib/api/client.ts';
-import { fillBuckets, previousBounds, ridgeSource } from './periods';
+import { fillBuckets, previousBounds, previousLabel, ridgeSource } from './periods';
 import type { RangeSel } from './stores/range';
 
 const at = (iso: string) => new Date(iso);
@@ -49,6 +49,17 @@ describe('previousBounds', () => {
     expect(prev({ kind: 'rolling', key: 'all' })).toBeNull();
     expect(prev({ kind: 'rolling', key: '24h' })).toBeNull();
   });
+});
+
+it('names the period before by its length or its calendar unit', () => {
+  const label = (sel: RangeSel) => previousLabel(sel, 'UTC', XMAS);
+  expect(label({ kind: 'rolling', key: '30d' })).toBe('previous 30 days');
+  expect(label({ kind: 'rolling', key: '365d' })).toBe('previous 365 days');
+  expect(label({ kind: 'custom', from: '2026-06-01', to: '2026-06-12' })).toBe('previous 12 days');
+  expect(label({ kind: 'calendar', key: 'this_week' })).toBe('previous week');
+  expect(label({ kind: 'calendar', key: 'last_month' })).toBe('previous month');
+  expect(label({ kind: 'calendar', key: 'this_year' })).toBe('previous year');
+  expect(label({ kind: 'rolling', key: 'all' })).toBeUndefined();
 });
 
 describe('ridgeSource', () => {

@@ -4,6 +4,7 @@ import {
   calendarSpan, monthStart, namedSpan, selectionSpan, weekStart, yearStart,
   type CalendarKey, type RangeSel
 } from '#lib/stores/range.ts';
+import { dayCount } from '#lib/strip.ts';
 
 function unitsBefore(key: CalendarKey, today: string): [StatsParams, StatsParams] {
   const { start, end, calendar } = calendarSpan(key, today);
@@ -36,6 +37,12 @@ export function previousBounds(
     end: addDays(span.from, -(back - 1) * days)
   });
   return [before(1), before(2)];
+}
+
+export function previousLabel(sel: RangeSel, tz: string, now: Date): string | undefined {
+  if (sel.kind === 'calendar') return `previous ${calendarSpan(sel.key, localDate(now, tz)).calendar}`;
+  const span = namedSpan(sel, tz, now);
+  return span ? `previous ${dayCount(spanDays(span))}` : undefined;
 }
 
 export function ridgeSource(

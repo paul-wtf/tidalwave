@@ -15,6 +15,38 @@ for (const width of [320, 390]) {
   });
 }
 
+test('Overview does not scroll sideways at 320 and 390 px', async ({ page }) => {
+  await signedIn(page);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await expect(page.getByTestId('wall').getByRole('link')).toHaveCount(10);
+    for (const metric of ['songs', 'time', 'artists']) {
+      await page.getByRole('radio', { name: metric }).check();
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(sideways).toBe(0);
+    }
+  }
+});
+
+for (const [width, beside] of [[1300, false], [1440, true]] as const) {
+  test(`the lists stand ${beside ? 'beside' : 'below'} the wall at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signedIn(page);
+    await page.goto('/');
+    const tiles = page.getByTestId('wall').getByRole('link');
+    const first = (await tiles.first().boundingBox())!;
+    const corner = (await tiles.nth(6).boundingBox())!;
+    const list = (await page.getByRole('heading', { name: 'Top artists' }).boundingBox())!;
+    const right = corner.x + corner.width;
+    expect(right - first.x).toBeCloseTo(738, 0);
+    expect(list.x >= right).toBe(beside);
+    expect(list.y >= corner.y + corner.height).toBe(!beside);
+  });
+}
+
 const PARTNER = 'abcdefghijklmno';
 const comparison = {
   id: 1, partner: PARTNER, created_at: '2026-10-01T00:00:00Z', overlap: 0.63,

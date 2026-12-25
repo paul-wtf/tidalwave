@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedIn, withInsights, withOverview } from './fixtures';
+import { signedIn, withInsights } from './fixtures';
 
 test.skip(!process.env.SCREENS, 'set SCREENS to save screenshots');
 
@@ -15,13 +15,12 @@ for (const { name, path, shows } of PAGES) for (const size of SIZES) for (const 
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signedIn(page, { theme });
-    await withOverview(page);
     await withInsights(page);
     await page.goto(path);
     await expect(page.getByRole('slider', { name: 'Selected range' })).toBeVisible();
     await expect(page.getByText(shows).first()).toBeVisible();
     await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `test-results/screens/frame-${name}-${size.width}-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/${name}-${size.width}-${theme}.png` });
   });
 }

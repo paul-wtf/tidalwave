@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { dayAgo, shared, signedIn, withHistory, withOverview } from './fixtures';
+import { dayAgo, shared, signedIn, withHistory } from './fixtures';
 
 const WIDTHS = [320, 390, 768, 899, 900, 1024, 1280, 1440];
 const LONGEST_USERNAME = 'abcdefghijklmnopqrstuvwxyz1234';
@@ -177,11 +177,10 @@ for (const [width, height, edges] of [[900, 600, DESKTOP], [320, 568, PHONE], [8
   });
 }
 
-for (const [path, button] of [['/', 'Share stat card'], ['/albums', 'Collage']]) for (const [width, height] of [[900, 600], [390, 844]]) {
+for (const [path, button] of [['/', 'Stat card'], ['/albums', 'Collage']]) for (const [width, height] of [[900, 600], [390, 844]]) {
   test(`the dialog of "${button}" covers the frame at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await signedIn(page);
-    await withOverview(page);
     await page.goto(path);
     await page.getByRole('button', { name: button }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -223,9 +222,8 @@ test.describe('on a phone', () => {
 
   test('Tab never reaches the page behind the open sheet', async ({ page }) => {
     await signedIn(page);
-    await withOverview(page);
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Stat card' })).toBeAttached();
     await page.getByRole('button', { name: 'Overview' }).click();
     const sheet = page.getByRole('dialog', { name: 'Navigation' });
     await expect(sheet).toBeFocused();
@@ -249,9 +247,8 @@ test.describe('on a phone', () => {
 
   test('the page behind the open sheet does not scroll', async ({ page }) => {
     await signedIn(page);
-    await withOverview(page);
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Stat card' })).toBeAttached();
     await page.getByRole('button', { name: 'Overview' }).click();
     await page.mouse.move(195, 400);
     await page.mouse.wheel(0, 600);
@@ -262,12 +259,10 @@ test.describe('on a phone', () => {
   });
 
   test('the strip folds on the way down and unfolds on the way up', async ({ page }) => {
-    // The numbers on the cards count up otherwise, and change the height of the page.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signedIn(page);
-    await withOverview(page);
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Stat card' })).toBeAttached();
     const height = () => strip(page).evaluate((e) => Math.round(e.getBoundingClientRect().height));
     const scrollBy = (y: number) => page.evaluate((by) => window.scrollBy(0, by), y);
     const position = () => page.evaluate(() => scrollY);
@@ -298,16 +293,15 @@ test.describe('on a phone', () => {
     await strip(page).click({ position: { x: 5, y: 5 } });
     await expect.poll(height).toBe(112);
     expect(await position()).toBe(end);
-    const last = (await page.getByRole('button', { name: 'Share stat card' }).boundingBox())!;
+    const last = (await page.locator('main section').last().boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(844 - 112);
   });
 
   test('a folded strip is open again after a detour through the desktop layout', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signedIn(page);
-    await withOverview(page);
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Share stat card' })).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Stat card' })).toBeAttached();
     await page.evaluate(() => window.scrollBy(0, 300));
     await expect(slider(page)).toBeHidden();
     await page.setViewportSize({ width: 1280, height: 844 });

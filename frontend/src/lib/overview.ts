@@ -37,9 +37,23 @@ export function sentenceText(parts: SentencePart[]): string {
 
 const NOUNS = { listens: 'song', artists: 'artist' };
 
+export function headline(metric: Metric, value: number): { statement: string; unit: string } {
+  if (metric === 'seconds') return { statement: formatDuration(value), unit: 'listened' };
+  return { statement: formatCount(value), unit: `${NOUNS[metric]}${value === 1 ? '' : 's'}` };
+}
+
 export function metricText(metric: Metric, value: number): string {
-  if (metric === 'seconds') return formatDuration(value);
-  return `${formatCount(value)} ${NOUNS[metric]}${value === 1 ? '' : 's'}`;
+  const { statement, unit } = headline(metric, value);
+  return metric === 'seconds' ? statement : `${statement} ${unit}`;
+}
+
+export function changePart(current: number, previous: number | undefined): SentencePart | null {
+  if (!previous) return null;
+  const percent = Math.round(((current - previous) / previous) * 100);
+  if (percent === 0) return { text: '±0 % vs. previous' };
+  return percent > 0
+    ? { text: `+${percent} % vs. previous`, tone: 'up' }
+    : { text: `−${-percent} % vs. previous`, tone: 'down' };
 }
 
 function bucketText(period: string, bucket: Bucket | 'hour', today?: string): string {

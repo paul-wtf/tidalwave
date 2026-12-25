@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  busiestLabel, eyebrow, headSide, hourText, metricText, overviewSentence, quietStretch, sentenceText
+  busiestLabel, changePart, eyebrow, headline, headSide, hourText, metricText, overviewSentence, quietStretch,
+  sentenceText
 } from './overview';
 
 const week = [3, 2, 4, 1, 6, 30, 8]; // Monday first
@@ -38,6 +39,22 @@ it('writes a value in the unit of its metric', () => {
   expect(metricText('artists', 14)).toBe('14 artists');
   expect(metricText('artists', 1)).toBe('1 artist');
   expect(metricText('seconds', 4320)).toBe('1h 12m');
+});
+
+it('splits a total into the number and its unit', () => {
+  expect(headline('listens', 1237)).toEqual({ statement: '1,237', unit: 'songs' });
+  expect(headline('listens', 1)).toEqual({ statement: '1', unit: 'song' });
+  expect(headline('artists', 95)).toEqual({ statement: '95', unit: 'artists' });
+  expect(headline('seconds', 7200)).toEqual({ statement: '2h 0m', unit: 'listened' });
+});
+
+it('writes the change against the previous period', () => {
+  expect(changePart(110, 100)).toEqual({ text: '+10 % vs. previous', tone: 'up' });
+  expect(changePart(90, 100)).toEqual({ text: '\u221210 % vs. previous', tone: 'down' });
+  expect(changePart(1001, 1000)).toEqual({ text: '±0 % vs. previous' });
+  expect(changePart(999, 1000)).toEqual({ text: '±0 % vs. previous' });
+  expect(changePart(5, 0)).toBeNull();
+  expect(changePart(5, undefined)).toBeNull();
 });
 
 describe('busiestLabel', () => {
