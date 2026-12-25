@@ -1,0 +1,240 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import type { ComponentProps } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { theme } from '#lib/stores/theme.ts';
+import PageHead from './PageHead.svelte';
+
+type Props = ComponentProps<typeof PageHead>;
+
+// jsdom measures no width, so every head is drawn at the fallback of 1224 px.
+const TEN = [2, 3, 4, 5, 9, 5, 4, 3, 2, 1];
+const PEAK = { index: 4, label: 'Sat, Dec 12', text: 'busiest day · 103 songs' };
+const HERO: Props = {
+  size: 'hero', eyebrow: 'overview', statement: '1,237', unit: 'songs', series: TEN, marker: PEAK
+};
+
+function draw(props: Partial<Props>) {
+  const view = render(PageHead, { props: { eyebrow: 'artists', ...props } });
+  const all = (selector: string) => [...view.container.querySelectorAll(selector)];
+  const one = (selector: string) => view.container.querySelector(selector);
+  return { ...view, all, one, head: one('header.page-head') as HTMLElement };
+}
+
+const xs = (path: Element | null) =>
+  (path?.getAttribute('d') ?? '').match(/[ML]([\d.]+),/g)?.map((x) => parseFloat(x.slice(1))) ?? [];
+
+/** jsdom has no PointerEvent, and fireEvent.pointerMove drops the coordinates. */
+function movePointer(target: Element, clientX: number, clientY: number) {
+  return fireEvent(target, new MouseEvent('pointermove', { bubbles: true, clientX, clientY }));
+}
+
+function onPhone() {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 899px') }));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  theme.set('mocha');
+});
+
+describe('PageHead', () => {
+  it('a title head has text and no ridge', () => {
+    const { head, one } = draw({ eyebrow: 'you', title: 'History' });
+    expect(one('.eyebrow')).toHaveTextContent('you');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^History$/);
+    expect(one('svg')).toBeNull();
+    expect(head.dataset.size).toBe('title');
+    expect(head.style.height).toBe('');
+  });
+
+  it('a small head draws the ridge at its height', () => {
+    const { head, one } = draw({ size: 'small', height: 350, series: [1, 5, 3, 8, 2] });
+    expect(head.style.height).toBe('350px');
+    expect(one('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(one('path.front')?.getAttribute('d')).toMatch(/^M0,/);
+  });
+
+  it('fewer than three values draw no ridge, no moon and no hover', async () => {
+    const { head, one } = draw({
+      ...HERO, series: [4, 9], marker: { ...PEAK, index: 1 }, tip: () => ({ label: 'a', value: 'b' })
+    });
+    await movePointer(head, 600, 300);
+    expect(one('svg')).toBeNull();
+    expect(one('.moon-label')).toBeNull();
+    expect(one('.tip')).toBeNull();
+  });
+
+  it('the sentence marks values and links', () => {
+    const { all } = draw({
+      sentence: [
+        { text: 'Mostly ' }, { text: 'Saturdays', strong: true }, { text: '. ' },
+        { text: 'Aug 14', href: '/history?day=2026-08-14' }
+      ]
+    });
+    expect(all('.sentence strong').map((s) => s.textContent)).toEqual(['Saturdays']);
+    expect(screen.getByRole('link', { name: 'Aug 14' })).toHaveAttribute('href', '/history?day=2026-08-14');
+    expect(all('.sentence')[0].textContent).toBe('Mostly Saturdays. Aug 14');
+  });
+
+  it('the meta line separates its items', () => {
+    const { one } = draw({
+      meta: [[{ text: '95', strong: true }, { text: ' artists' }], [{ text: '124', strong: true }, { text: ' albums' }]]
+    });
+    expect(one('.meta')?.textContent).toBe('95 artists · 124 albums');
+  });
+
+  it('the hero draws the periods behind and the moon', () => {
+    const { all } = draw({ ...HERO, behind: [TEN, TEN] });
+    expect(all('path.behind')).toHaveLength(2);
+    expect(screen.getByText('Sat, Dec 12')).toBeInTheDocument();
+    expect(screen.getByText('busiest day · 103 songs')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1,237 songs');
+  });
+
+  it('periods behind span the width whatever their number of values', () => {
+    const { all, one } = draw({ ...HERO, behind: [[1, 2, 3, 4], [5]] });
+    for (const path of [one('path.front'), ...all('path.behind')]) {
+      expect(Math.min(...xs(path))).toBe(0);
+      expect(Math.max(...xs(path))).toBe(1224);
+    }
+  });
+
+  it('the moon label stays inside at both ends', () => {
+    const label = (index: number) => {
+      const { one, unmount } = draw({ ...HERO, marker: { ...PEAK, index } });
+      const { classList, style } = one('.moon-label') as HTMLElement;
+      const found = {
+        start: classList.contains('start'), end: classList.contains('end'),
+        left: parseFloat(style.left), right: parseFloat(style.right)
+      };
+      unmount();
+      return found;
+    };
+    expect(label(0)).toMatchObject({ start: true, end: false, left: 38 });
+    expect(label(9)).toMatchObject({ start: false, end: true, right: 38 });
+    expect(label(4)).toMatchObject({ start: false, end: false, left: 582 });
+  });
+
+  it('the moon label turns away from a headline on the right', () => {
+    const { one } = draw({ ...HERO, flip: 'right' });
+    expect((one('.moon-label') as HTMLElement).style.right).toBe('718px');
+  });
+
+  it('the number ends before the moon, whatever side it is on', () => {
+    const free = (props: Partial<Props>) => {
+      const { one, unmount } = draw({ ...HERO, ...props });
+      const px = parseFloat((one('h1') as HTMLElement).style.getPropertyValue('--free'));
+      unmount();
+      return px;
+    };
+    expect(free({})).toBe(544 - 22 - 16 - 44);
+    expect(free({ flip: 'right' })).toBe(1224 - 544 - 22 - 16 - 44);
+    expect(free({ marker: null })).toBeNaN();
+  });
+
+  it('a label between the moon and a long headline wraps', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(690);
+    const { one } = draw({
+      ...HERO, statement: '1,234,567', flip: 'right', marker: { ...PEAK, index: 1 }
+    });
+    expect((one('.moon-label') as HTMLElement).style.maxWidth).toBe('110px');
+  });
+
+  it('flip and loading are reflected', () => {
+    const { head } = draw({ ...HERO, flip: 'right', loading: true });
+    expect(head.dataset.flip).toBe('right');
+    expect(head).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('the ridge keeps its last shape while loading', async () => {
+    const { one, rerender } = draw(HERO);
+    const before = one('path.front')?.getAttribute('d');
+    await rerender({ loading: true, series: null, marker: null, flip: 'right' });
+    expect(one('path.front')).toHaveAttribute('d', before);
+    expect(one('.moon-label')).not.toBeNull();
+    expect(one('header')).toHaveAttribute('data-flip', 'left');
+    await rerender({ loading: false, series: [9, 1, 1, 2], flip: 'right' });
+    expect(one('path.front')).not.toHaveAttribute('d', before);
+    expect(one('header')).toHaveAttribute('data-flip', 'right');
+  });
+
+  it('accent overrides the accent colour, also for text', () => {
+    const { head } = draw({ accent: '#f38ba8' });
+    expect(head.getAttribute('style')).toContain('--accent: #f38ba8');
+    expect(head.style.getPropertyValue('--accent-text')).toBe('#f38ba8');
+  });
+
+  it('darkens an overridden accent for text in Latte', () => {
+    theme.set('latte');
+    const { head } = draw({ accent: '#f38ba8' });
+    expect(head.style.getPropertyValue('--accent')).toBe('#f38ba8');
+    expect(head.style.getPropertyValue('--accent-text')).toBe('oklch(from #f38ba8 min(l, 0.48) c h)');
+  });
+
+  it('hover shows the nearest bucket and ends when the pointer leaves', async () => {
+    const tip = (i: number) => ({ label: `Dec ${i + 1}`, value: `${TEN[i]} songs` });
+    const { head, one } = draw({ ...HERO, tip });
+    await movePointer(head, 700, 300);
+    expect(one('.tip')).toHaveTextContent('Dec 6 5 songs');
+    await fireEvent.pointerLeave(head);
+    expect(one('.tip')).toBeNull();
+  });
+
+  it('shows no tooltip above the ridge or while loading', async () => {
+    const tip = () => ({ label: 'Dec 1', value: '2 songs' });
+    const { head, one, rerender } = draw({ ...HERO, tip });
+    await movePointer(head, 700, 60);
+    expect(one('.tip')).toBeNull();
+    await movePointer(head, 700, 300);
+    expect(one('.tip')).not.toBeNull();
+    await rerender({ loading: true });
+    expect(one('.tip')).toBeNull();
+  });
+
+  describe('the label of the nearer ridge behind', () => {
+    const low = [0, 0, 0, 1, 9, 5, 4, 3, 0, 0];
+    const behindLabel = 'previous 30 days';
+
+    it('lies at the end under the headline', async () => {
+      const { rerender } = draw({ ...HERO, series: low, behind: [low], behindLabel });
+      expect(screen.getByText(behindLabel)).toHaveAttribute('x', '14');
+      await rerender({ flip: 'right' });
+      expect(screen.getByText(behindLabel)).toHaveAttribute('x', '1210');
+    });
+
+    it('is left out without a ridge behind', () => {
+      draw({ ...HERO, series: low, behindLabel });
+      expect(screen.queryByText(behindLabel)).toBeNull();
+    });
+
+    it('is left out where the ridge would run into the headline or is covered', async () => {
+      const { rerender } = draw({ ...HERO, series: low, behind: [[9, 9, 9, 1]], behindLabel });
+      expect(screen.queryByText(behindLabel)).toBeNull();
+      await rerender({ series: [9, 9, 9, 1], behind: [low] });
+      expect(screen.queryByText(behindLabel)).toBeNull();
+    });
+  });
+
+  describe('on a phone', () => {
+    it('stacks a ridge of 180 px with one period behind and a small moon', () => {
+      onPhone();
+      const { all, head, one } = draw({ ...HERO, behind: [TEN, TEN], behindLabel: 'previous 30 days' });
+      expect(head.style.height).toBe('');
+      expect(one('svg')).toHaveAttribute('height', '180');
+      expect(all('path.behind')).toHaveLength(1);
+      expect(all('circle').map((c) => c.getAttribute('r'))).toEqual(['30', '12']);
+      expect(all('circle')[1]).toHaveAttribute('cy', '24');
+      expect(screen.queryByText('previous 30 days')).toBeNull();
+    });
+
+    it('gives the moon label no more room than its side has', () => {
+      onPhone();
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(308);
+      const { one } = draw({ ...HERO, marker: { ...PEAK, index: 5 } });
+      const { right, maxWidth } = (one('.moon-label') as HTMLElement).style;
+      expect(308 - parseFloat(right) - parseFloat(maxWidth)).toBeGreaterThanOrEqual(0);
+      expect(parseFloat(maxWidth)).toBeGreaterThan(110);
+    });
+  });
+});
