@@ -2,13 +2,14 @@
   import type { Habits } from '#lib/api/client.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
   import { artistHref, trackHref } from '#lib/links.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let { habits, base = '', tz = 'UTC' }: { habits: Habits; base?: string; tz?: string | null } =
     $props();
 </script>
 
 <section>
-  <h3>Sessions</h3>
+  <SectionHead title="Sessions" level={3} />
 
   {#if habits.session_count === 0}
     <p class="empty">No listening sessions in this range yet.</p>
@@ -75,11 +76,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 0 0 14px;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
   h4 {
     margin: 0 0 0.6rem;
     color: var(--text-muted);

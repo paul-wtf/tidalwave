@@ -2,6 +2,7 @@
   import type { Milestones } from '#lib/api/client.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
   import { artistHref, trackHref } from '#lib/links.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let { milestones, base = '', tz = 'UTC' }:
     { milestones: Milestones; base?: string; tz?: string | null } = $props();
@@ -24,7 +25,7 @@
 {/snippet}
 
 <section>
-  <h3 id={titleId}>Milestones</h3>
+  <SectionHead title="Milestones" level={3} id={titleId} />
   {#if max}
     {#if next}<p class="target">{formatCount(next.count)}</p>{/if}
     <div
@@ -62,11 +63,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 0 0 14px;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
   p {
     margin: 0;
   }

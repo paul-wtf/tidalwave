@@ -2,6 +2,7 @@
   import type { Genres, SortBy } from '#lib/api/client.ts';
   import { formatCount, formatDuration } from '#lib/format.ts';
   import { genreHref } from '#lib/links.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let {
     genres,
@@ -23,19 +24,27 @@
   const pending = $derived(genres.tagged_artists < genres.artists);
 </script>
 
+{#snippet sorting()}
+  {#if onSortChange}
+    <div class="sort" role="group" aria-label="Sort genres by">
+      {#each ['listens', 'time'] as const as s (s)}
+        <button type="button" aria-pressed={sort === s} onclick={() => onSortChange?.(s)}>
+          {s === 'listens' ? 'Listens' : 'Time'}
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 <section class:glass={card}>
-  <div class="head">
-    <svelte:element this={card ? 'h2' : 'h3'}>Genres</svelte:element>
-    {#if onSortChange}
-      <div class="sort" role="group" aria-label="Sort genres by">
-        {#each ['listens', 'time'] as const as s (s)}
-          <button type="button" aria-pressed={sort === s} onclick={() => onSortChange?.(s)}>
-            {s === 'listens' ? 'Listens' : 'Time'}
-          </button>
-        {/each}
-      </div>
-    {/if}
-  </div>
+  {#if card}
+    <div class="head">
+      <h2>Genres</h2>
+      {@render sorting()}
+    </div>
+  {:else}
+    <SectionHead title="Genres" level={3}>{@render sorting()}</SectionHead>
+  {/if}
   {#if genres.artists === 0}
     <p class="empty">No data yet.</p>
   {:else if genres.tagged_artists === 0}
@@ -80,10 +89,6 @@
     font-size: 1.35rem;
     color: var(--text);
     margin: 0;
-  }
-  h3 {
-    font-size: 19px;
-    letter-spacing: -0.02em;
   }
   .sort {
     display: flex;

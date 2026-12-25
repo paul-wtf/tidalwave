@@ -3,6 +3,7 @@
   import { formatCount, formatDuration, formatLocalDate, formatLongDateTime } from '#lib/format.ts';
   import { albumHref, artistHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   // `single`: the runs of one album, for its own page. The heading carries the
   // count and the rows drop the names.
@@ -23,7 +24,7 @@
 </script>
 
 <section class:glass={card}>
-  <svelte:element this={card ? 'h2' : 'h3'}>{heading}</svelte:element>
+  {#if card}<h2>{heading}</h2>{:else}<SectionHead title={heading} level={3} />{/if}
   {#if runs.runs.length === 0}
     <p class="empty">No album played through in this range.</p>
   {:else}
@@ -58,11 +59,6 @@
     font-size: 1.35rem;
     color: var(--text);
     margin: 0 0 1rem;
-  }
-  h3 {
-    margin: 0 0 14px;
-    font-size: 19px;
-    letter-spacing: -0.02em;
   }
   ul {
     list-style: none;

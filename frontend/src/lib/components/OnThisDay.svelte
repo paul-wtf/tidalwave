@@ -2,12 +2,13 @@
   import type { OnThisDayYear } from '#lib/api/client.ts';
   import { formatCount } from '#lib/format.ts';
   import { artistHref, historyHref, trackHref } from '#lib/links.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let { years, base = '' }: { years: OnThisDayYear[]; base?: string } = $props();
 </script>
 
 <section id="on-this-day">
-  <h3>On this day</h3>
+  <SectionHead title="On this day" level={3} />
   {#if years.length === 0}
     <p class="empty">Nothing on this day in earlier years.</p>
   {:else}
@@ -37,11 +38,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 0 0 14px;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
   ul,
   ol {
     list-style: none;

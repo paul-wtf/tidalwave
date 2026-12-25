@@ -3,6 +3,7 @@
   import { formatCount, formatLocalDate } from '#lib/format.ts';
   import { artistHref, trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   let { discoveries, base = '', tz = 'UTC', monthly = [], allTime = false }: {
     discoveries: Discoveries | null;
@@ -21,7 +22,7 @@
 </script>
 
 <section>
-  <h3>Discoveries</h3>
+  <SectionHead title="Discoveries" level={3} />
 
   {#if allTime}
     <p class="empty">Pick a range to see discoveries.</p>
@@ -109,11 +110,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 0;
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
   h4 {
     margin: 1.2rem 0 0.5rem;
     color: var(--text-muted);
@@ -215,8 +211,5 @@
   .empty {
     color: var(--text-dim);
     margin: 0;
-  }
-  h3 + .empty {
-    margin-top: 14px;
   }
 </style>

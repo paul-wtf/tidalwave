@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TasteEvolution } from '#lib/api/client.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let {
     evolution,
@@ -63,8 +64,7 @@
 </script>
 
 <section>
-  <div class="head">
-    <h3>Taste over time</h3>
+  <SectionHead title="Taste over time" level={3}>
     <div class="controls">
       <div class="pills" role="group" aria-label="Dimension">
         <button type="button" class:active={mode === 'genres'} onclick={() => (mode = 'genres')}>
@@ -93,7 +93,7 @@
         </div>
       {/if}
     </div>
-  </div>
+  </SectionHead>
 
   {#if polygons.length === 0}
     <p class="empty">Need at least two periods of tagged listens to draw this chart.</p>
@@ -124,18 +124,6 @@
 </section>
 
 <style>
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 14px;
-  }
-  h3 {
-    font-size: 19px;
-    letter-spacing: -0.02em;
-  }
   .controls {
     display: flex;
     flex-wrap: wrap;
