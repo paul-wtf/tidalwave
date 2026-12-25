@@ -165,6 +165,22 @@ describe('Dashboard across a range change', () => {
     expect(screen.getByText('Tue, Oct 20')).toBeInTheDocument();
   });
 
+  it('changes number and moon together when the metric changes while loading', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.pathname === '/stats/metrics-over-time' ? [day('2026-09-10', 5)] : answer(u)),
+      (u) => u.searchParams.get('start') === '2026-10-01'
+    );
+    const { container } = render(Dashboard);
+    await screen.findByText('busiest day · 5 songs');
+    range.set(OCTOBER);
+    await settle();
+    await userEvent.click(screen.getByRole('radio', { name: 'time' }));
+    expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1m listened');
+    expect(screen.getByText('busiest day · 16m')).toBeInTheDocument();
+    release();
+  });
+
   it('keeps the metric across a range change', async () => {
     stubDeferredFetch(answer, () => false);
     render(Dashboard);

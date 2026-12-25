@@ -177,7 +177,18 @@ describe('PageHead', () => {
     expect(head).toHaveAttribute('aria-busy', 'true');
   });
 
-  it('the ridge keeps its last shape while loading', async () => {
+  it('a series given while loading is drawn, with its moon and side', async () => {
+    const { one, rerender } = draw(HERO);
+    const before = one('path.front')?.getAttribute('d');
+    const marker = { index: 1, label: 'Wed, Dec 9', text: 'busiest day · 5h 2m' };
+    await rerender({ loading: true, series: [1, 9, 1, 1], marker, flip: 'right' });
+    expect(one('.ridge')).toHaveClass('loading');
+    expect(one('path.front')).not.toHaveAttribute('d', before);
+    expect(one('.moon-label')).toHaveTextContent('Wed, Dec 9 busiest day · 5h 2m');
+    expect(one('header')).toHaveAttribute('data-flip', 'right');
+  });
+
+  it('the ridge keeps its last shape while loading without a series', async () => {
     const { one, rerender } = draw(HERO);
     const before = one('path.front')?.getAttribute('d');
     await rerender({ loading: true, series: null, marker: null, flip: 'right' });

@@ -69,7 +69,7 @@
   };
   let settled: Shape | undefined;
   const shape = $derived.by(() => {
-    if (!loading || !settled) {
+    if (series || !loading || !settled) {
       const values = series ?? [];
       settled = {
         series: values, behind, behindLabel, max: max ?? Math.max(0, ...values), marker, flip
