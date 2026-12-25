@@ -23,7 +23,8 @@ export const trackItems = (rows: TrackCount[], base: string, sort: SortBy = 'lis
     label: `${r.track} — ${r.artist}`,
     count: sort === 'time' ? (r.seconds ?? 0) : r.count,
     query: `${r.artist} ${r.track}`,
-    href: trackHref(base, r.artist, r.track)
+    href: trackHref(base, r.artist, r.track),
+    image: r.image_url
   }));
 
 export const albumItems = (rows: AlbumCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>

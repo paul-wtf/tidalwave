@@ -4,7 +4,7 @@
   import { artistHref, trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
 
-  let { token }: { token?: string } = $props();
+  let { token, compact = false }: { token?: string; compact?: boolean } = $props();
 
   const POLL_MS = 30_000;
 
@@ -50,15 +50,31 @@
   });
 </script>
 
+{#snippet equalizer()}
+  <span class="eq" class:live data-testid="equalizer" aria-hidden="true"><i></i><i></i><i></i></span>
+{/snippet}
+
 {#if track}
-  <section class="now glass" aria-label="Now playing">
-    <Cover src={track.image_url} alt="" size={48} />
-    <div class="text">
-      <span class="eyebrow">now playing</span>
-      <a class="title" href={trackHref(base, track.artist, track.track)}>{track.track}</a>
-      <a class="artist" href={artistHref(base, track.artist)}>{track.artist}</a>
-    </div>
-    <span class="eq" class:live data-testid="equalizer" aria-hidden="true"><i></i><i></i><i></i></span>
+  {@const title = trackHref(base, track.artist, track.track)}
+  {@const artist = artistHref(base, track.artist)}
+  <section class="now" class:glass={!compact} class:compact aria-label="Now playing">
+    <Cover src={track.image_url} alt="" size={compact ? 34 : 48} />
+    {#if compact}
+      {@render equalizer()}
+      <span class="line" data-testid="line">
+        now playing
+        <a class="title" href={title}>{track.track}</a>
+        ·
+        <a class="artist" href={artist}>{track.artist}</a>
+      </span>
+    {:else}
+      <div class="text">
+        <span class="eyebrow">now playing</span>
+        <a class="title" href={title}>{track.track}</a>
+        <a class="artist" href={artist}>{track.artist}</a>
+      </div>
+      {@render equalizer()}
+    {/if}
   </section>
 {/if}
 
@@ -125,6 +141,39 @@
   .eq.live i:nth-child(3) {
     animation-duration: 1100ms;
     animation-delay: -500ms;
+  }
+  .compact {
+    display: inline-flex;
+    gap: 9px;
+    max-width: 100%;
+    padding: 0;
+    color: var(--text-muted);
+    font-size: 12.5px;
+  }
+  /* each name shrinks on its own, so a long track cannot push the artist out of sight */
+  .compact .line {
+    display: flex;
+    gap: 1ch;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .compact .title,
+  .compact .artist {
+    min-width: 3ch;
+    color: var(--text);
+    font-size: inherit;
+    font-weight: 600;
+  }
+  .compact a:hover {
+    color: var(--accent-text);
+  }
+  .compact .eq {
+    flex: none;
+    gap: 2px;
+    height: 12px;
+  }
+  .compact .eq i {
+    width: 3px;
   }
   @keyframes bounce {
     from {

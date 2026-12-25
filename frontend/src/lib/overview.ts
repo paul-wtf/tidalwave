@@ -8,7 +8,7 @@ import { spanText } from '#lib/strip.ts';
 export type SentencePart = { text: string; strong?: boolean; href?: string; tone?: 'up' | 'down' };
 export type Metric = 'listens' | 'seconds' | 'artists';
 
-const WEEKDAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export function hourText(hour: number): string {
   return `${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`;
@@ -21,7 +21,7 @@ export function overviewSentence(
   const day = peakIndex(weekdays);
   const hour = peakIndex(hours);
   const when: SentencePart[] = [];
-  if (day !== null) when.push({ text: WEEKDAYS[day], strong: true });
+  if (day !== null) when.push({ text: `${WEEKDAYS[day]}s`, strong: true });
   if (hour !== null) {
     when.push({ text: day === null ? 'around ' : ', around ' }, { text: hourText(hour), strong: true });
   }

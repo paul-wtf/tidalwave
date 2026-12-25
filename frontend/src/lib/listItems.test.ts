@@ -34,8 +34,12 @@ describe('listItems', () => {
     for (const i of items) expect(i.href!.startsWith('/s/tok/')).toBe(true);
   });
 
-  it('takes artist covers from image_url and leaves tracks without one', () => {
+  it('takes artist covers from image_url', () => {
     expect(artistItems([{ artist: 'A', count: 1, image_url: 'img' }], '')[0].image).toBe('img');
-    expect(trackItems([{ track: 'T', artist: 'A', count: 1 }], '')[0].image).toBeUndefined();
+  });
+
+  it('track items carry the cover', () => {
+    const [item] = trackItems([{ track: 'Aerodynamic', artist: 'Daft Punk', count: 6, image_url: 'x.jpg' }], '');
+    expect(item.image).toBe('x.jpg');
   });
 });

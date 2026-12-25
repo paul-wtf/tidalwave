@@ -43,6 +43,18 @@ describe('NowPlaying', () => {
     expect(calls).toEqual(['/stats/now-playing']);
   });
 
+  it('the compact variant is one line with a 34 px cover', async () => {
+    serve([track]);
+    const { container } = render(NowPlaying, { props: { compact: true } });
+    await screen.findByRole('link', { name: 'Nightcall' });
+    const line = screen.getByTestId('line');
+    expect(line.textContent!.replace(/\s+/g, ' ').trim()).toBe('now playing Nightcall · Kavinsky');
+    expect(screen.getByRole('link', { name: 'Kavinsky' })).toHaveAttribute('href', '/artist?artist=Kavinsky');
+    expect(container.querySelector('img')).toHaveAttribute('width', '34');
+    expect(screen.getByTestId('equalizer')).toHaveClass('live');
+    expect(container.querySelector('section')).not.toHaveClass('glass');
+  });
+
   it('renders nothing when nothing plays', async () => {
     const calls = serve([null]);
     const { container } = render(NowPlaying);

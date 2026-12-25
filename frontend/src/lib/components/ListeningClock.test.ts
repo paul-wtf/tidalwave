@@ -16,6 +16,15 @@ describe('ListeningClock', () => {
     expect(screen.getByText('By hour (local time)')).toBeInTheDocument();
   });
 
+  it('is a card with a large caption unless bare', () => {
+    const card = render(ListeningClock, { hours });
+    expect(card.container.querySelector('figure')).toHaveClass('glass');
+    card.unmount();
+    const bare = render(ListeningClock, { hours, bare: true });
+    expect(bare.container.querySelector('figure')).not.toHaveClass('glass');
+    expect(bare.container.querySelector('figcaption')).toHaveClass('eyebrow');
+  });
+
   it('draws a ring with one segment per hour', () => {
     const { container } = render(ListeningClock, { hours: busy });
     expect(screen.getByRole('img', { name: 'Listens by hour of day on a 24-hour dial' })).toBeInTheDocument();

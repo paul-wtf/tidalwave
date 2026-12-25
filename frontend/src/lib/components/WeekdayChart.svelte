@@ -1,12 +1,12 @@
 <script lang="ts">
   import { weekdayName } from '#lib/format.ts';
-  let { days }: { days: number[] } = $props();
+  let { days, bare = false }: { days: number[]; bare?: boolean } = $props();
   const total = $derived(days.reduce((a, b) => a + b, 0));
   const max = $derived(Math.max(1, ...days));
 </script>
 
-<figure class="glass">
-  <figcaption>By weekday</figcaption>
+<figure class:glass={!bare} class:bare>
+  <figcaption class:eyebrow={bare}>By weekday</figcaption>
   <div class="plot" role="img" aria-label="Listens by weekday">
     <div class="yaxis" aria-hidden="true">
       <span>{max}</span>
@@ -42,6 +42,20 @@
     font-size: 1.35rem;
     color: var(--text);
     margin-bottom: 0.9rem;
+  }
+  .bare {
+    padding: 0;
+    min-width: 0;
+  }
+  .bare figcaption {
+    margin-bottom: 8px;
+    font: inherit;
+    font-size: 0.7rem;
+    color: var(--text-dim);
+  }
+  .bare .barchart,
+  .bare .yaxis {
+    height: 120px;
   }
   .sr-only {
     position: absolute;
