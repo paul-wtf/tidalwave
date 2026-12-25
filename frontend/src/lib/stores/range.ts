@@ -28,7 +28,7 @@ const LEGACY: Record<string, RollingKey> = {
 };
 const DEFAULT: RangeSel = { kind: 'rolling', key: '30d' };
 
-export const ROLLING: { key: RollingKey; label: string }[] = [
+const ROLLING: { key: RollingKey; label: string }[] = [
   { key: '24h', label: 'Last 24 hours' },
   { key: '7d', label: 'Last 7 days' },
   { key: '30d', label: 'Last 30 days' },
