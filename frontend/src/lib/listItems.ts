@@ -7,7 +7,12 @@ export type ListItem = {
   query?: string;
   href?: string;
   image?: string | null;
+  rank?: number;
 };
+
+export type NamedAlbum = AlbumCount & { album: string };
+
+export const isNamed = (a: AlbumCount): a is NamedAlbum => a.album !== null;
 
 export const artistItems = (rows: ArtistCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({
@@ -26,6 +31,10 @@ export const trackItems = (rows: TrackCount[], base: string, sort: SortBy = 'lis
     href: trackHref(base, r.artist, r.track),
     image: r.image_url
   }));
+
+/** For a page that already names the artist. */
+export const trackTitleItems = (rows: TrackCount[], base: string): ListItem[] =>
+  trackItems(rows, base).map((item, i) => ({ ...item, label: rows[i].track }));
 
 export const albumItems = (rows: AlbumCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({

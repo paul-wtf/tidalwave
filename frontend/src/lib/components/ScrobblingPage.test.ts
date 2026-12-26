@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, beforeEach } from 'vitest';
 import ScrobblingPage from './ScrobblingPage.svelte';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 import { auth } from '#lib/stores/auth.ts';
 
 const token = (id: number, extra: Record<string, unknown> = {}) => ({
@@ -12,6 +13,13 @@ const token = (id: number, extra: Record<string, unknown> = {}) => ({
 describe('ScrobblingPage', () => {
   beforeEach(() => {
     auth.set({ user: { username: 'paul', timezone: 'UTC' } as never, loading: false });
+  });
+
+  it('opens with a title head', () => {
+    mockApi({ '/auth/scrobble-tokens': [] });
+    const { container } = render(ScrobblingPage);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'your data', title: 'Scrobbling' }]);
+    expect(screen.getByText(/^Scrobblers send your plays/).closest('header.page-head')).not.toBeNull();
   });
 
   it('shows both server addresses from the current origin', async () => {

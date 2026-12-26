@@ -7,6 +7,7 @@
     type SpellingSuggestion
   } from '#lib/api/client.ts';
   import { formatCount } from '#lib/format.ts';
+  import PageHead from './PageHead.svelte';
 
   type Tab = 'artists' | 'albums' | 'tracks';
 
@@ -138,30 +139,22 @@
 {#if status === 'error'}
   <p class="msg">Could not load this page. Please try again.</p>
 {:else if status === 'ok' && ((tab === 'artists' && data) || (tab !== 'artists' && scopedData))}
-  <div class="dashboard">
-    <section class="glass intro">
-      <div class="intro-head">
-        <h1>Spellings</h1>
-        <div class="tabs" role="tablist" aria-label="Merge kind">
-          <button type="button" role="tab" aria-selected={tab === 'artists'} class:active={tab === 'artists'} onclick={() => (tab = 'artists')}>
-            Artists
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'albums'} class:active={tab === 'albums'} onclick={() => (tab = 'albums')}>
-            Albums
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'tracks'} class:active={tab === 'tracks'} onclick={() => (tab = 'tracks')}>
-            Tracks
-          </button>
-        </div>
+  <PageHead eyebrow="your data" title="Spellings">
+    {#snippet tools()}
+      <div class="segments" role="tablist" aria-label="Merge kind">
+        {#each [['artists', 'Artists'], ['albums', 'Albums'], ['tracks', 'Tracks']] as const as [value, label] (value)}
+          <button type="button" role="tab" aria-selected={tab === value} onclick={() => (tab = value)}>{label}</button>
+        {/each}
       </div>
-      <p>
-        Scrobblers sometimes hand one artist over in several spellings, or split remaster and deluxe
-        editions of albums and tracks. Merging them counts their listens under one name everywhere,
-        including new scrobbles and imports. The original spelling stays stored, so every merge can
-        be undone.
-      </p>
-    </section>
-
+    {/snippet}
+    <p>
+      Scrobblers sometimes hand one artist over in several spellings, or split remaster and deluxe
+      editions of albums and tracks. Merging them counts their listens under one name everywhere,
+      including new scrobbles and imports. The original spelling stays stored, so every merge can
+      be undone.
+    </p>
+  </PageHead>
+  <div class="dashboard">
     {#if error}
       <p class="error" role="alert">{error}</p>
     {/if}
@@ -392,31 +385,6 @@
     flex-direction: column;
     gap: 0.9rem;
   }
-  .intro-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-  }
-  .tabs {
-    display: inline-flex;
-    background: var(--surface0);
-    border-radius: 999px;
-    padding: 0.15rem;
-    gap: 0.15rem;
-  }
-  .tabs button {
-    border-radius: 999px;
-    background: transparent;
-    color: var(--text-muted);
-    padding: 0.3rem 0.8rem;
-  }
-  .tabs button.active {
-    background: var(--accent-soft, var(--surface2));
-    color: var(--accent-text, var(--text));
-    font-weight: 600;
-  }
   .artist-kicker {
     font-size: 0.78rem;
     color: var(--text-dim);
@@ -426,16 +394,11 @@
     font-size: 0.8rem;
     color: var(--text-muted);
   }
-  h1 {
-    font-size: 1.6rem;
-    margin: 0;
-  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
     margin: 0;
   }
-  .intro p,
   .note,
   .empty {
     margin: 0;
@@ -584,7 +547,7 @@
     outline: none;
     box-shadow: 0 0 0 2px var(--accent-text);
   }
-  button {
+  :where(.dashboard) button {
     background: var(--surface0);
     color: var(--text);
     border: 0;
@@ -594,10 +557,10 @@
     cursor: pointer;
     transition: background var(--dur-fast) var(--ease-out);
   }
-  button:hover:not(:disabled) {
+  :where(.dashboard) button:hover:not(:disabled) {
     background: var(--surface1);
   }
-  button:focus-visible {
+  :where(.dashboard) button:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px var(--accent-text);
   }

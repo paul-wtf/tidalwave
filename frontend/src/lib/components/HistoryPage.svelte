@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Readable } from 'svelte/store';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { statsApi, type ListenSource, type RecentItem, type StatsParams } from '#lib/api/client.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
@@ -10,6 +11,7 @@
   import { albumHref, artistHref, trackHref } from '#lib/links.ts';
   import { groupSessions, matchesSession } from '#lib/sessions.ts';
   import Cover from './Cover.svelte';
+  import PageHead from './PageHead.svelte';
 
   let { token, errorMessage = 'Could not load your listening history. Please try again.' }:
     { token?: string; errorMessage?: string } = $props();
@@ -55,14 +57,17 @@
       ? raw
       : '';
   });
-  const urlArtist = $derived(page.url.searchParams.get('artist') || undefined);
-  const urlAlbum = $derived(page.url.searchParams.get('album') || undefined);
-  const urlTrack = $derived(page.url.searchParams.get('track') || undefined);
+  const urlArtist = $derived(page.url.searchParams.get('artist') ?? '');
+  const urlAlbum = $derived(page.url.searchParams.get('album') ?? '');
+  const urlTrack = $derived(page.url.searchParams.get('track') ?? '');
 
   let dateFilter = $state('');
   let queryInput = $state('');
   let queryFilter = $state('');
   let sourceFilter = $state<'' | ListenSource>('');
+  let artistFilter = $state('');
+  let albumFilter = $state('');
+  let trackFilter = $state('');
   let targetSession = $state<string | null>(null);
   let items = $state<RecentItem[]>([]);
   let hasMore = $state(false);
@@ -75,6 +80,9 @@
     queryInput = urlQuery;
     queryFilter = urlQuery;
     sourceFilter = urlSource;
+    artistFilter = urlArtist;
+    albumFilter = urlAlbum;
+    trackFilter = urlTrack;
     targetSession = urlSession;
   });
 
@@ -103,9 +111,9 @@
       : (rangeParams ?? {});
     return {
       ...baseRange,
-      artist: urlArtist,
-      album: urlAlbum,
-      track: urlTrack,
+      artist: artistFilter || undefined,
+      album: albumFilter || undefined,
+      track: trackFilter || undefined,
       source: sourceFilter || undefined,
       q: queryFilter.trim() || undefined,
       ...extra
@@ -175,7 +183,12 @@
   }
 
   const sessions = $derived(groupSessions(items));
-  const hasFilters = $derived(Boolean(dateFilter || queryFilter.trim() || sourceFilter));
+  const named = $derived(
+    [['Artist', artistFilter], ['Album', albumFilter], ['Track', trackFilter]].filter(([, value]) => value)
+  );
+  const hasFilters = $derived(
+    Boolean(dateFilter || queryFilter.trim() || sourceFilter || named.length)
+  );
 
   function clearFilters() {
     clearTimeout(debounceTimer);
@@ -183,22 +196,27 @@
     queryInput = '';
     queryFilter = '';
     sourceFilter = '';
+    artistFilter = '';
+    albumFilter = '';
+    trackFilter = '';
     targetSession = null;
+    if (page.url.search) void goto(page.url.pathname, { replace: true, reset: false });
   }
 </script>
 
 {#if error}
   <p class="msg">{errorMessage}</p>
 {:else}
+  <PageHead eyebrow="history" title="Listening history" />
   <div class="dashboard">
     <section class="glass filters" aria-label="History filters">
-      <div class="head">
-        <h1>Listening history</h1>
-        {#if hasFilters}
-          <button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
-        {/if}
-      </div>
       <form class="controls" onsubmit={onSearchSubmit}>
+        {#each named as [label, value] (label)}
+          <p class="field">
+            <span class="label">{label}</span>
+            <span class="value">{value}</span>
+          </p>
+        {/each}
         <label class="field">
           <span class="label">Date</span>
           <input
@@ -233,6 +251,9 @@
             {/each}
           </select>
         </label>
+        {#if hasFilters}
+          <button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
+        {/if}
       </form>
     </section>
 
@@ -298,22 +319,10 @@
   .filters {
     padding: 1.4rem 1.5rem;
   }
-  .head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
-  }
-  h1 {
-    margin: 0;
-    font-size: 1.5rem;
-    color: var(--text);
-  }
   .clear {
     background: none;
     border: 0;
-    padding: 0;
+    padding: 0.55rem 0;
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 0.78rem;
@@ -332,6 +341,14 @@
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
+    margin: 0;
+  }
+  .value {
+    padding: 0.45rem 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: normal;
+    overflow-wrap: anywhere;
   }
   .field.grow {
     flex: 1 1 14rem;
@@ -404,7 +421,7 @@
   }
   li {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'cover track time' 'cover sub time';
     column-gap: 0.75rem;
     align-items: baseline;
@@ -440,6 +457,7 @@
     align-items: baseline;
     gap: 0.35rem;
     min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--text-muted);
     font-size: 0.84rem;
   }

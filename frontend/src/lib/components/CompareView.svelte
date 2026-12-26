@@ -1,16 +1,19 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { api, ApiError, type Comparison } from '#lib/api/client.ts';
   import { dialPoint, dialSector } from '#lib/dial.ts';
   import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
   import { formatCount } from '#lib/format.ts';
   import { albumHref, artistHref, genreHref, trackHref } from '#lib/links.ts';
+  import PageHead from './PageHead.svelte';
   import PlatformLinks from './PlatformLinks.svelte';
   import StatCardDialog from './StatCardDialog.svelte';
 
   let { id }: { id: number } = $props();
 
   let data = $state<Comparison | null>(null);
+  let label = $state('');
   let status = $state<'loading' | 'ok' | 'gone' | 'error'>('loading');
   let ending = $state(false);
   let cardOpen = $state(false);
@@ -20,10 +23,12 @@
 
   $effect(() => {
     let live = true;
+    const asked = untrack(() => rangeLabel($range));
     api.comparison(id, params).then(
       (d) => {
         if (!live) return;
         data = d;
+        label = asked;
         status = 'ok';
       },
       (e) => {
@@ -94,16 +99,14 @@
 {:else if status === 'error'}
   <p class="msg">Could not load this comparison. Please try again.</p>
 {:else if data}
+  <PageHead eyebrow={`compare · ${label.toLowerCase()}`} title={`You and ${partner}`}>
+    <p>
+      You: {listens(data.listens.you)} · {partner}: {listens(data.listens.partner)} ·
+      {formatCount(data.shared_artists)} {data.shared_artists === 1 ? 'artist' : 'artists'} in common
+    </p>
+  </PageHead>
   <div class="dashboard">
-    <section class="glass head">
-      <div class="title">
-        <p class="eyebrow">{rangeLabel($range)}</p>
-        <h1>You and {partner}</h1>
-        <p class="counts">
-          You: {listens(data.listens.you)} · {partner}: {listens(data.listens.partner)} ·
-          {formatCount(data.shared_artists)} {data.shared_artists === 1 ? 'artist' : 'artists'} in common
-        </p>
-      </div>
+    <section class="glass">
       <div class="overlap">
         {#if percent != null}
           <span class="figure">{percent}%</span>
@@ -117,7 +120,7 @@
         Overlap adds up, for every artist, the smaller of your two shares of listens in this
         range. 100% means the same mix of artists, 0% means no artist in common.
       </p>
-      <div class="head-actions">
+      <div>
         <button type="button" onclick={() => (cardOpen = true)}>Share card</button>
       </div>
     </section>
@@ -261,7 +264,7 @@
         data={{
           kind: 'compare',
           title: `You and ${partner}`,
-          subtitle: rangeLabel($range),
+          subtitle: label,
           partner,
           overlap: data.overlap,
           yourListens: data.listens.you,
@@ -295,39 +298,13 @@
     flex-direction: column;
     gap: 0.8rem;
   }
-  .head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.6rem 1.5rem;
-    align-items: center;
-  }
-  .title {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-  .eyebrow {
-    margin: 0;
-  }
-  h1 {
-    font-size: 1.8rem;
-  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
   }
-  .counts {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--text-muted);
-  }
   .overlap {
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    text-align: right;
-    max-width: 14rem;
   }
   .figure {
     font-family: var(--font-display);
@@ -345,7 +322,6 @@
     color: var(--text-muted);
   }
   .how {
-    grid-column: 1 / -1;
     margin: 0;
     font-size: 0.82rem;
     color: var(--text-dim);
@@ -486,18 +462,6 @@
   }
   .msg a {
     color: var(--accent-text);
-  }
-  @media (max-width: 640px) {
-    .head {
-      grid-template-columns: 1fr;
-    }
-    .overlap {
-      align-items: flex-start;
-      text-align: left;
-    }
-  }
-  .head-actions {
-    grid-column: 1 / -1;
   }
   .partner-right {
     display: inline-flex;

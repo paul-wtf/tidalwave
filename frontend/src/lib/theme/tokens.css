@@ -119,9 +119,7 @@
   --base-legacy: var(--canvas);
   --mauve: #cba6f7;
   --blue: var(--accent-cyan);
-  --green: var(--success);
   --peach: #fab387;
-  --red: var(--error);
   --subtext: var(--text-muted);
   --surface: var(--surface0);
 }
@@ -194,9 +192,7 @@
   --base-legacy: var(--canvas);
   --mauve: #8839ef;
   --blue: var(--accent-cyan);
-  --green: var(--success);
   --peach: #fe640b;
-  --red: var(--error);
   --subtext: var(--text-muted);
   --surface: var(--surface0);
 }
@@ -318,27 +314,92 @@ h1, h2, h3 {
   }
 }
 
-/* Dashboard layout, for every page without a layout of its own (Overview, Insights, Year).
-   A vertical stack of full-width blocks; the .row blocks lay their cards out
-   horizontally so the charts sit side by side instead of stacking into one
-   long scroll. */
+/* The blocks below a PageHead, in line with its text: .page-body without cards, .dashboard with them. */
+.page-body,
 .dashboard {
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: clamp(1.25rem, 4vw, 2rem) clamp(1rem, 4vw, 2rem) 3.5rem;
   display: flex;
   flex-direction: column;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 30px 44px 56px;
+}
+.page-body {
+  container-type: inline-size;
+  gap: 44px;
+}
+.dashboard {
   gap: 1.1rem;
 }
+@media (max-width: 899px) {
+  .page-body,
+  .dashboard {
+    padding: 22px 18px 40px;
+  }
+}
+/* Old numbers while new ones load; the ridge of a PageHead looks the same then. */
+.reloads {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.reloads.loading {
+  opacity: 0.45;
+}
+.page-message {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* The tools of a PageHead: groups of choices, each a button or a radio with a span, and single buttons. */
+.segments {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--base) 80%, transparent);
+}
+.segments :is(button, span) {
+  display: block;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.segments :is(button:hover, label:hover span) {
+  color: var(--text);
+}
+.segments :is(button[aria-pressed='true'], button[aria-selected='true'], input:checked + span) {
+  background: var(--surface0);
+  color: var(--text);
+}
+.chip {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--base) 80%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chip:hover:not(:disabled) {
+  background: var(--surface0);
+}
+.chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .dashboard .row {
   display: grid;
   gap: 1.1rem;
-}
-.dashboard .charts {
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-.dashboard .stats {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 .eyebrow {
@@ -349,8 +410,7 @@ h1, h2, h3 {
   color: var(--text-dim);
 }
 
-/* Pure-CSS / pure-SVG charts (over-time area, hour-of-day, weekday) — no chart
-   lib, full control.
+/* Pure-CSS bar charts (weekday, release decade) — no chart lib, full control.
    .plot lays a numeric y-axis beside the bars; .plot-main stacks the bars and
    their x-labels so both align under the same column. */
 .plot {

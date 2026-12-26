@@ -16,14 +16,10 @@ describe('ListeningClock', () => {
     expect(screen.getByText('By hour (local time)')).toBeInTheDocument();
   });
 
-  it('is a card with a large caption unless bare', () => {
-    const card = render(ListeningClock, { hours });
-    expect(card.container.querySelector('figure')).toHaveClass('glass');
-    card.unmount();
-    const bare = render(ListeningClock, { hours, bare: true });
-    expect(bare.container.querySelector('figure')).not.toHaveClass('glass');
+  it('keeps the capitals of a zone in the caption', () => {
+    const { container } = render(ListeningClock, { hours });
     // .eyebrow lowercases, which would turn a zone into "europe/berlin"
-    expect(bare.container.querySelector('figcaption')).not.toHaveClass('eyebrow');
+    expect(container.querySelector('figcaption')).not.toHaveClass('eyebrow');
   });
 
   it('draws a ring with one segment per hour', () => {

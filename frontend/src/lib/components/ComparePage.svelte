@@ -2,6 +2,7 @@
   import { api, type ComparePair, type CompareInvite } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { formatLongDate } from '#lib/format.ts';
+  import PageHead from './PageHead.svelte';
 
   let pairs = $state<ComparePair[]>([]);
   let invites = $state<CompareInvite[]>([]);
@@ -68,14 +69,15 @@
   }
 </script>
 
+<PageHead eyebrow="compare" title="Compare">
+  <p>
+    See how your listening overlaps with someone else's. Send them an invite link; once they
+    accept, both of you see each other's top artists for any range either of you picks.
+    Either of you can end it at any time. Nothing is shared before they accept.
+  </p>
+</PageHead>
 <div class="dashboard">
-  <section class="glass intro">
-    <h1>Compare</h1>
-    <p>
-      See how your listening overlaps with someone else's. Send them an invite link; once they
-      accept, both of you see each other's top artists for any range either of you picks.
-      Either of you can end it at any time. Nothing is shared before they accept.
-    </p>
+  <section class="glass">
     <div>
       <button type="button" class="primary" onclick={create} disabled={busy}>Create invite link</button>
     </div>
@@ -142,17 +144,9 @@
     flex-direction: column;
     gap: 0.8rem;
   }
-  h1 {
-    font-size: 1.8rem;
-  }
   h2 {
     font-size: 1.35rem;
     color: var(--text);
-  }
-  .intro p {
-    margin: 0;
-    max-width: 62ch;
-    color: var(--text-muted);
   }
   .note,
   .empty {

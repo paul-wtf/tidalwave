@@ -4,6 +4,7 @@
   import { auth } from '#lib/stores/auth.ts';
   import { loadViewHistory } from '#lib/stores/viewHistory.ts';
   import { formatCount, formatLongDate, formatLongDateTime } from '#lib/format.ts';
+  import PageHead from './PageHead.svelte';
 
   let { pollMs = 1500 }: { pollMs?: number } = $props();
 
@@ -115,16 +116,17 @@
 {#if status === 'error'}
   <p class="msg">Could not load this page. Please try again.</p>
 {:else if status === 'ok'}
+  <PageHead eyebrow="your data" title="Import older history">
+    <p>
+      Bring in what you listened to before tidalwave received your plays. Live listens, meaning
+      plays scrobbled to tidalwave or, from earlier years, taken from Last.fm, are recognised and
+      left out. Only plays that would have counted as live listens are added: at least 30 seconds,
+      and half the track or four minutes when its length is known. Merged spellings apply to
+      imported plays too.
+    </p>
+  </PageHead>
   <div class="dashboard">
-    <section class="glass intro">
-      <h1>Import older history</h1>
-      <p>
-        Bring in what you listened to before tidalwave received your plays. Live listens, meaning
-        plays scrobbled to tidalwave or, from earlier years, taken from Last.fm, are recognised and
-        left out. Only plays that would have counted as live listens are added: at least 30 seconds,
-        and half the track or four minutes when its length is known. Merged spellings apply to
-        imported plays too.
-      </p>
+    <section class="glass">
       <ul class="formats">
         <li>
           <strong>Spotify</strong>: the <em>Extended streaming history</em> from your account's
@@ -223,23 +225,16 @@
     flex-direction: column;
     gap: 0.9rem;
   }
-  h1 {
-    font-size: 1.6rem;
-    margin: 0;
-  }
   h2 {
     font-size: 1.35rem;
     margin: 0;
   }
-  .intro p,
   .formats {
     margin: 0;
     color: var(--text-muted);
     font-size: 0.88rem;
     line-height: 1.55;
     max-width: 48rem;
-  }
-  .formats {
     padding-left: 1.1rem;
     display: flex;
     flex-direction: column;

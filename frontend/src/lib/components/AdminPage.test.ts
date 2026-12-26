@@ -5,6 +5,7 @@ import AdminPage from './AdminPage.svelte';
 import { auth } from '#lib/stores/auth.ts';
 import type { AdminUser, Allowlist } from '#lib/api/client.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 const users: AdminUser[] = [
   { id: 1, username: 'paul', is_admin: true, tidal_linked: true, created_at: '2026-06-17T10:00:00Z',
@@ -33,6 +34,13 @@ function stub(handler: Handler) {
 describe('AdminPage', () => {
   beforeEach(() => {
     auth.set({ user: { username: 'paul', is_admin: true, timezone: 'UTC' } as never, loading: false });
+  });
+
+  it('opens with a title head', async () => {
+    stub(() => undefined);
+    const { container } = render(AdminPage);
+    await screen.findByRole('listitem', { name: 'paul' });
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'admin', title: 'Admin' }]);
   });
 
   it('lists users with listens, their role and whether Tidal is connected', async () => {

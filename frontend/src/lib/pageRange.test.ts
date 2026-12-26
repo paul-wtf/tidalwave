@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Bucket, MetricPoint } from '#lib/api/client.ts';
-import { askedSpan, limitsOf, ridgeBuckets, ridgeDays, sharedSel, type Asked } from './pageRange';
+import {
+  askedSpan, limitsOf, listensRidge, ridgeBuckets, ridgeDays, sharedSel, type Asked
+} from './pageRange';
 import type { HistoryState } from './stores/history';
 import type { RangeSel } from './stores/range';
 
@@ -136,5 +138,42 @@ describe('ridgeBuckets', () => {
     const scope = { span: { from: '2026-12-24', to: '2026-12-26' }, tz: 'Pacific/Auckland' };
     expect(days(buckets([point('2026-12-24', 4)], asked, { scope, history: LOADING })))
       .toEqual(['2026-12-24', '2026-12-25', '2026-12-26']);
+  });
+});
+
+describe('listensRidge', () => {
+  const HOURS = Array.from({ length: 24 }, (_, h) => (h === 20 ? 30 : 1));
+  const threeDays = ask({ kind: 'custom', from: '2026-12-01', to: '2026-12-03' });
+  const oneDay = ask({ kind: 'custom', from: '2026-12-01', to: '2026-12-01' });
+  const ridge = (points: MetricPoint[], hours: number[] | null, asked: Asked) =>
+    listensRidge(points, hours, asked, { tz: 'UTC' });
+
+  it('has the listens of each bucket, also of a silent one', () => {
+    const { series, tip } = ridge([point('2026-12-01', 5), point('2026-12-03', 2)], HOURS, threeDays);
+    expect(series).toEqual([5, 0, 2]);
+    expect(tip?.(1)).toEqual({ label: '2 Dec 2026', value: '0 songs' });
+  });
+
+  it('names the bucket by its unit', () => {
+    const { tip } = ridge(
+      [point('2026-09-01', 5)], null, ask({ kind: 'custom', from: '2026-09-01', to: '2026-11-30' }, {}, 'month')
+    );
+    expect(tip?.(0)).toEqual({ label: 'Sept 2026', value: '5 songs' });
+  });
+
+  it('has the hours of a range that is too short for buckets', () => {
+    const { series, tip } = ridge([point('2026-12-01', 53)], HOURS, oneDay);
+    expect(series).toEqual(HOURS);
+    expect(tip?.(20)).toEqual({ label: '8 pm', value: '30 songs' });
+  });
+
+  it('is empty for such a range without hours', () => {
+    expect(ridge([point('2026-12-01', 53)], null, oneDay)).toEqual({ series: [] });
+  });
+
+  it('is flat, not empty, without listens', () => {
+    expect(ridge([], null, threeDays).series).toEqual([0, 0, 0]);
+    const silent = new Array<number>(24).fill(0);
+    expect(ridge([], silent, oneDay).series).toEqual(silent);
   });
 });

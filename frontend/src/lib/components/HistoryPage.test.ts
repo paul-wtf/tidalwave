@@ -1,10 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://localhost/history') }));
 vi.mock('$app/state', () => ({ page: pageState }));
+const goto = vi.hoisted(() => vi.fn());
+vi.mock('$app/navigation', () => ({ goto }));
 
 import HistoryPage from './HistoryPage.svelte';
 import { auth } from '#lib/stores/auth.ts';
@@ -13,6 +15,7 @@ import { range } from '#lib/stores/range.ts';
 import { moveScope, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 const row = (id: number, played_at: string, overrides: Record<string, unknown> = {}) => ({
   id,
@@ -28,6 +31,7 @@ const row = (id: number, played_at: string, overrides: Record<string, unknown> =
 
 describe('HistoryPage', () => {
   beforeEach(() => {
+    goto.mockClear();
     pageState.url = new URL('http://localhost/history');
     auth.set({
       user: {
@@ -43,6 +47,47 @@ describe('HistoryPage', () => {
     range.set({ kind: 'rolling', key: '30d' });
     sharedRange.set(null);
     sharedScope.set(null);
+  });
+
+  it('opens with a title head', () => {
+    stubFetch((_, url) => (url.startsWith('/stats/recent') ? Response.json([]) : undefined));
+    const { container } = render(HistoryPage);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'history', title: 'Listening history' }]);
+  });
+
+  it.each([
+    ['signed in', undefined, '/history', '/stats/recent?limit=50'],
+    ['in a share', 'TOK', '/s/TOK/history', '/shared/TOK/recent?limit=50']
+  ])('names the artist, album and track of its address and clears them %s', async (_, token, path, api) => {
+    range.set({ kind: 'rolling', key: 'all' });
+    const query = 'artist=Daft+Punk&album=Discovery&track=Aerodynamic';
+    pageState.url = new URL(`http://localhost${path}?${query}&source=spotify`);
+    const seen = stubFetch((_, url) =>
+      url.startsWith(api) ? Response.json([row(1, '2026-10-05T10:00:00Z', { artist: 'Air' })]) : undefined
+    );
+    render(HistoryPage, { token });
+    await screen.findByText('Track 1');
+    const filters = screen.getByRole('region', { name: 'History filters' });
+    for (const text of [/^Artist\s*Daft Punk$/, /^Album\s*Discovery$/, /^Track\s*Aerodynamic$/]) {
+      expect(within(filters).getByText((_, el) => el?.tagName === 'P' && text.test(el.textContent.trim())))
+        .toBeInTheDocument();
+    }
+
+    await userEvent.click(within(filters).getByRole('button', { name: 'Clear filters' }));
+    await settle();
+    expect(seen).toEqual([`GET ${api}&${query}&source=spotify`, `GET ${api}`]);
+    expect(goto).toHaveBeenCalledExactlyOnceWith(path, { replace: true, reset: false });
+    expect(within(filters).queryByText('Daft Punk')).toBeNull();
+    expect(within(filters).queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('does not navigate to clear filters that are not in the address', async () => {
+    stubFetch((_, url) => (url.startsWith('/stats/recent') ? Response.json([]) : undefined));
+    render(HistoryPage);
+    await userEvent.selectOptions(screen.getByLabelText('Source'), 'spotify');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByLabelText<HTMLSelectElement>('Source').value).toBe('');
+    expect(goto).not.toHaveBeenCalled();
   });
 
   it('groups listens into sessions and highlights a targeted session from URL params', async () => {
@@ -128,6 +173,38 @@ describe('HistoryPage', () => {
     toOctober();
     await settle();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('ignores a late answer for the filtered list after clearing', async () => {
+    pageState.url = new URL('http://localhost/history?artist=Daft+Punk');
+    const { release } = stubDeferredFetch(
+      (u) => [row(1, '2026-10-05T10:00:00Z', { track: u.searchParams.has('artist') ? 'Filtered Song' : 'Any Song' })],
+      (u) => u.searchParams.has('artist')
+    );
+    render(HistoryPage);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await screen.findByText('Any Song');
+    release();
+    await settle();
+    expect(screen.queryByText('Filtered Song')).toBeNull();
+    expect(screen.getByText('Any Song')).toBeInTheDocument();
+  });
+
+  it('asks for further pages without the filter after clearing', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    pageState.url = new URL('http://localhost/history?artist=Daft+Punk');
+    const seen = stubFetch((_, url) => {
+      if (!url.startsWith('/stats/recent')) return;
+      return Response.json(url.includes('before_id') ? [row(1, '2026-09-01T10:00:00Z')] : page50('Newest Song'));
+    });
+    render(HistoryPage);
+    await screen.findByRole('button', { name: 'Load more' });
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await screen.findByText('Track 1');
+    expect(seen).toHaveLength(3);
+    expect(seen[2]).toContain('before_id=51');
+    expect(seen[2]).not.toContain('artist');
   });
 
   const dateField = () => screen.getByLabelText<HTMLInputElement>('Date');

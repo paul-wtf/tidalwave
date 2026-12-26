@@ -1,145 +1,112 @@
 <script lang="ts">
-  import { page } from '$app/state';
-  import {
-    statsApi,
-    type ArtistDetail, type MetricPoint, type RecentItem
-  } from '#lib/api/client.ts';
-  import { auth } from '#lib/stores/auth.ts';
-  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
-  import { loadDetail } from '#lib/detailLoader.ts';
-  import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
-  import { formatCount, durationStat, formatLongDate } from '#lib/format.ts';
-  import { genreHref } from '#lib/links.ts';
-  import { trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
-  import DetailHeader from './DetailHeader.svelte';
-  import AreaTrend from './AreaTrend.svelte';
-  import TopList from './TopList.svelte';
-  import RecentList from './RecentList.svelte';
-  import ListeningClock from './ListeningClock.svelte';
-  import WeekdayChart from './WeekdayChart.svelte';
+  import { detailSentence } from '#lib/detailHead.ts';
+  import { detailPage } from '#lib/detailPage.svelte.ts';
+  import { genreHref, historyHref } from '#lib/links.ts';
+  import { albumItems, isNamed, trackTitleItems } from '#lib/listItems.ts';
+  import { durationNote } from '#lib/overview.ts';
+  import { ticking } from '#lib/stores/now.ts';
+  import DetailHead from './DetailHead.svelte';
+  import FeaturedAlbum from './FeaturedAlbum.svelte';
+  import RankList from './RankList.svelte';
+  import RecentStrip from './RecentStrip.svelte';
+  import Rhythm from './Rhythm.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   let { token }: { token?: string } = $props();
 
-  const base = $derived(token ? `/s/${token}` : '');
-  const name = $derived(page.url.searchParams.get('artist') ?? '');
-  const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
-
-  let detail = $state<ArtistDetail | null>(null);
-  let metrics = $state<MetricPoint[]>([]);
-  let tracks = $state<ListItem[]>([]);
-  let albums = $state<ListItem[]>([]);
-  let recent = $state<RecentItem[]>([]);
-  let notFound = $state(false);
-  let error = $state(false);
-  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
-  const bucket = bucketChoice(() => q);
-
-  $effect(() => {
-    const client = statsApi(token);
-    const { params } = q;
-    const metricsBucket = bucket.current;
-    const artist = name;
-    return loadDetail(
-      token != null,
-      () => Promise.all([
-        client.artist(artist, params),
-        client.metricsOverTime(metricsBucket, { ...params, artist }),
-        client.topTracks(10, { ...params, artist }),
-        client.topAlbums(10, { ...params, artist }),
-        client.recent(12, { ...params, artist })
-      ]),
-      ([d, m, tr, al, rc]) => {
-        detail = d; metrics = m; recent = rc;
-        tracks = trackItems(tr, base);
-        albums = albumItems(al, base);
-      },
-      (st) => {
-        notFound = st === 'notFound';
-        error = st === 'error';
-        if (st === 'notFound') detail = null;
-      }
-    );
+  const page = detailPage(() => token, ['artist'], async (client, filter) => {
+    const [detail, tracks, albums, recent] = await Promise.all([
+      client.artist(filter.artist, filter),
+      client.topTracks(10, filter),
+      client.topAlbums(10, filter),
+      client.recent(12, filter)
+    ]);
+    return { detail, tracks, albums, recent };
   });
+  const { base, loaded } = $derived(page);
 
-  const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
-  const hasTiming = $derived(
-    Boolean(detail?.hours?.some((n) => n > 0) && detail?.weekdays?.some((n) => n > 0))
-  );
+  const albums = $derived.by(() => {
+    const all = loaded?.albums ?? [];
+    const top = all.findIndex(isNamed);
+    const rows = albumItems(all, base).map((item, i) => (
+      { ...item, label: all[i].album ?? 'Unknown album', rank: i + 1 }
+    ));
+    return {
+      featured: all.find(isNamed),
+      rank: top + 1,
+      rest: rows.filter((_, i) => i !== top),
+      max: Math.max(0, ...all.map((a) => a.count))
+    };
+  });
 </script>
 
-{#if notFound}
-  <p class="msg">Nothing found for {name}.</p>
-{:else if error}
-  <p class="msg">Could not load this page. Please try again.</p>
-{:else if detail}
-  <div class="dashboard">
-    <DetailHeader
-      title={detail.artist}
-      query={detail.artist}
-      match={{ type: 'artist', title: detail.artist }}
-      image={detail.image_url}
-      stats={[
-        { label: 'Listens', value: detail.listens },
-        { label: 'Time listened', ...durationStat(detail.listens, detail.seconds, detail.unknown_duration_listens) },
-        { label: 'Rank', value: detail.rank == null ? '–' : `#${formatCount(detail.rank)}` },
-        { label: 'First listen', value: formatLongDate(detail.first_listen, tz), compact: true },
-        { label: 'Last listen', value: formatLongDate(detail.last_listen, tz), compact: true }
-      ]}
-    >
-      {#snippet links()}
-        {#if detail?.tags?.length}
-          <span class="tag-pills">
-            {#each detail.tags as tag (tag)}
-              <a class="tag-pill" href={genreHref(base, tag)}>{tag}</a>
-            {/each}
-          </span>
+{#if page.message}
+  <p class="page-message">{page.message}</p>
+{:else if loaded}
+  {@const { detail, recent } = loaded}
+  {@const { artist, listens, seconds, rank, hours, weekdays } = detail}
+
+  {#snippet tags()}
+    {#each detail.tags ?? [] as tag (tag)}<a href={genreHref(base, tag)}>{tag}</a>{/each}
+  {/snippet}
+
+  <DetailHead
+    kind="artist"
+    name={artist}
+    image={detail.image_url}
+    query={artist}
+    match={{ type: 'artist', title: artist }}
+    sentence={detailSentence({ listens, seconds, rank })}
+    note={durationNote(listens, seconds, detail.unknown_duration_listens)}
+    first={detail.first_listen}
+    last={detail.last_listen}
+    {...page.head}
+    tags={detail.tags?.length ? tags : undefined}
+  />
+
+  {#if listens > 0}
+    <div class="page-body">
+      <div class="tops">
+        <RankList title="Top tracks" items={trackTitleItems(loaded.tracks, base)} platforms />
+        {#if loaded.albums.length > 0}
+          <section>
+            <SectionHead title="Top albums" />
+            <div class="albums">
+              {#if albums.featured}
+                <FeaturedAlbum album={albums.featured} rank={albums.rank} {base} />
+              {/if}
+              {#if albums.rest.length > 0}
+                <div class="rest"><RankList items={albums.rest} max={albums.max} platforms /></div>
+              {/if}
+            </div>
+          </section>
         {/if}
-      {/snippet}
-      <AreaTrend
-        title="Listens over time"
-        points={trend}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
-      />
-    </DetailHeader>
-    {#if hasTiming && detail.hours && detail.weekdays}
-      <div class="row charts">
-        <ListeningClock hours={detail.hours} {tz} />
-        <WeekdayChart days={detail.weekdays} />
       </div>
-    {/if}
-    <div class="row charts">
-      <TopList title="Top Tracks" items={tracks} />
-      <TopList title="Top Albums" items={albums} covers={true} />
+      {#if hours?.some(Boolean) && weekdays?.some(Boolean)}
+        <Rhythm {hours} days={weekdays} tz={page.tz} />
+      {/if}
+      <RecentStrip items={recent} {base} href={historyHref(base, { artist })} now={$ticking} />
     </div>
-    <RecentList items={recent} {base} {tz} />
-  </div>
+  {/if}
 {/if}
 
 <style>
-  .msg {
-    max-width: 1180px;
-    margin: 0 auto;
-    text-align: center;
-    padding: 4rem 1.5rem;
-    color: var(--text-muted);
+  .tops {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 44px;
   }
-  .tag-pills {
-    display: inline-flex;
+  .tops > section {
+    min-width: 0;
+  }
+  .albums {
+    display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    align-items: flex-start;
+    gap: 14px 24px;
   }
-  .tag-pill {
-    font-size: 0.78rem;
-    padding: 0.16rem 0.55rem;
-    border-radius: 999px;
-    background: var(--surface0);
-    color: var(--text-muted);
-    text-decoration: none;
-  }
-  .tag-pill:hover {
-    background: var(--surface1);
-    color: var(--accent-text);
+  .rest {
+    flex: 1 1 260px;
+    min-width: 0;
   }
 </style>

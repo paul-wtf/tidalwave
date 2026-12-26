@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet, tick, type ComponentProps } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LATTE_TEXT_LIGHTNESS } from '#lib/coverColor.ts';
 import { theme } from '#lib/stores/theme.ts';
 import PageHead from './PageHead.svelte';
 
@@ -57,6 +58,41 @@ describe('PageHead', () => {
     expect(head.style.height).toBe('350px');
     expect(one('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(one('path.front')?.getAttribute('d')).toMatch(/^M0,/);
+  });
+
+  it('applies the title size', () => {
+    const name = () => screen.getByRole('heading', { level: 1 }).style;
+    const { unmount } = draw({ size: 'small', title: 'Daft Punk', titleSize: 62 });
+    expect(name().getPropertyValue('--title-size')).toBe('62px');
+    unmount();
+    draw({ size: 'small', title: 'Daft Punk' });
+    expect(name().getPropertyValue('--title-size')).toBe('');
+  });
+
+  it('a small head keeps the full title at hand, because it cuts a long one', async () => {
+    const { rerender } = draw({ size: 'small', title: 'Daft Punk' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('title', 'Daft Punk');
+    await rerender({ size: 'title' });
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveAttribute('title');
+  });
+
+  it.each([
+    ['History', 7, 4],
+    ['Daft Punk', 5, 5],
+    ['Listening history', 9, 9],
+    ['x'.repeat(70), 70, 35],
+    ['x'.repeat(71), 71, 36],
+    [`${'x'.repeat(35)} y`, 35, 19],
+    [`a ${'x'.repeat(70)}`, 70, 70],
+    [`${'x'.repeat(70)} a`, 70, 36],
+    ['aaaa-bbbb', 5, 5],
+    [`aaaa-${'x'.repeat(65)}`, 65, 65],
+    ['', 1, 1]
+  ])('holds %j in two lines of %i characters, or %i with a break inside a word', (title, whole, broken) => {
+    draw({ title });
+    const { style } = screen.getByRole('heading', { level: 1 });
+    expect(style.getPropertyValue('--glyphs')).toBe(`${whole}`);
+    expect(style.getPropertyValue('--broken-glyphs')).toBe(`${broken}`);
   });
 
   it('fewer than three values draw no ridge, no moon and no hover', async () => {
@@ -274,7 +310,8 @@ describe('PageHead', () => {
     theme.set('latte');
     const { head } = draw({ accent: '#f38ba8' });
     expect(head.style.getPropertyValue('--accent')).toBe('#f38ba8');
-    expect(head.style.getPropertyValue('--accent-text')).toBe('oklch(from #f38ba8 min(l, 0.48) c h)');
+    expect(head.style.getPropertyValue('--accent-text'))
+      .toBe(`oklch(from #f38ba8 min(l, ${LATTE_TEXT_LIGHTNESS}) c h)`);
   });
 
   it('hover shows the nearest bucket and ends when the pointer leaves', async () => {
@@ -402,7 +439,7 @@ describe('the colours of parts that rise or fall', () => {
   });
 
   it('stay the same in Mocha', () => {
-    expect(hex(blocks.mocha, '--success-text')).toBe(hex(blocks.mocha, '--green'));
-    expect(hex(blocks.mocha, '--error-text')).toBe(hex(blocks.mocha, '--red'));
+    expect(hex(blocks.mocha, '--success-text')).toBe(hex(blocks.mocha, '--success'));
+    expect(hex(blocks.mocha, '--error-text')).toBe(hex(blocks.mocha, '--error'));
   });
 });

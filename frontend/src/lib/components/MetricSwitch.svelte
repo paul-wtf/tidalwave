@@ -11,7 +11,7 @@
   const name = $props.id();
 </script>
 
-<div class="switch" role="radiogroup" aria-label="Metric">
+<div class="segments" role="radiogroup" aria-label="Metric">
   {#each CHOICES as { value, label } (value)}
     <label>
       <input type="radio" {name} {value} bind:group={metric} />
@@ -21,13 +21,6 @@
 </div>
 
 <style>
-  .switch {
-    display: inline-flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: var(--r-sm);
-    background: color-mix(in srgb, var(--base) 80%, transparent);
-  }
   label {
     position: relative;
   }
@@ -39,21 +32,6 @@
     margin: 0;
     opacity: 0;
     cursor: pointer;
-  }
-  span {
-    display: block;
-    padding: 4px 11px;
-    border-radius: var(--r-xs);
-    color: var(--text-muted);
-    font-size: 12px;
-    line-height: 16px;
-  }
-  label:hover span {
-    color: var(--text);
-  }
-  input:checked + span {
-    background: var(--surface0);
-    color: var(--text);
   }
   input:focus-visible + span {
     outline: 2px solid var(--accent-text);

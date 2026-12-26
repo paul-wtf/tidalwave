@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { range } from '#lib/stores/range.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import ArtistRace from './ArtistRace.svelte';
@@ -142,10 +143,83 @@ describe('ArtistRace', () => {
     expect(screen.getByRole('link', { name: 'Late' })).toHaveAttribute('href', '/s/tok/artist?artist=Late');
   });
 
-  it('has an empty and an error state', async () => {
+  it('has a section head with the date and no card', async () => {
+    mockApi({ '/stats/artist-race': race });
+    const { container } = render(ArtistRace);
+    const head = (await screen.findByText('4 Nov 2026')).parentElement!;
+    expect(head).toContainElement(screen.getByRole('heading', { level: 2, name: 'Race' }));
+    expect(container.querySelector('.glass')).toBeNull();
+  });
+
+  it('keeps the old totals in their unit until those of the new sort arrive', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('sort')
+        ? { ...race, artists: [{ artist: 'Late', image_url: null, totals: [60, 60, 5400] }] } : race),
+      (u) => u.searchParams.has('sort')
+    );
+    const { rerender } = render(ArtistRace, { sort: 'listens' });
+    await screen.findByText('Late');
+    await rerender({ sort: 'time' });
+    expect(row('Late').querySelector('.count')).toHaveTextContent(/^7$/);
+    release();
+    await waitFor(() => expect(row('Late').querySelector('.count')).toHaveTextContent('1h 30m'));
+  });
+
+  it('is busy while another sort or range loads', async () => {
+    const { release } = stubDeferredFetch(
+      () => race, (u) => u.searchParams.has('sort') || u.searchParams.get('start') === '2026-10-01'
+    );
+    const { container, rerender } = render(ArtistRace, { sort: 'listens' });
+    const busy = () => container.querySelector('section')!.getAttribute('aria-busy');
+    await screen.findByText('Late');
+    expect(busy()).toBe('false');
+    await rerender({ sort: 'time' });
+    expect(busy()).toBe('true');
+    release();
+    await waitFor(() => expect(busy()).toBe('false'));
+    await rerender({ sort: 'listens' });
+    await waitFor(() => expect(busy()).toBe('false'));
+    range.set({ kind: 'custom', from: '2026-10-01', to: '2026-10-31' });
+    await waitFor(() => expect(busy()).toBe('true'));
+    expect(screen.getByText('Late')).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(busy()).toBe('false'));
+  });
+
+  it('is busy again after a failed race, until the next one answers', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('sort') ? race : undefined), (u) => u.searchParams.has('sort')
+    );
+    const { container, rerender } = render(ArtistRace, { sort: 'listens' });
+    const busy = () => container.querySelector('section')!.getAttribute('aria-busy');
+    await screen.findByText('Could not load the race. Please try again.');
+    expect(busy()).toBe('false');
+    await rerender({ sort: 'time' });
+    expect(busy()).toBe('true');
+    expect(screen.queryByText('Could not load the race. Please try again.')).toBeNull();
+    release();
+    await screen.findByText('Late');
+    expect(busy()).toBe('false');
+  });
+
+  it('drops the date of the race before when the next one fails', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('sort') ? undefined : race), (u) => u.searchParams.has('sort')
+    );
+    const { rerender } = render(ArtistRace, { sort: 'listens' });
+    await screen.findByText('4 Nov 2026');
+    await rerender({ sort: 'time' });
+    release();
+    await screen.findByText('Could not load the race. Please try again.');
+    expect(screen.queryByText('4 Nov 2026')).toBeNull();
+  });
+
+  it('shows no rows for an empty range, and has an error state', async () => {
     mockApi({ '/stats/artist-race': { bucket: 'day', periods: [], artists: [] } });
-    const { unmount } = render(ArtistRace);
-    await waitFor(() => expect(screen.getByText('No data yet.')).toBeInTheDocument());
+    const { container, unmount } = render(ArtistRace);
+    await waitFor(() => expect(container.querySelector('section')).toHaveAttribute('aria-busy', 'false'));
+    expect(container.querySelector('li')).toBeNull();
+    expect(screen.queryByText('No data yet.')).toBeNull();
     unmount();
     mockApi({});
     render(ArtistRace);

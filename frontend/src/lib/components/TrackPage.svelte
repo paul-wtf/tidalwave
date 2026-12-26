@@ -1,182 +1,112 @@
 <script lang="ts">
-  import { page } from '$app/state';
-  import {
-    statsApi,
-    type TrackDetail, type MetricPoint, type RecentItem
-  } from '#lib/api/client.ts';
-  import { auth } from '#lib/stores/auth.ts';
-  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
-  import { loadDetail } from '#lib/detailLoader.ts';
-  import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
-  import { durationStat, formatCount, formatLongDate } from '#lib/format.ts';
-  import { artistHref, albumHref } from '#lib/links.ts';
-  import DetailHeader from './DetailHeader.svelte';
-  import AreaTrend from './AreaTrend.svelte';
-  import RecentList from './RecentList.svelte';
-  import ListeningClock from './ListeningClock.svelte';
-  import WeekdayChart from './WeekdayChart.svelte';
+  import { detailSentence } from '#lib/detailHead.ts';
+  import { detailPage } from '#lib/detailPage.svelte.ts';
+  import { formatCount } from '#lib/format.ts';
+  import { albumHref, artistHref } from '#lib/links.ts';
+  import { durationNote } from '#lib/overview.ts';
+  import DetailHead from './DetailHead.svelte';
+  import RecentStrip from './RecentStrip.svelte';
+  import Rhythm from './Rhythm.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   let { token }: { token?: string } = $props();
 
-  const base = $derived(token ? `/s/${token}` : '');
-  const artistName = $derived(page.url.searchParams.get('artist') ?? '');
-  const trackName = $derived(page.url.searchParams.get('track') ?? '');
-  const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
+  const RECENT = 20;
 
-  let detail = $state<TrackDetail | null>(null);
-  let metrics = $state<MetricPoint[]>([]);
-  let recent = $state<RecentItem[]>([]);
-  let notFound = $state(false);
-  let error = $state(false);
-  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
-  const bucket = bucketChoice(() => q);
-
-  $effect(() => {
-    const client = statsApi(token);
-    const { params } = q;
-    const metricsBucket = bucket.current;
-    const artist = artistName;
-    const track = trackName;
-    return loadDetail(
-      token != null,
-      () => Promise.all([
-        client.track(artist, track, params),
-        client.metricsOverTime(metricsBucket, { ...params, artist, track }),
-        client.recent(20, { ...params, artist, track })
-      ]),
-      ([d, m, rc]) => {
-        detail = d; metrics = m; recent = rc;
-      },
-      (st) => {
-        notFound = st === 'notFound';
-        error = st === 'error';
-        if (st === 'notFound') detail = null;
-      }
-    );
+  const page = detailPage(() => token, ['artist', 'track'], async (client, filter) => {
+    const [detail, recent] = await Promise.all([
+      client.track(filter.artist, filter.track, filter),
+      client.recent(RECENT, filter)
+    ]);
+    return { detail, recent };
   });
+  const { base, loaded } = $derived(page);
 
-  function formatTrackLen(sec: number): string {
-    const mins = Math.floor(sec / 60);
-    const rem = sec % 60;
-    return `${mins}:${String(rem).padStart(2, '0')}`;
-  }
-
-  const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
-  const hasTiming = $derived(
-    Boolean(detail?.hours?.some((n) => n > 0) && detail?.weekdays?.some((n) => n > 0))
-  );
+  const lengthText = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 </script>
 
-{#if notFound}
-  <p class="msg">Nothing found for {trackName}.</p>
-{:else if error}
-  <p class="msg">Could not load this page. Please try again.</p>
-{:else if detail}
-  <div class="dashboard">
-    <DetailHeader
-      title={detail.track}
-      query={`${detail.artist} ${detail.track}`}
-      match={{
-        type: 'track',
-        artist: detail.artist,
-        title: detail.track,
-        album: detail.album ?? undefined
-      }}
-      image={detail.image_url}
-      stats={[
-        { label: 'Listens', value: detail.listens },
-        { label: 'Time listened', ...durationStat(detail.listens, detail.seconds, detail.unknown_duration_listens) },
-        { label: 'First listen', value: formatLongDate(detail.first_listen, tz), compact: true },
-        { label: 'Last listen', value: formatLongDate(detail.last_listen, tz), compact: true }
-      ]}
-    >
-      {#snippet links()}
-        <a href={artistHref(base, detail!.artist)}>{detail!.artist}</a>
-        {#if detail!.album}
-          · <a href={albumHref(base, detail!.artist, detail!.album)}>{detail!.album}</a>
-        {/if}
-        {#if detail?.duration_sec}
-          · <span class="meta-chip">{formatTrackLen(detail.duration_sec)}</span>
-        {/if}
-        {#if detail?.loved}
-          · <span class="loved-badge">Loved</span>
-        {/if}
-      {/snippet}
-      <AreaTrend
-        title="Listens over time"
-        points={trend}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
-      />
-    </DetailHeader>
-    {#if detail.albums && detail.albums.length > 1}
-      <section class="glass appearances">
-        <h2>Appears on</h2>
-        <ul>
-          {#each detail.albums as a (a.album)}
-            <li>
-              <a href={albumHref(base, detail.artist, a.album)}>{a.album}</a>
-              <span class="count">{formatCount(a.listens)}</span>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-    {#if hasTiming && detail.hours && detail.weekdays}
-      <div class="row charts">
-        <ListeningClock hours={detail.hours} {tz} />
-        <WeekdayChart days={detail.weekdays} />
-      </div>
-    {/if}
-    <RecentList items={recent} {base} {tz} />
-  </div>
+{#if page.message}
+  <p class="page-message">{page.message}</p>
+{:else if loaded}
+  {@const { detail, recent } = loaded}
+  {@const { artist, track, album, albums = [], listens, seconds, hours, weekdays } = detail}
+  <!-- The API counts all time when no play in the range names an album; a recent play that does rules that out. -->
+  {@const inRange = recent.some((p) => p.album != null)}
+
+  {#snippet facts()}
+    <a href={artistHref(base, artist)}>{artist}</a>{#if album}{' · '}<a href={albumHref(base, artist, album)}>{album}</a>{/if}{#if detail.duration_sec}{` · ${lengthText(detail.duration_sec)}`}{/if}{#if detail.loved}{' · '}<span class="loved">Loved</span>{/if}
+  {/snippet}
+
+  <DetailHead
+    kind="track"
+    name={track}
+    image={detail.image_url}
+    query={`${artist} ${track}`}
+    match={{ type: 'track', artist, title: track, album: album ?? undefined }}
+    sentence={detailSentence({ listens, seconds })}
+    note={durationNote(listens, seconds, detail.unknown_duration_listens)}
+    first={detail.first_listen}
+    last={detail.last_listen}
+    {...page.head}
+    {facts}
+  />
+
+  {#if listens > 0 || albums.length > 1}
+    <div class="page-body">
+      {#if albums.length > 1}
+        <section>
+          <SectionHead title="Appears on" />
+          <ul>
+            {#each albums as a (a.album)}
+              <li>
+                <a href={albumHref(base, artist, a.album)}>{a.album}</a>
+                {#if inRange}<span class="count">{formatCount(a.listens)}</span>{/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+      {#if hours?.some(Boolean) && weekdays?.some(Boolean)}
+        <Rhythm {hours} days={weekdays} tz={page.tz} />
+      {/if}
+      <RecentStrip items={recent} {base} limit={RECENT} tz={page.tz} today={page.today} />
+    </div>
+  {/if}
 {/if}
 
 <style>
-  .msg {
-    max-width: 1180px;
-    margin: 0 auto;
-    text-align: center;
-    padding: 4rem 1.5rem;
-    color: var(--text-muted);
-  }
-  .meta-chip {
-    color: var(--text-dim);
-  }
-  .loved-badge {
-    color: var(--pink, #f5c2e7);
+  .loved {
+    color: var(--accent-text);
     font-weight: 600;
   }
-  .appearances {
-    padding: 1.4rem 1.5rem;
-  }
-  .appearances h2 {
-    font-size: 1.35rem;
-    margin: 0 0 0.8rem;
-  }
-  .appearances ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  ul {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: 7px;
+    max-width: 640px;
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    list-style: none;
   }
-  .appearances li {
+  li {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
+    gap: 16px;
   }
-  .appearances a {
+  li a {
+    min-width: 0;
     color: var(--text);
+    overflow-wrap: anywhere;
     text-decoration: none;
   }
-  .appearances a:hover {
+  li a:hover {
     color: var(--accent-text);
   }
   .count {
-    color: var(--text-dim);
-    font-family: var(--font-mono);
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
   }
 </style>

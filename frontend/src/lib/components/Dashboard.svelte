@@ -5,23 +5,18 @@
     type Bucket, type Summary, type MetricPoint, type RecentItem,
     type ArtistCount, type TrackCount, type AlbumCount, type Sources, type StatsApi
   } from '#lib/api/client.ts';
-  import { addDays, localDate, type Span } from '#lib/days.ts';
+  import { addDays, type Span } from '#lib/days.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
-  import { auth } from '#lib/stores/auth.ts';
-  import { history } from '#lib/stores/history.ts';
-  import { now, ticking } from '#lib/stores/now.ts';
-  import { range, rangeLabel, rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
-  import { selectedSpan } from '#lib/stores/shell.ts';
+  import { ticking } from '#lib/stores/now.ts';
+  import { rangeLabel } from '#lib/stores/range.ts';
   import { formatCount, formatLongDate, formatPeriod } from '#lib/format.ts';
   import { artistItems, trackItems } from '#lib/listItems.ts';
   import {
     busiestLabel, changePart, durationNote, eyebrow, headline, headSide, hourText, metricText,
     overviewSentence, type Metric, type SentencePart
   } from '#lib/overview.ts';
-  import {
-    askedSpan, limitsOf, ridgeBuckets, ridgeDays, sharedSel, type Asked, type Late
-  } from '#lib/pageRange.ts';
+  import { pageRange } from '#lib/pageRange.svelte.ts';
+  import { ridgeBuckets, ridgeDays, type Asked } from '#lib/pageRange.ts';
   import { fillBuckets, previousBounds, previousLabel, ridgeSource } from '#lib/periods.ts';
   import { peakIndex } from '#lib/ridge.ts';
   import AlbumWall from './AlbumWall.svelte';
@@ -61,23 +56,14 @@
   let cardOpen = $state(false);
 
   const base = $derived(token ? `/s/${token}` : '');
-  const tz = $derived(token ? ($sharedScope?.tz ?? 'UTC') : ($auth.user?.timezone ?? 'UTC'));
-  const today = $derived(localDate($now, tz));
-  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const view = pageRange(() => token);
   /** Old numbers stay while a new range loads, but never those of another share. */
   const loaded = $derived(arrived?.token === token ? arrived : null);
-  const loading = $derived(loaded?.query !== q);
-
-  const late = $derived<Late>({ scope: $sharedScope, history: $history });
-
-  /** The days of the numbers on screen; the strip already shows the new ones while they load. */
-  const shownSpan = $derived(
-    loaded && loading ? askedSpan(loaded, limitsOf(loaded, late)) : ($selectedSpan?.span ?? null)
-  );
+  const loading = $derived(loaded?.query !== view.query);
 
   function loadPrevious(client: StatsApi, asked: Asked): Promise<Period[]> {
     const { sel, now, query } = asked;
-    const limits = limitsOf(asked, late);
+    const limits = view.limits(asked);
     // The scope of a share may not contain them.
     if (token != null || ridgeSource(ridgeDays(asked, limits), query.bucket) === 'clock') {
       return Promise.resolve([]);
@@ -90,11 +76,8 @@
 
   $effect(() => {
     const client = statsApi(token);
-    const { params, bucket, compare } = q;
-    const asked = untrack((): Asked => ({
-      token, query: q, sel: token == null ? $range : sharedSel($sharedRange), tz, now: $now,
-      scope: $sharedScope
-    }));
+    const { params, bucket, compare } = view.query;
+    const asked = untrack(view.ask);
     const previousPeriods = untrack(() => loadPrevious(client, asked));
     let stale = false;
     const stop = loadDetail(
@@ -160,7 +143,7 @@
   /** Null when the ridge is drawn from the clock. */
   const buckets = $derived.by((): Buckets | null => {
     if (!loaded) return null;
-    const points = ridgeBuckets(loaded.points, loaded, limitsOf(loaded, late));
+    const points = ridgeBuckets(loaded.points, loaded, view.limits(loaded));
     const unit = loaded.query.bucket;
     return points && {
       unit, points, previous: loaded.previous.map((p) => fillBuckets(p.points, unit, p.span))
@@ -194,8 +177,10 @@
       behind,
       behindLabel: behind[0]?.length ? previousLabel(sel, tz, now) : undefined,
       max: Math.max(0, ...series, ...(behind[0] ?? [])),
-      marker: peak === null ? null
-        : { index: peak, ...busiestLabel(points[peak].period, unit, series[peak], metric, today) },
+      marker: peak === null ? null : {
+        index: peak,
+        ...busiestLabel(points[peak].period, unit, series[peak], metric, view.today)
+      },
       tip: (i: number) => ({
         label: formatPeriod(points[i].period, unit), value: metricText(metric, series[i])
       }),
@@ -220,7 +205,7 @@
     const names = found.sources.map((s) => SOURCE_NAMES[s.source] ?? s.source);
     const from = names.length === 1 ? `a ${names[0]} import` : `${names.join(' and ')} imports`;
     if (found.imported_before_live > 0 && found.first_live) {
-      const before = formatLongDate(found.first_live, token ? null : tz);
+      const before = formatLongDate(found.first_live, view.tz);
       return `${formatCount(found.imported_before_live)} listens before ${before} come from ${from}.`;
     }
     return `${formatCount(found.imported)} of these listens come from ${from}.`;
@@ -237,7 +222,7 @@
 {:else}
   <PageHead
     size="hero"
-    eyebrow={eyebrow('overview', shownSpan, today)}
+    eyebrow={eyebrow('overview', view.shownSpan(loaded, loading), view.today)}
     {...head}
     {...ridge}
     {loading}
@@ -255,7 +240,7 @@
   </PageHead>
 
   {#if loaded && played}
-    <div class="body">
+    <div class="page-body">
       <div class="tops">
         <section>
           <SectionHead title="Top albums" href="{base}/albums" />
@@ -270,7 +255,7 @@
           <RankList title="Top tracks" items={trackItems(loaded.tracks, base)} href="{base}/tracks" />
         </div>
       </div>
-      <Rhythm hours={loaded.hours} days={loaded.days} tz={token ? null : tz} />
+      <Rhythm hours={loaded.hours} days={loaded.days} tz={view.tz} />
       <RecentStrip items={loaded.recent} {base} href="{base}/history" now={$ticking} />
     </div>
   {/if}
@@ -293,20 +278,6 @@
 {/if}
 
 <style>
-  .chip {
-    height: 30px;
-    padding: 0 11px;
-    border: 0;
-    border-radius: var(--r-xs);
-    background: color-mix(in srgb, var(--base) 80%, transparent);
-    color: var(--text);
-    font: inherit;
-    font-size: 12.5px;
-    cursor: pointer;
-  }
-  .chip:hover {
-    background: var(--surface0);
-  }
   .note {
     margin: 8px 0 0;
     color: var(--text-dim);
@@ -317,15 +288,6 @@
     color: var(--text-muted);
   }
 
-  .body {
-    container-type: inline-size;
-    display: flex;
-    flex-direction: column;
-    gap: 44px;
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 30px 44px 56px;
-  }
   .tops {
     display: grid;
     gap: 44px;
@@ -347,11 +309,6 @@
   @container (min-width: 1100px) {
     .tops {
       grid-template-columns: 738px minmax(0, 1fr);
-    }
-  }
-  @media (max-width: 899px) {
-    .body {
-      padding: 22px 18px 40px;
     }
   }
 

@@ -5,6 +5,7 @@ import YearReview from './YearReview.svelte';
 import { auth } from '#lib/stores/auth.ts';
 import type { YearReview as Review } from '#lib/api/client.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 const summary = (total: number, seconds = 0) => ({
   total_listens: total, distinct_artists: 312, distinct_tracks: 2410, distinct_albums: 640,
@@ -60,6 +61,18 @@ describe('YearReview', () => {
   beforeEach(() => {
     auth.set({ user: { username: 'paul', is_admin: false, timezone: 'Europe/Berlin' } as never, loading: false });
   });
+
+  it.each([['with', review], ['without', { ...review, summary: summary(0) }]])(
+    'opens with a title head %s listens',
+    async (_, body) => {
+      stub((_, url) => (url === '/stats/year/2025' ? Response.json(body) : undefined));
+      const { container } = render(YearReview, { year: 2025 });
+      const years = await screen.findByRole('navigation', { name: 'Years' });
+      expect(titleHeads(container)).toEqual([{ eyebrow: 'year in review', title: '2025' }]);
+      const head = container.querySelector('header.page-head')!;
+      expect(head.compareDocumentPosition(years)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  );
 
   it('opens with the totals of the year against the one before', async () => {
     stub();

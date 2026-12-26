@@ -1,14 +1,30 @@
 <script lang="ts">
   import type { RecentItem } from '#lib/api/client.ts';
-  import { formatRelative } from '#lib/format.ts';
+  import { localDate } from '#lib/days.ts';
+  import { formatLongDate, formatRelative, formatTime } from '#lib/format.ts';
   import { trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
   import SectionHead from './SectionHead.svelte';
 
-  let { items, base = '', href, now = new Date() }:
-    { items: RecentItem[]; base?: string; href?: string; now?: Date } = $props();
+  let { items, base = '', href, now = new Date(), limit = 12, tz, today = localDate(now, tz ?? 'UTC') }: {
+    items: RecentItem[];
+    base?: string;
+    href?: string;
+    now?: Date;
+    limit?: number;
+    /** When given, the tiles show date and time instead of "3 days ago"; null for a share. */
+    tz?: string | null;
+    /** With `tz`: the current day there, whose year is left out. */
+    today?: string;
+  } = $props();
 
-  const visible = $derived(items.slice(0, 12));
+  const visible = $derived(items.slice(0, limit));
+
+  function when(playedAt: string): string {
+    if (tz === undefined) return formatRelative(playedAt, now);
+    const day = formatLongDate(playedAt, tz).replace(` ${today.slice(0, 4)}`, '');
+    return `${day}, ${formatTime(playedAt, tz)}`;
+  }
 </script>
 
 {#if visible.length > 0}
@@ -16,16 +32,16 @@
     <SectionHead title="Recent" {href} />
     <ul>
       {#each visible as item, i (item.id ?? `${i}`)}
-        {@const ago = formatRelative(item.played_at, now)}
+        {@const time = when(item.played_at)}
         <li>
           <a
             href={trackHref(base, item.artist, item.track)}
             title="{item.track} — {item.artist}"
-            aria-label="{item.track} by {item.artist}, {ago}"
+            aria-label="{item.track} by {item.artist}, {time}"
           >
             <Cover src={item.image_url} alt="" size={92} />
             <b>{item.track}</b>
-            <time datetime={item.played_at}>{ago}</time>
+            <time datetime={item.played_at}>{time}</time>
           </a>
         </li>
       {/each}
@@ -35,15 +51,21 @@
 
 <style>
   section {
+    container-type: inline-size;
     min-width: 0;
   }
   ul {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 8px;
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+  @container (min-width: 880px) {
+    ul {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
   }
   li {
     min-width: 0;

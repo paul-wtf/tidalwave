@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import ComparePage from './ComparePage.svelte';
 import { auth } from '#lib/stores/auth.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 import type { Comparisons } from '#lib/api/client.ts';
 
 const TOKEN = 'T'.repeat(43);
@@ -15,6 +16,13 @@ const overview: Comparisons = {
 describe('ComparePage', () => {
   beforeEach(() => {
     auth.set({ user: { username: 'alice', timezone: 'UTC' } as never, loading: false });
+  });
+
+  it('opens with a title head', () => {
+    stubFetch((m, url) => (url === '/comparisons' ? Response.json(overview) : undefined));
+    const { container } = render(ComparePage);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'compare', title: 'Compare' }]);
+    expect(screen.getByText(/^See how your listening overlaps/).closest('header.page-head')).not.toBeNull();
   });
 
   it('lists pairs with a link and open invites with their link', async () => {

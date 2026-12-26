@@ -1,5 +1,8 @@
-import { test, expect } from '@playwright/test';
-import { contrast, signedIn, withInsights } from './fixtures';
+import { test, expect, type Page } from '@playwright/test';
+import {
+  album, artist, comparison, contrast, genre, listens, LONG, shared, signedIn, titlePages, track, withArtist, withDetail,
+  withInsights, withTitlePage
+} from './fixtures';
 
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
@@ -176,36 +179,101 @@ for (const theme of ['mocha', 'latte']) {
 }
 
 for (const width of [320, 1280]) {
-  test(`the runs of one album look the same without the card at ${width}px`, async ({ page }) => {
+  test(`the runs of one album show the whole date beside the size at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await signedIn(page);
-    await withInsights(page, {
-      album: {
-        artist: 'Daft Punk', album: 'Discovery', listens: 12, seconds: 7200, image_url: null,
-        first_listen: '2026-03-01T12:00:00Z', last_listen: '2026-10-06T12:00:00Z'
-      }
-    });
+    await withDetail(page, album('Discovery'));
     await page.goto('/album?artist=Daft+Punk&album=Discovery');
-    const block = page.locator('section', { has: page.getByRole('heading', { name: 'Played through 3 times' }) });
-    const rows = () => block.locator('li').evaluateAll((items) => items.map((li) => {
-      const row = li.getBoundingClientRect();
-      return [li, ...li.children].map((el) => {
-        const box = el.getBoundingClientRect();
-        return [box.x - row.x, box.y - row.y, box.width, box.height].map(Math.round);
-      });
-    }));
-    await expect(block.locator('li')).toHaveCount(3);
+    const block = page.locator('section', { has: page.getByRole('heading', { name: 'Played through 8 times' }) });
+    await expect(block.locator('li')).toHaveCount(5);
     await page.evaluate(() => document.fonts.ready);
-    const carded = await rows();
-    // No page shows them without the card yet, so take it away here and keep the width.
-    await block.evaluate((section) => {
-      const list = section.querySelector('ul')!;
-      list.style.width = `${list.getBoundingClientRect().width}px`;
-      section.classList.remove('glass');
-    });
-    expect(await rows()).toEqual(carded);
+    const rows = await block.locator('li').evaluateAll((items) => items.map((li) => {
+      const [date, size] = [...li.children];
+      const [row, left, right] = [li, date, size].map((el) => el.getBoundingClientRect());
+      return {
+        cut: date.scrollWidth > date.clientWidth,
+        beside: left.right < right.left && right.top < left.bottom && left.top < right.bottom,
+        atTheEnd: Math.abs(row.right - parseFloat(getComputedStyle(li).paddingRight) - right.right) < 1
+      };
+    }));
+    for (const row of rows) expect(row).toEqual({ cut: false, beside: true, atTheEnd: true });
   });
 }
+
+for (const theme of ['mocha', 'latte']) {
+  test(`"Loved" is readable on the plain and the tinted head in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    const bodies = track('Aerodynamic');
+    const seen = new Set<string>();
+    for (const fill of [null, 'gold', 'teal', 'crimson', 'blue']) {
+      const image = fill && `data:image/svg+xml,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="${fill}"/></svg>`
+      )}`;
+      await withDetail(page, { track: { ...(bodies.track as object), image_url: image }, recent: bodies.recent });
+      await page.goto('/track?artist=Daft+Punk&track=Aerodynamic');
+      const loved = page.getByText('Loved', { exact: true });
+      await expect(loved).toBeVisible();
+      if (fill) await expect(page.locator('.page-head')).toHaveAttribute('style', /--accent:/);
+      for (const end of ['--hero-top', '--hero-bottom'] as const) {
+        expect(await contrast(loved, end), `${fill} on ${end}`).toBeGreaterThan(4.5);
+      }
+      seen.add(await loved.evaluate((el) => getComputedStyle(el).color));
+    }
+    expect(seen.size).toBe(5);
+  });
+}
+
+test('the bars of a rank list grow with a wide column and stay small on Overview', async ({ page }) => {
+  await signedIn(page);
+  await withDetail(page, { ...album('Discovery'), ...genre('electronic') });
+  const bars = async (path: string, width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(path);
+    await expect(page.locator('ol .bar').first()).toBeVisible();
+    return page.locator('ol .bar').evaluateAll((all) => all.map((bar) => {
+      const list = bar.closest('ol')!.getBoundingClientRect().width;
+      return { list, bar: bar.getBoundingClientRect().width };
+    }));
+  };
+  for (const path of ['/genre?genre=electronic', '/album?artist=Daft+Punk&album=Discovery']) {
+    for (const width of [1240, 1920]) {
+      for (const { list, bar } of await bars(path, width)) expect(bar / list).toBeCloseTo(0.3, 2);
+    }
+    for (const { bar } of await bars(path, 900)) expect(bar).toBe(64);
+  }
+  for (const width of [900, 1240, 1300, 1440, 1920]) {
+    for (const { bar } of await bars('/', width)) expect(bar).toBeLessThanOrEqual(64);
+  }
+});
+
+test('Recent has twelve tiles in a row from 880 px of its own width on, else six', async ({ page }) => {
+  await signedIn(page);
+  await withDetail(page, track('Aerodynamic'));
+  const strip = page.locator('section', { has: page.getByRole('heading', { name: 'Recent' }) }).last();
+  const rows = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    return strip.locator('ul').evaluate((ul) => {
+      const count = new Map<number, number>();
+      for (const { top } of [...ul.children].map((li) => li.getBoundingClientRect())) {
+        count.set(top, (count.get(top) ?? 0) + 1);
+      }
+      return { room: ul.getBoundingClientRect().width, tiles: [...count.values()] };
+    });
+  };
+  for (const [path, one, two] of [
+    ['/', [12], [6, 6]],
+    ['/track?artist=Daft+Punk&track=Aerodynamic', [12, 8], [6, 6, 6, 2]]
+  ] as const) {
+    await page.goto(path);
+    await expect(strip.locator('li').first()).toBeVisible();
+    expect((await rows(900)).tiles).toEqual(two);
+    expect((await rows(1240)).tiles).toEqual(one);
+    for (let width = 900; width <= 1920; width += 17) {
+      const { room, tiles } = await rows(width);
+      expect(tiles, `${width}px`).toEqual(room >= 880 ? one : two);
+    }
+  }
+});
 
 for (const theme of ['mocha', 'latte']) {
   test(`on this day in the head stays readable under pointer and focus in ${theme}`, async ({ page }) => {
@@ -271,6 +339,187 @@ for (const width of [320, 390, 1280]) {
         await expect(tip).toBeHidden();
       }
     }
+  });
+}
+
+test('an artist page with a very long name does not scroll sideways at 320 and 390 px', async ({ page }) => {
+  await signedIn(page);
+  await withArtist(page, LONG);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/artist?artist=${LONG}`);
+    await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Recent' })).toBeVisible();
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
+    const outside = await page.locator('.page-head :is(h1, p, a), .page-body :is(h2, .tile, .count)').evaluateAll(
+      (all) => all.filter((el) => el.getBoundingClientRect().right > innerWidth).map((el) => el.textContent)
+    );
+    expect(outside).toEqual([]);
+  }
+});
+
+for (const [kind, last, bodies] of [
+  ['album', 'Tracks', album(LONG, LONG)], ['track', 'Recent', track(LONG, LONG)], ['genre', 'Top artists', genre(LONG)]
+] as const) {
+  test(`the ${kind} page with very long names does not scroll sideways at 320 and 390 px`, async ({ page }) => {
+    await signedIn(page);
+    await withDetail(page, bodies);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/${kind}?${new URLSearchParams({ artist: LONG, [kind]: LONG })}`);
+      await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+      await expect(page.getByRole('heading', { name: last })).toBeVisible();
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(sideways).toBe(0);
+      const outside = await page
+        .locator('.page-head :is(h1, p, a), .page-body :is(h2, .name, .meta, .count, section:not(:last-child) li a)')
+        .evaluateAll((all) =>
+          all.filter((el) => el.getBoundingClientRect().right > innerWidth - 18).map((el) => el.textContent));
+      expect(outside).toEqual([]);
+    }
+  });
+}
+
+for (const kind of ['artists', 'tracks', 'albums']) for (const width of [320, 390]) {
+  test(`the ${kind} list fits, with tools in reach, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const top = { artist: LONG, track: LONG, album: LONG, count: 12, seconds: 5400, image_url: null };
+    await withDetail(page, { [`top-${kind}`]: [top] });
+    await page.goto(`/${kind}`);
+    const fits = async () => {
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(sideways).toBe(0);
+      const outside = await page
+        .locator('.page-head :is(h1, p, button), .page-body :is(h2, .name, .links a, .count, .date, input)')
+        .evaluateAll((all) =>
+          all.filter((el) => el.getBoundingClientRect().right > innerWidth - 18).map((el) => el.textContent));
+      expect(outside).toEqual([]);
+    };
+    await expect(page.locator('.page-body .count')).toHaveText('12');
+    await fits();
+
+    const box = async (selector: string) => (await page.locator(`.page-head ${selector}`).boundingBox())!;
+    const [sentence, tools, ridge] = [await box('.sentence'), await box('.tools'), await box('.ridge path.front')];
+    expect(tools.y).toBeGreaterThanOrEqual(sentence.y + sentence.height);
+    expect(tools.y + tools.height).toBeLessThanOrEqual(ridge.y);
+    for (const tool of await page.locator('.page-head').getByRole('button').all()) {
+      expect((await tool.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    }
+
+    await page.getByRole('button', { name: 'Time', exact: true }).click();
+    await expect(page.locator('.page-body .count')).toHaveText('1h 30m');
+    await fits();
+    if (kind === 'albums') {
+      await page.getByRole('button', { name: 'Collage' }).click();
+      await expect(page.getByRole('dialog', { name: 'Cover collage' })).toBeVisible();
+    }
+    if (kind === 'artists') {
+      await page.getByRole('button', { name: 'Race' }).click();
+      await expect(page.getByRole('slider', { name: 'Position in the race' })).toBeVisible();
+      await fits();
+      const durations = page.locator('.page-body li:not(.out) .count');
+      await expect(durations.first()).toHaveText('12h 46m');
+      const lines = await durations.evaluateAll((all) => all.map((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getClientRects().length;
+      }));
+      expect(new Set(lines)).toEqual(new Set([1]));
+    }
+  });
+}
+
+test('list and race are dimmed while a new sort loads, and the head is not', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signedIn(page);
+  let release = () => {};
+  await page.route(/sort=time/, async (route) => {
+    await new Promise<void>((resolve) => {
+      const before = release;
+      release = () => { before(); resolve(); };
+    });
+    await route.fallback();
+  });
+  await page.goto('/artists');
+  const busy = page.locator('.page-body [aria-busy]');
+  for (const mode of ['List', 'Race']) {
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    await page.getByRole('button', { name: 'Listens' }).click();
+    await expect(busy).toHaveCSS('opacity', '1');
+    await expect(busy.locator('li').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Time', exact: true }).click();
+    await expect(busy).toHaveCSS('opacity', '0.45');
+    await expect(page.locator('.page-head .ridge')).toHaveCSS('opacity', '1');
+    release();
+    await expect(busy).toHaveCSS('opacity', '1');
+  }
+});
+
+for (const theme of ['mocha', 'latte']) {
+  test(`the tools of the lists look like those of Overview and are readable in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    const look = (el: Element) => {
+      const { color, backgroundColor, fontFamily, fontSize, fontWeight, borderRadius, height } = getComputedStyle(el);
+      return { color, backgroundColor, fontFamily, fontSize, fontWeight, borderRadius, height };
+    };
+    await page.goto('/');
+    const [on, off] = [page.locator('.segments input:checked + span'), page.locator('.segments input:not(:checked) + span')];
+    await expect(on).toBeVisible();
+    const overview = {
+      on: await on.evaluate(look), off: await off.first().evaluate(look),
+      single: await page.getByRole('button', { name: 'Stat card' }).evaluate(look)
+    };
+
+    await page.goto('/artists');
+    const tools = page.locator('.page-head');
+    const pressed = tools.getByRole('button', { pressed: true });
+    await expect(pressed).toHaveText(['List', 'Listens']);
+    for (const button of await pressed.all()) {
+      expect(await button.evaluate(look)).toEqual(overview.on);
+      expect(await contrast(button)).toBeGreaterThan(4.5);
+    }
+    for (const button of await tools.getByRole('button', { pressed: false }).all()) {
+      expect(await button.evaluate(look)).toEqual(overview.off);
+      expect(await contrast(button, '--base')).toBeGreaterThan(4.5);
+    }
+    await page.goto('/albums');
+    const collage = page.getByRole('button', { name: 'Collage' });
+    await expect(collage).toBeEnabled();
+    expect(await collage.evaluate(look)).toEqual(overview.single);
+  });
+}
+
+for (const width of [320, 390, 1440, 1920]) {
+  test(`a long name in a narrow row takes two lines at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1600 });
+    await signedIn(page);
+    const album = (name: string, count: number) => ({ album: name, artist: 'Daft Punk', count, image_url: null });
+    await withArtist(page, 'Daft Punk', {
+      'top-albums': [album('Discovery', 297), album('Random Access Memories', 88), album(LONG, 27)]
+    });
+    await page.goto('/artist?artist=Daft+Punk');
+    const name = page.getByRole('link', { name: 'Random Access Memories', exact: true });
+    const word = page.locator('.rest').getByRole('link', { name: LONG, exact: true });
+    await expect(name).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const cut = await name.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth);
+    expect(cut).toBe(false);
+    const height = async (row: typeof name) => (await row.boundingBox())!.height;
+    const broken = await height(word);
+    expect(broken).toBeGreaterThan(30);
+    expect(broken).toBeLessThan(45);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
   });
 }
 
@@ -352,20 +601,6 @@ test('the headline of Overview keeps clear of the moon and dims the line behind 
   }
 });
 
-const PARTNER = 'abcdefghijklmno';
-const comparison = {
-  id: 1, partner: PARTNER, created_at: '2026-10-01T00:00:00Z', overlap: 0.63,
-  listens: { you: 1688, partner: 602 }, shared_artists: 4,
-  shared: [
-    { artist: 'Daft Punk', you: 200, partner: 97 },
-    { artist: 'Angus & Julia Stone', you: 253, partner: 69 },
-    { artist: 'Godspeed You! Black Emperor', you: 50, partner: 94 },
-    { artist: 'Kavinsky', you: 1114, partner: 1106 }
-  ],
-  only_you: [{ artist: 'Billy Joel', count: 12 }],
-  only_partner: [{ artist: 'Sigur Rós', count: 7 }]
-};
-
 for (const { pointer, hasTouch, least } of [
   { pointer: 'fine', hasTouch: false, least: 24 },
   { pointer: 'coarse', hasTouch: true, least: 32 }
@@ -385,6 +620,95 @@ for (const { pointer, hasTouch, least } of [
       const box = (await page.getByText('earlier milestones').boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(least);
     });
+  });
+}
+
+for (const title of titlePages) {
+  const open = async (page: Page, shown: { bodies: Record<string, unknown>; shows: string }) => {
+    await signedIn(page, { admin: true });
+    await withTitlePage(page, shown);
+    await page.goto(title.path);
+    await expect(page.getByText(shown.shows, { exact: true }).first()).toBeVisible();
+  };
+
+  for (const [state, shown] of [['data', title], ['nothing', title.empty]] as const) {
+    if (!shown) continue;
+    test(`the ${title.name} page with ${state} does not scroll sideways at 320 and 390 px`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 844 });
+      await open(page, shown);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const sideways = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        );
+        expect(sideways).toBe(0);
+        const outside = await page.locator('main :is(h1, h2, p, a, button, input, select, li)').evaluateAll(
+          (all) => all.filter((el) => el.getBoundingClientRect().right > innerWidth - 18).map((el) => el.outerHTML)
+        );
+        expect(outside).toEqual([]);
+      }
+    });
+  }
+
+  test(`the ${title.name} page has its title above the left edge of its first block`, async ({ page }) => {
+    await open(page, title);
+    await expect(page.locator('header.page-head .eyebrow')).toHaveText(title.eyebrow);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title.title);
+    const block = page.locator(title.name === 'year index' ? '.page-head .more > *' : '.dashboard > *').first();
+    for (const width of [320, 899, 900, 1600]) {
+      await page.setViewportSize({ width, height: 844 });
+      const [head, first] = [await page.locator('h1').boundingBox(), await block.boundingBox()];
+      expect(first!.x, `${width}px`).toBeCloseTo(head!.x, 0);
+      expect(first!.y).toBeGreaterThanOrEqual(head!.y + head!.height);
+    }
+  });
+}
+
+for (const base of ['', '/s/TOK']) {
+  test(`History shows and clears the artist of ${base}/history at 320 px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    if (base) await shared(page, 'TOK', { recent: listens });
+    else {
+      await signedIn(page);
+      await withDetail(page, { recent: listens });
+    }
+    const asked: (string | null)[] = [];
+    page.on('request', (r) => {
+      if (/\/recent\?/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('artist'));
+    });
+    await page.goto(`${base}/history?artist=${LONG}`);
+    const filters = page.getByRole('region', { name: 'History filters' });
+    await expect(filters.getByText(LONG)).toBeVisible();
+    await expect(page.locator('.session li')).toHaveCount(1);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
+
+    await filters.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}/history$`));
+    await expect(filters.getByText(LONG)).toHaveCount(0);
+    await expect(page.locator('.session li')).toHaveCount(12);
+    expect(asked).toEqual([LONG, null]);
+  });
+}
+
+for (const base of ['', '/s/TOK']) {
+  test(`Back leads from the cleared history to the artist of ${base}/artist`, async ({ page }) => {
+    if (base) await shared(page, 'TOK', artist('Daft Punk'));
+    else {
+      await signedIn(page);
+      await withArtist(page, 'Daft Punk');
+    }
+    await page.goto(`${base}/artist?artist=Daft+Punk`);
+    await page.getByRole('link', { name: 'View all →' }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}/history\\?artist=Daft\\+Punk$`));
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}/history$`));
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${base}/artist\\?artist=Daft\\+Punk$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Daft Punk');
   });
 }
 

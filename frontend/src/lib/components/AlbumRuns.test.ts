@@ -49,6 +49,12 @@ describe('AlbumRuns', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Albums played through' })).toBeInTheDocument();
   });
 
+  it('is a block of its own page with single, without a card', () => {
+    const { container } = render(AlbumRuns, { runs, single: true });
+    expect(container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 2, name: 'Played through 5 times' })).toBeInTheDocument();
+  });
+
   it('has an empty state', () => {
     render(AlbumRuns, { runs: { total: 0, runs: [] } });
     expect(screen.getByText('No album played through in this range.')).toBeInTheDocument();

@@ -5,6 +5,7 @@ import ImportPage from './ImportPage.svelte';
 import { auth } from '#lib/stores/auth.ts';
 import type { ImportJob } from '#lib/api/client.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 const HISTORY = 'GET /stats/history?bucket=day';
 
@@ -32,6 +33,14 @@ async function choose(name = 'Streaming_History_Audio_2019-2021_0.json') {
 describe('ImportPage', () => {
   beforeEach(() => {
     auth.set({ user: { username: 'paul', is_admin: false, timezone: 'UTC' } as never, loading: false });
+  });
+
+  it('opens with a title head', async () => {
+    stub(() => undefined);
+    const { container } = render(ImportPage);
+    const intro = await screen.findByText(/^Bring in what you listened to/);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'your data', title: 'Import older history' }]);
+    expect(intro.closest('header.page-head')).not.toBeNull();
   });
 
   it('explains which files it takes', async () => {

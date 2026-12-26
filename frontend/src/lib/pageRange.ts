@@ -1,5 +1,7 @@
 import type { MetricPoint } from '#lib/api/client.ts';
 import { localDate, type Span } from '#lib/days.ts';
+import { formatPeriod } from '#lib/format.ts';
+import { hourText, metricText } from '#lib/overview.ts';
 import { fillBuckets, ridgeSource, ridgeSpan } from '#lib/periods.ts';
 import type { HistoryState } from '#lib/stores/history.ts';
 import { selectionSpan, type RangeSel } from '#lib/stores/range.ts';
@@ -53,4 +55,20 @@ export function ridgeBuckets(
   const { bucket } = asked.query;
   const span = ridgeDays(asked, limits) ?? hull(points);
   return span && ridgeSource(span, bucket) === 'buckets' ? fillBuckets(points, bucket, span) : null;
+}
+
+/** The ridge of plain listens: per bucket, or by hour when the range is too short for buckets. */
+export function listensRidge(
+  points: MetricPoint[], hours: number[] | null, asked: Asked, limits: Limits
+): { series: number[]; tip?: (i: number) => { label: string; value: string } } {
+  const buckets = ridgeBuckets(points, asked, limits);
+  const series = buckets ? buckets.map((p) => p.listens) : hours;
+  if (!series) return { series: [] };
+  return {
+    series,
+    tip: (i) => ({
+      label: buckets ? formatPeriod(buckets[i].period, asked.query.bucket) : hourText(i),
+      value: metricText('listens', series[i])
+    })
+  };
 }

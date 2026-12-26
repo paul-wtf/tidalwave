@@ -6,6 +6,7 @@ import type { Span } from '#lib/days.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { clearHistory, loadHistory } from '#lib/stores/history.ts';
+import { refreshNow } from '#lib/stores/now.ts';
 import { range } from '#lib/stores/range.ts';
 import { selectedSpan } from '#lib/stores/shell.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
@@ -360,6 +361,23 @@ describe('InsightsPage, loading', () => {
     expect(calls('metrics-over-time').map((u) => u.searchParams.get('bucket'))).toEqual(['month', 'day']);
   });
 
+  it.each([
+    ['the clock moves on within the day', () => {
+      vi.setSystemTime(new Date(NOW.getTime() + 5 * 60_000));
+      refreshNow();
+    }],
+    ['a history arrives that leaves the bucket', () => history({ from: '2024-06-10', to: TODAY })],
+    ['the same range is picked again', () => range.set({ kind: 'rolling', key: '30d' })],
+    ['the selected span is published', () =>
+      selectedSpan.set({ span: { from: '2026-11-26', to: TODAY }, today: TODAY })]
+  ])('asks nothing new when %s', async (_, change) => {
+    const { page, calls } = await show();
+    await act(change);
+    await settle();
+    expect(page()).toHaveLength(11);
+    expect(calls('metrics-over-time')).toHaveLength(1);
+  });
+
   it('is not loading once the ridge has followed the bucket of the history', async () => {
     range.set({ kind: 'rolling', key: 'all' });
     const { release, page } = serve({}, (u) => u.searchParams.get('bucket') === 'day');
@@ -672,6 +690,14 @@ describe('InsightsPage, shared', () => {
     const outside = page().slice(10).filter((u) => !u.search.includes('start=2026-11-01&end=2026-12-01'));
     expect(outside.map((u) => u.pathname)).toEqual(['/shared/tok/on-this-day', '/shared/tok/heatmap']);
     expect(bounds(calls('heatmap'))[1]).toEqual(['2025-12-01', '2026-12-01']);
+  });
+
+  it('keeps the ridge when a scope arrives that leaves the bucket', async () => {
+    const { page, calls } = await show({}, 'tok');
+    await act(() => sharedScope.set({ span: { from: '2026-11-01', to: TODAY }, tz: 'UTC' }));
+    await settle();
+    expect(page()).toHaveLength(10);
+    expect(calls('metrics-over-time')).toHaveLength(1);
   });
 
   it('asks again when an open share on screen moves on to another day', async () => {

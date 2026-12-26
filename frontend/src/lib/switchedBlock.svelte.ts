@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { loadDetail } from '#lib/detailLoader.ts';
 
 /** A block with a switch that loads the block alone, between the loads of the whole page. */
@@ -10,25 +11,34 @@ export class SwitchedBlock<P, D> {
   #drop = () => {};
 
   constructor(position: P) {
-    this.#wanted = position;
+    this.#wanted = $state.raw(position);
+  }
+
+  /** The chosen position, ahead of `shown` while its data loads. */
+  get wanted(): P {
+    return this.#wanted;
   }
 
   /** Starts a load of the page and returns the position to ask for. */
   begin(): P {
     this.#drop();
     this.#ask = null;
-    return this.#wanted;
+    return untrack(() => this.#wanted);
   }
 
   /** Takes what the page has loaded; `fetch` gets the block again for the same range. */
-  take(position: P, data: D, shared: boolean, fetch: (position: P) => Promise<D>): void {
+  take(
+    position: P, data: D, shared: boolean, fetch: (position: P) => Promise<D>, onfail = () => {}
+  ): void {
     this.shown = { position, data };
     this.#ask = (next) => loadDetail(
       shared,
       () => fetch(next),
       (answer) => (this.shown = { position: next, data: answer }),
       (state) => {
-        if (state !== 'ok') this.#wanted = this.shown!.position;
+        if (state === 'ok') return;
+        this.#wanted = this.shown!.position;
+        onfail();
       }
     );
     this.choose(this.#wanted);

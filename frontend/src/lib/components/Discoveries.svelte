@@ -4,6 +4,7 @@
   import { artistHref, trackHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
   import SectionHead from './SectionHead.svelte';
+  import ShowAll from './ShowAll.svelte';
 
   let { discoveries, base = '', tz = 'UTC', monthly = [], allTime = false }: {
     discoveries: Discoveries | null;
@@ -56,13 +57,11 @@
         {/each}
       </ul>
       {#if discoveries.new_tracks.length > SHORT}
-        <button
-          type="button"
-          aria-expanded={expanded}
+        <ShowAll
+          total={discoveries.new_tracks.length}
+          {expanded}
           onclick={() => (opened = expanded ? undefined : discoveries.new_tracks)}
-        >
-          {expanded ? 'show less' : `show all (${formatCount(discoveries.new_tracks.length)})`}
-        </button>
+        />
       {/if}
     {/if}
 
@@ -167,20 +166,6 @@
   }
   .rows .meta {
     margin-left: auto;
-  }
-  button {
-    margin-top: 0.5rem;
-    padding: 0.22rem 0.55rem;
-    border: 0;
-    border-radius: var(--r-xs);
-    background: var(--surface0);
-    color: var(--text);
-    font: inherit;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-  button:hover {
-    color: var(--accent-text);
   }
   .bars {
     display: flex;
