@@ -7,7 +7,8 @@
   const titleId = $props.id();
 </script>
 
-<section {id} aria-labelledby={titleId}>
+<!-- SvelteKit focuses the target of a link that is followed again, which only works with a tabindex. -->
+<section {id} aria-labelledby={titleId} tabindex="-1">
   <div class="title">
     <h2 id={titleId}>{title}</h2>
     <span>{subtitle}</span>
@@ -21,6 +22,7 @@
     flex-direction: column;
     gap: 30px;
     scroll-margin-top: 20px;
+    outline: none;
   }
   .title {
     display: flex;

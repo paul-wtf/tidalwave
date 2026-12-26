@@ -7,7 +7,7 @@
   let { years, base = '' }: { years: OnThisDayYear[]; base?: string } = $props();
 </script>
 
-<section id="on-this-day">
+<section id="on-this-day" tabindex="-1">
   <SectionHead title="On this day" level={3} />
   {#if years.length === 0}
     <p class="empty">Nothing on this day in earlier years.</p>
@@ -38,6 +38,9 @@
 </section>
 
 <style>
+  section {
+    outline: none;
+  }
   ul,
   ol {
     list-style: none;

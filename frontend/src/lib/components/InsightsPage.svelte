@@ -195,8 +195,10 @@
   $effect(() => {
     if (!loaded || (scrolled && scrolled.token === loaded.token)) return;
     scrolled = { token: loaded.token };
-    // The browser looked for the target before the page had it.
-    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+    // The browser looked for the target before the page had it; it would scroll to it and focus it.
+    const target = document.getElementById(location.hash.slice(1));
+    target?.scrollIntoView({ behavior: 'instant' });
+    if (document.activeElement === document.body) target?.focus({ preventScroll: true });
   });
 </script>
 
