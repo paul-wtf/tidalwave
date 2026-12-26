@@ -23,6 +23,7 @@ describe('OnThisDay', () => {
     const root = container.querySelector('section')!;
     expect(root).toHaveAttribute('id', 'on-this-day');
     expect(root).not.toHaveClass('glass');
+    expect(screen.getByRole('region', { name: 'On this day' })).toBe(root);
     expect(screen.getByRole('heading', { level: 3, name: 'On this day' })).toBeInTheDocument();
   });
 

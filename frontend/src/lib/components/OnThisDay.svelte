@@ -5,10 +5,12 @@
   import SectionHead from './SectionHead.svelte';
 
   let { years, base = '' }: { years: OnThisDayYear[]; base?: string } = $props();
+
+  const titleId = $props.id();
 </script>
 
-<section id="on-this-day" tabindex="-1">
-  <SectionHead title="On this day" level={3} />
+<section id="on-this-day" aria-labelledby={titleId} tabindex="-1">
+  <SectionHead id={titleId} title="On this day" level={3} />
   <ul>
     {#each years as y (y.year)}
       <li>
