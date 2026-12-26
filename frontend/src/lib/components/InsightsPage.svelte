@@ -15,22 +15,14 @@
     type SortBy,
     type TasteEvolution as TasteEvolutionData
   } from '#lib/api/client.ts';
-  import { localDate } from '#lib/days.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
-  import { formatCount, formatPeriod } from '#lib/format.ts';
+  import { formatCount } from '#lib/format.ts';
   import {
     heatmapBounds, heatmapSelection, insightsMeta, latestOnThisDay, recordsSentence, streakStatement
   } from '#lib/insightsHead.ts';
-  import { eyebrow, hourText, metricText } from '#lib/overview.ts';
-  import {
-    askedSpan, limitsOf, ridgeBuckets, ridgeDays, sharedSel, type Asked, type Late
-  } from '#lib/pageRange.ts';
-  import { auth } from '#lib/stores/auth.ts';
-  import { history } from '#lib/stores/history.ts';
-  import { now } from '#lib/stores/now.ts';
-  import { range, rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
-  import { selectedSpan } from '#lib/stores/shell.ts';
+  import { eyebrow } from '#lib/overview.ts';
+  import { pageRange } from '#lib/pageRange.svelte.ts';
+  import { listensRidge, ridgeDays, type Asked } from '#lib/pageRange.ts';
   import { SwitchedBlock } from '#lib/switchedBlock.svelte.ts';
   import AlbumRuns from './AlbumRuns.svelte';
   import Chapter from './Chapter.svelte';
@@ -69,30 +61,21 @@
   const evolution = new SwitchedBlock<'month' | 'year', TasteEvolutionData>('month');
 
   const base = $derived(token ? `/s/${token}` : '');
-  const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
-  const zone = $derived(tz ?? $sharedScope?.tz ?? 'UTC');
-  const today = $derived(localDate($now, zone));
-  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
+  const view = pageRange(() => token);
+  const tz = $derived(view.tz);
   // Apart from the bucket, which only the ridge follows: it alone must not load the page again.
-  const params = $derived(q.params);
+  const params = $derived(view.query.params);
   /** Old numbers stay while a new range loads, but never those of another share. */
   const loaded = $derived(arrived?.token === token ? arrived : null);
   const loading = $derived(!loaded || loaded.query.params !== params);
 
-  const late = $derived<Late>({ scope: $sharedScope, history: $history });
-
-  const ask = (): Asked => ({
-    token, query: q, sel: token == null ? $range : sharedSel($sharedRange), tz: zone, now: $now,
-    scope: $sharedScope
-  });
-
   $effect(() => {
     const client = statsApi(token);
     const shared = token != null;
-    const asked = untrack(ask);
+    const asked = untrack(view.ask);
     const allTime = !shared && asked.sel.kind === 'rolling' && asked.sel.key === 'all';
     const rangeParams = params;
-    const days = untrack(() => ridgeDays(asked, limitsOf(asked, late)));
+    const days = untrack(() => ridgeDays(asked, view.limits(asked)));
     const [sort, bucket] = [genres.begin(), evolution.begin()];
     const askGenres = (by: SortBy) =>
       client.genres(10, by === 'time' ? { ...rangeParams, sort: by } : rangeParams);
@@ -129,8 +112,8 @@
 
   $effect(() => {
     const client = statsApi(token);
-    const { params, bucket } = q;
-    const asked = untrack(ask);
+    const { params, bucket } = view.query;
+    const asked = untrack(view.ask);
     return loadDetail(
       token != null,
       () => Promise.all([client.metricsOverTime(bucket, params), client.clock(params)]),
@@ -152,23 +135,8 @@
 
   const ridgeProps = $derived.by(() => {
     if (!drawn?.values) return { series: [] };
-    const { points, hours } = drawn.values;
-    const unit = drawn.query.bucket;
-    const buckets = ridgeBuckets(points, drawn, limitsOf(drawn, late));
-    const series = buckets ? buckets.map((p) => p.listens) : hours;
-    return {
-      series,
-      tip: (i: number) => ({
-        label: buckets ? formatPeriod(buckets[i].period, unit) : hourText(i),
-        value: metricText('listens', series[i])
-      })
-    };
+    return listensRidge(drawn.values.points, drawn.values.hours, drawn, view.limits(drawn));
   });
-
-  /** The days of the numbers on screen; the strip already shows the new ones while they load. */
-  const shownSpan = $derived(
-    loaded && loading ? askedSpan(loaded, limitsOf(loaded, late)) : ($selectedSpan?.span ?? null)
-  );
 
   const head = $derived.by(() => {
     // An empty heading keeps its line, so that the first numbers do not push the page down.
@@ -176,14 +144,14 @@
     const { records, milestones } = loaded;
     return {
       ...(streakStatement(records) ?? { title: 'Insights' }),
-      sentence: recordsSentence(records, base, today),
-      meta: insightsMeta(records, milestones, base, tz, today)
+      sentence: recordsSentence(records, base, view.today),
+      meta: insightsMeta(records, milestones, base, tz, view.today)
     };
   });
   const memory = $derived(loaded && latestOnThisDay(loaded.onThisDay));
 
   const selection = $derived.by(() => {
-    const days = loaded && ridgeDays(loaded, limitsOf(loaded, late));
+    const days = loaded && ridgeDays(loaded, view.limits(loaded));
     const chosen = days && heatmapSelection(days);
     if (!chosen) return null;
     const { start, end } = loaded.heatmap;
@@ -222,10 +190,10 @@
   <PageHead
     size="small"
     height={350}
-    eyebrow={eyebrow('insights', shownSpan, today)}
+    eyebrow={eyebrow('insights', view.shownSpan(loaded, loading), view.today)}
     {...head}
     {...ridgeProps}
-    loading={loading || drawn?.query !== q}
+    loading={loading || drawn?.query !== view.query}
     side={memory ? onThisDay : undefined}
   />
 

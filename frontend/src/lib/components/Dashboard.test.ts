@@ -8,6 +8,7 @@ import { stubFetch } from '#lib/test/stubFetch.ts';
 import { addDays, lastDays, type Span } from '#lib/days.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { clearHistory, loadHistory } from '#lib/stores/history.ts';
+import { refreshNow } from '#lib/stores/now.ts';
 import { range } from '#lib/stores/range.ts';
 import { selectedSpan } from '#lib/stores/shell.ts';
 import { moveScope, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
@@ -585,6 +586,21 @@ describe('Dashboard', () => {
     expect(one('.eyebrow')).toHaveTextContent('overview · nov 26 – dec 25');
   });
 
+  it.each([
+    ['the clock moves on within the day', () => {
+      vi.setSystemTime(new Date(NOW.getTime() + 5 * 60_000));
+      refreshNow();
+    }],
+    ['the history arrives', () => history({ from: '2024-06-10', to: TODAY })],
+    ['the same range is picked again', () => range.set({ kind: 'rolling', key: '30d' })]
+  ])('does not load again when %s', async (_, change) => {
+    const { calls } = await show();
+    await act(change);
+    await settle();
+    expect(calls('summary')).toHaveLength(1);
+    expect(calls('metrics-over-time')).toHaveLength(3);
+  });
+
   it('names the year of a busiest day outside the current one', async () => {
     range.set({ kind: 'custom', from: '2025-09-01', to: '2025-09-30' });
     await show({ 'metrics-over-time': [day('2025-09-05', 5)] });
@@ -666,6 +682,14 @@ describe('Dashboard', () => {
       expect(vertices(one('path.front'))).toBe(5);
       await act(() => moveScope(scope));
       expect(vertices(one('path.front'))).toBe(30);
+    });
+
+    it('does not load again when the scope of the share arrives', async () => {
+      const { calls } = await show({}, 'tok');
+      await act(() => moveScope(scope));
+      await settle();
+      expect(calls('summary')).toHaveLength(1);
+      expect(calls('metrics-over-time')).toHaveLength(1);
     });
 
     it.each([
