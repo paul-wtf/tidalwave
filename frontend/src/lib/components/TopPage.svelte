@@ -42,7 +42,7 @@
   const shown = $derived(loaded && list.shown);
   const listLoading = $derived(loading || shown?.position !== list.wanted);
   const nothingPlayed = $derived(loaded?.summary.total_listens === 0);
-  const racing =$derived(kind === 'artists' && mode === 'race');
+  const racing = $derived(kind === 'artists' && mode === 'race');
 
   $effect(() => {
     const client = statsApi(token);

@@ -186,6 +186,22 @@ describe('ArtistRace', () => {
     await waitFor(() => expect(busy()).toBe('false'));
   });
 
+  it('is busy again after a failed race, until the next one answers', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('sort') ? race : undefined), (u) => u.searchParams.has('sort')
+    );
+    const { container, rerender } = render(ArtistRace, { sort: 'listens' });
+    const busy = () => container.querySelector('section')!.getAttribute('aria-busy');
+    await screen.findByText('Could not load the race. Please try again.');
+    expect(busy()).toBe('false');
+    await rerender({ sort: 'time' });
+    expect(busy()).toBe('true');
+    expect(screen.queryByText('Could not load the race. Please try again.')).toBeNull();
+    release();
+    await screen.findByText('Late');
+    expect(busy()).toBe('false');
+  });
+
   it('shows no rows for an empty range, and has an error state', async () => {
     mockApi({ '/stats/artist-race': { bucket: 'day', periods: [], artists: [] } });
     const { container, unmount } = render(ArtistRace);

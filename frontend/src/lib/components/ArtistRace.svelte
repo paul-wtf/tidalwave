@@ -25,7 +25,7 @@
 
   const race = $derived(shown?.race);
   const loading = $derived(!error && (shown?.query !== q || shown.sort !== sort));
-  const last = $derived(race? race.periods.length - 1 : 0);
+  const last = $derived(race ? race.periods.length - 1 : 0);
   const table = $derived(race ? standings(race.artists, frame, RACE_SIZE) : null);
   const places = $derived(Math.min(RACE_SIZE, race?.artists.length ?? 0));
   const date = $derived(race && race.periods.length ? formatPeriod(race.periods[frame], race.bucket) : '');
@@ -53,6 +53,7 @@
     const s = sort;
     const raceParams = s === 'time' ? { ...params, sort: s } : params;
     pause();
+    error = false;
     return loadDetail(
       token != null,
       () => client.artistRace(bucket, raceParams),

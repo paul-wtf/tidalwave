@@ -23,7 +23,7 @@ const NOUNS = { artists: 'artist', tracks: 'track', albums: 'album' };
 
 export function listSentence(
   kind: 'artists' | 'tracks' | 'albums', count: number, top: string | null, sort: SortBy
-):SentencePart[] {
+): SentencePart[] {
   if (count === 0) return [{ text: 'Nothing played in this range.' }];
   const parts: SentencePart[] = [
     { text: counted(count, NOUNS[kind]), strong: true }, { text: ' in this range.' }

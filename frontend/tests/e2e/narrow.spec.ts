@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
-  album, comparison, contrast, genre, listens, LONG, shared, signedIn, titlePages, track, withArtist, withDetail,
+  album, artist, comparison, contrast, genre, listens, LONG, shared, signedIn, titlePages, track, withArtist, withDetail,
   withInsights, withTitlePage
 } from './fixtures';
 
@@ -690,6 +690,25 @@ for (const base of ['', '/s/TOK']) {
     await expect(filters.getByText(LONG)).toHaveCount(0);
     await expect(page.locator('.session li')).toHaveCount(12);
     expect(asked).toEqual([LONG, null]);
+  });
+}
+
+for (const base of ['', '/s/TOK']) {
+  test(`Back leads from the cleared history to the artist of ${base}/artist`, async ({ page }) => {
+    if (base) await shared(page, 'TOK', artist('Daft Punk'));
+    else {
+      await signedIn(page);
+      await withArtist(page, 'Daft Punk');
+    }
+    await page.goto(`${base}/artist?artist=Daft+Punk`);
+    await page.getByRole('link', { name: 'View all →' }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}/history\\?artist=Daft\\+Punk$`));
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}/history$`));
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${base}/artist\\?artist=Daft\\+Punk$`));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Daft Punk');
   });
 }
 

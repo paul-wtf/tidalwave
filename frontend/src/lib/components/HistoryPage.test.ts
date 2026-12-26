@@ -175,6 +175,38 @@ describe('HistoryPage', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
+  it('ignores a late answer for the filtered list after clearing', async () => {
+    pageState.url = new URL('http://localhost/history?artist=Daft+Punk');
+    const { release } = stubDeferredFetch(
+      (u) => [row(1, '2026-10-05T10:00:00Z', { track: u.searchParams.has('artist') ? 'Filtered Song' : 'Any Song' })],
+      (u) => u.searchParams.has('artist')
+    );
+    render(HistoryPage);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await screen.findByText('Any Song');
+    release();
+    await settle();
+    expect(screen.queryByText('Filtered Song')).toBeNull();
+    expect(screen.getByText('Any Song')).toBeInTheDocument();
+  });
+
+  it('asks for further pages without the filter after clearing', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    pageState.url = new URL('http://localhost/history?artist=Daft+Punk');
+    const seen = stubFetch((_, url) => {
+      if (!url.startsWith('/stats/recent')) return;
+      return Response.json(url.includes('before_id') ? [row(1, '2026-09-01T10:00:00Z')] : page50('Newest Song'));
+    });
+    render(HistoryPage);
+    await screen.findByRole('button', { name: 'Load more' });
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await screen.findByText('Track 1');
+    expect(seen).toHaveLength(3);
+    expect(seen[2]).toContain('before_id=51');
+    expect(seen[2]).not.toContain('artist');
+  });
+
   const dateField = () => screen.getByLabelText<HTMLInputElement>('Date');
 
   it('drops the date filter for a range picked after it, and keeps the source', async () => {
