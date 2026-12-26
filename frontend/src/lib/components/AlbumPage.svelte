@@ -1,125 +1,59 @@
 <script lang="ts">
-  import { page } from '$app/state';
-  import {
-    statsApi, type AlbumDetail, type AlbumRuns as AlbumRunsData, type MetricPoint
-  } from '#lib/api/client.ts';
-  import { auth } from '#lib/stores/auth.ts';
-  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
-  import { loadDetail } from '#lib/detailLoader.ts';
-  import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
-  import { durationStat, formatLongDate } from '#lib/format.ts';
+  import { detailSentence } from '#lib/detailHead.ts';
+  import { detailPage } from '#lib/detailPage.svelte.ts';
   import { artistHref } from '#lib/links.ts';
-  import { trackItems, type ListItem } from '#lib/listItems.ts';
-  import DetailHeader from './DetailHeader.svelte';
-  import AreaTrend from './AreaTrend.svelte';
-  import TopList from './TopList.svelte';
+  import { trackTitleItems } from '#lib/listItems.ts';
+  import { durationNote } from '#lib/overview.ts';
   import AlbumRuns from './AlbumRuns.svelte';
-  import ListeningClock from './ListeningClock.svelte';
-  import WeekdayChart from './WeekdayChart.svelte';
+  import DetailHead from './DetailHead.svelte';
+  import RankList from './RankList.svelte';
+  import Rhythm from './Rhythm.svelte';
 
   let { token }: { token?: string } = $props();
 
-  const base = $derived(token ? `/s/${token}` : '');
-  const artistName = $derived(page.url.searchParams.get('artist') ?? '');
-  const albumName = $derived(page.url.searchParams.get('album') ?? '');
-  const tz = $derived(token ? null : ($auth.user?.timezone ?? 'UTC'));
-
-  let detail = $state<AlbumDetail | null>(null);
-  let metrics = $state<MetricPoint[]>([]);
-  let tracks = $state<ListItem[]>([]);
-  let runs = $state<AlbumRunsData | null>(null);
-  let notFound = $state(false);
-  let error = $state(false);
-  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
-  const bucket = bucketChoice(() => q);
-
-  $effect(() => {
-    const client = statsApi(token);
-    const { params } = q;
-    const metricsBucket = bucket.current;
-    const artist = artistName;
-    const album = albumName;
-    return loadDetail(
-      token != null,
-      () => Promise.all([
-        client.album(artist, album, params),
-        client.metricsOverTime(metricsBucket, { ...params, artist, album }),
-        client.topTracks(100, { ...params, artist, album }),
-        client.albumRuns(5, { ...params, artist, album })
-      ]),
-      ([d, m, tr, ar]) => {
-        detail = d; metrics = m; runs = ar;
-        tracks = trackItems(tr, base);
-      },
-      (st) => {
-        notFound = st === 'notFound';
-        error = st === 'error';
-        if (st === 'notFound') detail = null;
-      }
-    );
+  const page = detailPage(() => token, ['artist', 'album'], async (client, filter) => {
+    const [detail, tracks, runs] = await Promise.all([
+      client.album(filter.artist, filter.album, filter),
+      client.topTracks(100, filter),
+      client.albumRuns(5, filter)
+    ]);
+    return { detail, tracks, runs };
   });
-
-  const trend = $derived(metrics.map((m) => ({ period: m.period, value: m.listens })));
-  const hasTiming = $derived(
-    Boolean(detail?.hours?.some((n) => n > 0) && detail?.weekdays?.some((n) => n > 0))
-  );
+  const { base, loaded } = $derived(page);
 </script>
 
-{#if notFound}
-  <p class="msg">Nothing found for {albumName}.</p>
-{:else if error}
-  <p class="msg">Could not load this page. Please try again.</p>
-{:else if detail}
-  <div class="dashboard">
-    <DetailHeader
-      title={detail.album}
-      query={`${detail.artist} ${detail.album}`}
-      match={{ type: 'album', artist: detail.artist, title: detail.album }}
-      image={detail.image_url}
-      stats={[
-        { label: 'Listens', value: detail.listens },
-        { label: 'Time listened', ...durationStat(detail.listens, detail.seconds, detail.unknown_duration_listens) },
-        { label: 'First listen', value: formatLongDate(detail.first_listen, tz), compact: true },
-        { label: 'Last listen', value: formatLongDate(detail.last_listen, tz), compact: true }
-      ]}
-    >
-      {#snippet links()}
-        <a href={artistHref(base, detail!.artist)}>{detail!.artist}</a>
-        {#if detail?.year != null}
-          · <span class="meta-chip">{detail.year}</span>
-        {/if}
-        {#if detail?.track_count != null}
-          · <span class="meta-chip">{detail.track_count} tracks</span>
-        {/if}
-      {/snippet}
-      <AreaTrend
-        title="Listens over time"
-        points={trend}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
-      />
-    </DetailHeader>
-    {#if hasTiming && detail.hours && detail.weekdays}
-      <div class="row charts">
-        <ListeningClock hours={detail.hours} {tz} />
-        <WeekdayChart days={detail.weekdays} />
-      </div>
-    {/if}
-    {#if runs && runs.total > 0}<AlbumRuns {runs} {base} {tz} single={true} />{/if}
-    <TopList title="Tracks" items={tracks} initial={100} />
-  </div>
-{/if}
+{#if page.message}
+  <p class="page-message">{page.message}</p>
+{:else if loaded}
+  {@const { detail, tracks, runs } = loaded}
+  {@const { artist, album, year, listens, seconds, hours, weekdays } = detail}
+  {@const count = detail.track_count}
 
-<style>
-  .msg {
-    max-width: 1180px;
-    margin: 0 auto;
-    text-align: center;
-    padding: 4rem 1.5rem;
-    color: var(--text-muted);
-  }
-  .meta-chip {
-    color: var(--text-dim);
-  }
-</style>
+  {#snippet facts()}
+    <a href={artistHref(base, artist)}>{artist}</a>{#if year != null}{` · ${year}`}{/if}{#if count != null}{` · ${count} track${count === 1 ? '' : 's'}`}{/if}
+  {/snippet}
+
+  <DetailHead
+    kind="album"
+    name={album}
+    image={detail.image_url}
+    query={`${artist} ${album}`}
+    match={{ type: 'album', artist, title: album }}
+    sentence={detailSentence({ listens, seconds })}
+    note={durationNote(listens, seconds, detail.unknown_duration_listens)}
+    first={detail.first_listen}
+    last={detail.last_listen}
+    {...page.head}
+    {facts}
+  />
+
+  {#if listens > 0}
+    <div class="page-body">
+      {#if hours?.some(Boolean) && weekdays?.some(Boolean)}
+        <Rhythm {hours} days={weekdays} tz={page.tz} />
+      {/if}
+      {#if runs.total > 0}<AlbumRuns {runs} {base} tz={page.tz} single card={false} />{/if}
+      <RankList title="Tracks" items={trackTitleItems(tracks, base)} platforms />
+    </div>
+  {/if}
+{/if}

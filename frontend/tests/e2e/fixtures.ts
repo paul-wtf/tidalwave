@@ -254,8 +254,47 @@ export const artist = (name: string): Record<string, unknown> => ({
   })))
 });
 
+const heard = { first_listen: '2024-03-03T12:00:00Z', last_listen: ago(0) };
+
+export const album = (name: string, by = 'Daft Punk'): Record<string, unknown> => ({
+  album: {
+    artist: by, album: name, listens: 297, seconds: 70_200, unknown_duration_listens: 0, image_url: null,
+    ...heard, year: 2001, track_count: 14, hours: clock, weekdays: overview.weekday
+  },
+  'top-tracks': limited(TOP.map(([, , title], i) => ({
+    track: title, artist: by, count: 60 - i * 4, image_url: null
+  }))),
+  'album-runs': { total: 8, runs: [2, 9, 30, 55, 300].map((days) => run(name, by, days, 14, 3660)) }
+});
+
+export const track = (name: string, by = 'Daft Punk'): Record<string, unknown> => ({
+  track: {
+    artist: by, track: name, album: 'Discovery', listens: 60, seconds: 12_420, unknown_duration_listens: 0,
+    image_url: null, ...heard, duration_sec: 207, loved: true, hours: clock, weekdays: overview.weekday,
+    albums: [['Discovery', 48], ['Alive 2007', 9], [LONG, 3]].map(([title, listens]) => (
+      { album: title, listens, image_url: null }
+    ))
+  },
+  recent: limited(Array.from({ length: 20 }, (_, i) => ({
+    id: i + 1, track: name, artist: by, album: 'Discovery', played_at: ago(i * 1.7), image_url: null
+  })))
+});
+
+/** With as many artists as the page asks for. */
+export const genre = (name: string): Record<string, unknown> => ({
+  genre: { genre: name, listens: 1284, seconds: 291_600, unknown_duration_listens: 0, artists: 100 },
+  'top-artists': limited(Array.from({ length: 100 }, (_, i) => ({
+    artist: TOP[i]?.[0] ?? `Artist ${i + 1}`, count: 200 - i, image_url: null
+  })))
+});
+
+/** Answers the page of one artist, album, track or genre. */
+export async function withDetail(page: Page, bodies: Record<string, unknown>) {
+  await answer(page, 'stats', bodies);
+}
+
 export async function withArtist(page: Page, name: string, over: Record<string, unknown> = {}) {
-  await answer(page, 'stats', { ...artist(name), ...over });
+  await withDetail(page, { ...artist(name), ...over });
 }
 
 export async function withInsights(page: Page, over: Record<string, unknown> = {}) {

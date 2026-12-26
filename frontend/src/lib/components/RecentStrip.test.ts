@@ -55,6 +55,36 @@ describe('RecentStrip', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(12);
   });
 
+  it('shows as many listens as asked for', () => {
+    const more = Array.from({ length: 25 }, () => items[0]);
+    render(RecentStrip, { items: more, limit: 20, now });
+    expect(screen.getAllByRole('listitem')).toHaveLength(20);
+  });
+
+  describe('with a timezone', () => {
+    const at = (played_at: string) => [{ ...items[0], played_at }];
+
+    it('shows date and time there', () => {
+      render(RecentStrip, { items: at('2026-11-05T23:30:00Z'), tz: 'Europe/Berlin', today: '2026-12-25' });
+      expect(screen.getByRole('link')).toHaveAccessibleName('Track 1 by Daft Punk, 6 Nov, 00:30');
+      expect(screen.getByRole('link')).toHaveTextContent(/6 Nov, 00:30$/);
+    });
+
+    it('adds the year when it is not this one', () => {
+      const { rerender } = render(RecentStrip, {
+        items: at('2026-12-31T23:30:00Z'), tz: 'Europe/Berlin', today: '2026-12-31'
+      });
+      expect(screen.getByRole('link')).toHaveTextContent(/1 Jan 2027, 00:30$/);
+      rerender({ items: at('2026-12-31T23:30:00Z'), tz: 'Europe/Berlin', today: '2027-01-01' });
+      expect(screen.getByRole('link')).toHaveTextContent(/1 Jan, 00:30$/);
+    });
+
+    it('takes the wall clock of a share as it is with null', () => {
+      render(RecentStrip, { items: at('2026-11-08T00:30:00+01:00'), tz: null, today: '2026-12-25' });
+      expect(screen.getByRole('link')).toHaveTextContent(/8 Nov, 00:30$/);
+    });
+  });
+
   it('links the heading to href', () => {
     render(RecentStrip, { items, href: '/history', now });
     expect(screen.getByRole('heading', { level: 2, name: 'Recent' })).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { contrast, LONG, signedIn, withArtist, withInsights } from './fixtures';
+import { album, contrast, genre, LONG, signedIn, track, withArtist, withDetail, withInsights } from './fixtures';
 
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
@@ -176,34 +176,24 @@ for (const theme of ['mocha', 'latte']) {
 }
 
 for (const width of [320, 1280]) {
-  test(`the runs of one album look the same without the card at ${width}px`, async ({ page }) => {
+  test(`the runs of one album show the whole date beside the size at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await signedIn(page);
-    await withInsights(page, {
-      album: {
-        artist: 'Daft Punk', album: 'Discovery', listens: 12, seconds: 7200, image_url: null,
-        first_listen: '2026-03-01T12:00:00Z', last_listen: '2026-10-06T12:00:00Z'
-      }
-    });
+    await withDetail(page, album('Discovery'));
     await page.goto('/album?artist=Daft+Punk&album=Discovery');
-    const block = page.locator('section', { has: page.getByRole('heading', { name: 'Played through 3 times' }) });
-    const rows = () => block.locator('li').evaluateAll((items) => items.map((li) => {
-      const row = li.getBoundingClientRect();
-      return [li, ...li.children].map((el) => {
-        const box = el.getBoundingClientRect();
-        return [box.x - row.x, box.y - row.y, box.width, box.height].map(Math.round);
-      });
-    }));
-    await expect(block.locator('li')).toHaveCount(3);
+    const block = page.locator('section', { has: page.getByRole('heading', { name: 'Played through 8 times' }) });
+    await expect(block.locator('li')).toHaveCount(5);
     await page.evaluate(() => document.fonts.ready);
-    const carded = await rows();
-    // No page shows them without the card yet, so take it away here and keep the width.
-    await block.evaluate((section) => {
-      const list = section.querySelector('ul')!;
-      list.style.width = `${list.getBoundingClientRect().width}px`;
-      section.classList.remove('glass');
-    });
-    expect(await rows()).toEqual(carded);
+    const rows = await block.locator('li').evaluateAll((items) => items.map((li) => {
+      const [date, size] = [...li.children];
+      const [row, left, right] = [li, date, size].map((el) => el.getBoundingClientRect());
+      return {
+        cut: date.scrollWidth > date.clientWidth,
+        beside: left.right < right.left && right.top < left.bottom && left.top < right.bottom,
+        end: Math.round(row.right - right.right)
+      };
+    }));
+    for (const row of rows) expect(row).toEqual({ cut: false, beside: true, end: 9 });
   });
 }
 
@@ -292,6 +282,30 @@ test('an artist page with a very long name does not scroll sideways at 320 and 3
     expect(outside).toEqual([]);
   }
 });
+
+for (const [kind, last, bodies] of [
+  ['album', 'Tracks', album(LONG, LONG)], ['track', 'Recent', track(LONG, LONG)], ['genre', 'Top artists', genre(LONG)]
+] as const) {
+  test(`the ${kind} page with very long names does not scroll sideways at 320 and 390 px`, async ({ page }) => {
+    await signedIn(page);
+    await withDetail(page, bodies);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/${kind}?${new URLSearchParams({ artist: LONG, [kind]: LONG })}`);
+      await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+      await expect(page.getByRole('heading', { name: last })).toBeVisible();
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(sideways).toBe(0);
+      const outside = await page
+        .locator('.page-head :is(h1, p, a), .page-body :is(h2, .name, .meta, .count, section:not(:last-child) li a)')
+        .evaluateAll((all) =>
+          all.filter((el) => el.getBoundingClientRect().right > innerWidth - 18).map((el) => el.textContent));
+      expect(outside).toEqual([]);
+    }
+  });
+}
 
 for (const width of [320, 390, 1440, 1920]) {
   test(`a long name in a narrow row takes two lines at ${width}px`, async ({ page }) => {

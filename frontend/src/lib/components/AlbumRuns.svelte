@@ -24,7 +24,7 @@
 </script>
 
 <section class:glass={card}>
-  {#if card}<h2>{heading}</h2>{:else}<SectionHead title={heading} level={3} />{/if}
+  {#if card}<h2>{heading}</h2>{:else}<SectionHead title={heading} level={single ? 2 : 3} />{/if}
   {#if runs.runs.length === 0}
     <p class="empty">No album played through in this range.</p>
   {:else}
@@ -97,6 +97,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .single .name {
+    white-space: normal;
   }
   .artist {
     color: var(--text-muted);

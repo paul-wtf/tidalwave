@@ -1,23 +1,26 @@
 import { test, expect } from '@playwright/test';
-import { signedIn, withArtist, withInsights } from './fixtures';
+import { album, artist, genre, signedIn, track, withDetail, withInsights } from './fixtures';
 
 test.skip(!process.env.SCREENS, 'set SCREENS to save screenshots');
 
-const PAGES = [
+const PAGES: { name: string; path: string; shows: string; detail?: Record<string, unknown> }[] = [
   { name: 'overview', path: '/', shows: 'Big Jet Plane' },
   { name: 'insights', path: '/insights', shows: 'Nightcall' },
   { name: 'artists', path: '/artists', shows: 'Kavinsky' },
-  { name: 'artist', path: '/artist?artist=Daft+Punk', shows: 'Homework' }
+  { name: 'artist', path: '/artist?artist=Daft+Punk', shows: 'Homework', detail: artist('Daft Punk') },
+  { name: 'album', path: '/album?artist=Daft+Punk&album=Discovery', shows: 'Nightcall', detail: album('Discovery') },
+  { name: 'track', path: '/track?artist=Daft+Punk&track=Aerodynamic', shows: 'Alive 2007', detail: track('Aerodynamic') },
+  { name: 'genre', path: '/genre?genre=electronic', shows: 'Artist 100', detail: genre('electronic') }
 ];
 const SIZES = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 
-for (const { name, path, shows } of PAGES) for (const size of SIZES) for (const theme of ['mocha', 'latte']) {
+for (const { name, path, shows, detail } of PAGES) for (const size of SIZES) for (const theme of ['mocha', 'latte']) {
   test(`${name} at ${size.width}px in ${theme}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signedIn(page, { theme });
     await withInsights(page);
-    if (name === 'artist') await withArtist(page, 'Daft Punk');
+    if (detail) await withDetail(page, detail);
     await page.goto(path);
     await expect(page.getByRole('slider', { name: 'Selected range' })).toBeVisible();
     await expect(page.getByText(shows).first()).toBeVisible();
