@@ -74,8 +74,10 @@
   let loading = $state(false);
   let loadingMore = $state(false);
   let error = $state(false);
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
   $effect(() => {
+    clearTimeout(debounceTimer);
     dateFilter = urlDate;
     queryInput = urlQuery;
     queryFilter = urlQuery;
@@ -120,7 +122,6 @@
     };
   }
 
-  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   function onQueryInput(value: string) {
     queryInput = value;
     clearTimeout(debounceTimer);
@@ -135,13 +136,13 @@
     queryFilter = queryInput;
   }
 
-  // Counts the first pages asked for; a further page belongs to the one it was asked under.
-  let listing = 0;
+  // A further page belongs to the list it was asked under.
+  let dropMore = () => {};
 
   $effect(() => {
     const client = statsApi(token);
     const params = buildParams();
-    listing++;
+    dropMore();
     loading = true;
     error = false;
     hasMore = false;
@@ -161,25 +162,24 @@
     );
   });
 
-  async function loadMore() {
+  function loadMore() {
     const last = items.at(-1);
     if (!last || loadingMore) return;
-    const asked = listing;
+    const client = statsApi(token);
+    const params = buildParams({ before_played_at: last.played_at, before_id: last.id });
     loadingMore = true;
-    try {
-      const client = statsApi(token);
-      const rows = await client.recent(
-        PAGE_SIZE,
-        buildParams({ before_played_at: last.played_at, before_id: last.id })
-      );
-      if (asked !== listing) return;
-      items = [...items, ...rows];
-      hasMore = rows.length === PAGE_SIZE;
-    } catch {
-      if (asked === listing) error = true;
-    } finally {
-      if (asked === listing) loadingMore = false;
-    }
+    dropMore = loadDetail(
+      token != null,
+      () => client.recent(PAGE_SIZE, params),
+      (rows) => {
+        items = [...items, ...rows];
+        hasMore = rows.length === PAGE_SIZE;
+      },
+      (st) => {
+        error = st !== 'ok';
+        loadingMore = false;
+      }
+    );
   }
 
   const sessions = $derived(groupSessions(items));
@@ -259,58 +259,60 @@
 
     {#if loading && items.length === 0}
       <p class="msg">Loading…</p>
-    {:else if sessions.length === 0}
-      <section class="glass empty-box">
-        <p class="empty">No listens match these filters.</p>
-      </section>
     {:else}
-      {#each sessions as session (session.id)}
-        {@const isTarget = matchesSession(session, targetSession)}
-        <section
-          class="glass session"
-          class:target={isTarget}
-          data-session-target={isTarget ? 'true' : undefined}
-        >
-          <header class="session-head">
-            <h2>
-              {formatLongDate(session.start, tz)}
-              <span class="span">
-                {formatTime(session.start, tz)}{#if session.start !== session.end}{' – '}{formatTime(session.end, tz)}{/if}
-              </span>
-            </h2>
-            <p class="meta">
-              {formatCount(session.items.length)} {session.items.length === 1 ? 'listen' : 'listens'}{#if session.seconds > 0}{' · '}{formatDuration(session.seconds)}{/if}
-            </p>
-          </header>
-          <ul>
-            {#each session.items as item (`${item.id ?? ''}:${item.played_at}:${item.track}`)}
-              <li>
-                <span class="cover"><Cover src={item.image_url} alt="" size={40} /></span>
-                <a class="track" href={trackHref(base, item.artist, item.track)}>{item.track}</a>
-                <span class="sub">
-                  <a class="artist" href={artistHref(base, item.artist)}>{item.artist}</a>
-                  {#if item.album}
-                    <span class="sep" aria-hidden="true">·</span>
-                    <a class="album" href={albumHref(base, item.artist, item.album)}>{item.album}</a>
-                  {/if}
-                  {#if item.source && SOURCE_LABELS[item.source]}
-                    <span class="source">{SOURCE_LABELS[item.source]}</span>
-                  {/if}
+      <div class="list reloads" class:loading aria-busy={loading}>
+        {#each sessions as session (session.id)}
+          {@const isTarget = matchesSession(session, targetSession)}
+          <section
+            class="glass session"
+            class:target={isTarget}
+            data-session-target={isTarget ? 'true' : undefined}
+          >
+            <header class="session-head">
+              <h2>
+                {formatLongDate(session.start, tz)}
+                <span class="span">
+                  {formatTime(session.start, tz)}{#if session.start !== session.end}{' – '}{formatTime(session.end, tz)}{/if}
                 </span>
-                <time>{formatTime(item.played_at, tz)}</time>
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/each}
+              </h2>
+              <p class="meta">
+                {formatCount(session.items.length)} {session.items.length === 1 ? 'listen' : 'listens'}{#if session.seconds > 0}{' · '}{formatDuration(session.seconds)}{/if}
+              </p>
+            </header>
+            <ul>
+              {#each session.items as item (`${item.id ?? ''}:${item.played_at}:${item.track}`)}
+                <li>
+                  <span class="cover"><Cover src={item.image_url} alt="" size={40} /></span>
+                  <a class="track" href={trackHref(base, item.artist, item.track)}>{item.track}</a>
+                  <span class="sub">
+                    <a class="artist" href={artistHref(base, item.artist)}>{item.artist}</a>
+                    {#if item.album}
+                      <span class="sep" aria-hidden="true">·</span>
+                      <a class="album" href={albumHref(base, item.artist, item.album)}>{item.album}</a>
+                    {/if}
+                    {#if item.source && SOURCE_LABELS[item.source]}
+                      <span class="source">{SOURCE_LABELS[item.source]}</span>
+                    {/if}
+                  </span>
+                  <time>{formatTime(item.played_at, tz)}</time>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {:else}
+          <section class="glass empty-box">
+            <p class="empty">No listens match these filters.</p>
+          </section>
+        {/each}
 
-      {#if hasMore}
-        <div class="pager">
-          <button type="button" class="load-more" disabled={loadingMore} onclick={loadMore}>
-            {loadingMore ? 'Loading…' : 'Load more'}
-          </button>
-        </div>
-      {/if}
+        {#if hasMore}
+          <div class="pager">
+            <button type="button" class="load-more" disabled={loadingMore} onclick={loadMore}>
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </button>
+          </div>
+        {/if}
+      </div>
     {/if}
   </div>
 {/if}
@@ -374,6 +376,11 @@
   select:focus-visible {
     outline: none;
     box-shadow: 0 0 0 2px var(--accent-text);
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
   }
   .session {
     padding: 1.25rem 1.5rem;

@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { SvelteURL } from 'svelte/reactivity';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
@@ -188,6 +189,53 @@ describe('HistoryPage', () => {
     toOctober();
     await settle();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('marks the old list as busy until the new range has answered', async () => {
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-09-30' });
+    const { release } = stubDeferredFetch(
+      (u) => page50(isSeptember(u) ? 'September Song' : 'October Song'),
+      (u) => !isSeptember(u)
+    );
+    render(HistoryPage);
+    const list = (await screen.findByText('September Song')).closest('.reloads');
+    expect(list).toHaveAttribute('aria-busy', 'false');
+    expect(list).not.toHaveClass('loading');
+    toOctober();
+    await waitFor(() => expect(list).toHaveAttribute('aria-busy', 'true'));
+    expect(list).toHaveClass('loading');
+    release();
+    await screen.findByText('October Song');
+    expect(list).toHaveAttribute('aria-busy', 'false');
+    expect(list).not.toHaveClass('loading');
+  });
+
+  it('checks the sign-in when a further page is refused', async () => {
+    const seen = stubFetch((_, url) => {
+      if (url.includes('before_id') || url === '/auth/me') return new Response(null, { status: 401 });
+      return Response.json(page50('Newest Song'));
+    });
+    render(HistoryPage);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(get(auth).user).toBeNull());
+    expect(seen).toContain('GET /auth/me');
+    expect(screen.queryByText(/^Could not load your listening history/)).toBeNull();
+  });
+
+  it('drops a search still being typed when the address changes', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    pageState.url = new SvelteURL('http://localhost/history');
+    const seen = stubFetch(() => Response.json([row(1, '2026-10-05T10:00:00Z')]));
+    render(HistoryPage);
+    await screen.findByText('Track 1');
+    const search = screen.getByLabelText<HTMLInputElement>('Filter listens');
+    await userEvent.type(search, 'air');
+    pageState.url.href = 'http://localhost/history?artist=Daft+Punk';
+    await waitFor(() => expect(search.value).toBe(''));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(seen).toEqual([
+      'GET /stats/recent?limit=50', 'GET /stats/recent?limit=50&artist=Daft+Punk'
+    ]);
   });
 
   it('ignores a late answer for the filtered list after clearing', async () => {
