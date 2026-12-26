@@ -206,8 +206,9 @@ readout. The track has two rows:
 
 - **History row**, 18 px: the whole history as a faint area, with a year label
   at each January 1 and at the start. A bracket marks the view. A faint funnel
-  connects the bracket to the full width of the strip below. Bracket and
-  funnel are hidden when the view is the whole history.
+  connects the bracket to the full width of the strip below. When the view is
+  the whole history, the row and the funnel are hidden, because they would
+  repeat the strip. Their space stays empty, so the strip does not move.
 - **Strip**, 56 px: the view as an area chart with date labels underneath, and
   the window that marks the selection. Labels: the 1st and 15th for views up
   to 120 days, months up to 400 days, quarters up to 1200 days, years beyond.

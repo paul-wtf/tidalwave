@@ -275,11 +275,11 @@
             <h2>
               {formatLongDate(session.start, tz)}
               <span class="span">
-                {formatTime(session.start, tz)}{#if session.start !== session.end} – {formatTime(session.end, tz)}{/if}
+                {formatTime(session.start, tz)}{#if session.start !== session.end}{' – '}{formatTime(session.end, tz)}{/if}
               </span>
             </h2>
             <p class="meta">
-              {formatCount(session.items.length)} {session.items.length === 1 ? 'listen' : 'listens'}{#if session.seconds > 0} · {formatDuration(session.seconds)}{/if}
+              {formatCount(session.items.length)} {session.items.length === 1 ? 'listen' : 'listens'}{#if session.seconds > 0}{' · '}{formatDuration(session.seconds)}{/if}
             </p>
           </header>
           <ul>

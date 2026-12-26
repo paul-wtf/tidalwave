@@ -71,11 +71,14 @@
   const viewArea = $derived(areaPath(counts, viewStep, max, AREA_H));
   const drawn = $derived(bounds && shown ? overlap(shown, bounds) : null);
   const box = $derived(drawn && view ? windowBox(drawn, width, view) : null);
-  const marks = $derived(bounds ? spacedLabels(yearMarks(bounds), width, bounds, YEAR_PAD) : []);
+  /** Null when the strip shows the whole history, which the row above would only repeat. */
   const bracket = $derived(
     viewDays < counts.length
       ? { left: (viewStart / counts.length) * 100, width: (viewDays / counts.length) * 100 }
       : null
+  );
+  const marks = $derived(
+    bounds && bracket ? spacedLabels(yearMarks(bounds), width, bounds, YEAR_PAD) : []
   );
 
   const given = $derived(
@@ -226,29 +229,27 @@
 
   {#if !folded}
     <div class="track" class:grabbing={drag} bind:this={track} bind:clientWidth={width}>
-      <div
-        class="history"
-        aria-hidden="true"
-        onpointerdown={(e) => grab(e, 'history')}
-        {onpointermove}
-        {onpointerup}
-        {onpointercancel}
-      >
-        <svg viewBox="0 0 {counts.length} {HISTORY_H}" preserveAspectRatio="none">
-          <path d={historyArea} />
-        </svg>
-        {#each marks as mark (mark.day)}
-          <span class:before={mark.before} style:left="{mark.x}px">{mark.text}</span>
-        {/each}
-        {#if bracket}
+      {#if bracket}
+        <div
+          class="history"
+          aria-hidden="true"
+          onpointerdown={(e) => grab(e, 'history')}
+          {onpointermove}
+          {onpointerup}
+          {onpointercancel}
+        >
+          <svg viewBox="0 0 {counts.length} {HISTORY_H}" preserveAspectRatio="none">
+            <path d={historyArea} />
+          </svg>
+          {#each marks as mark (mark.day)}
+            <span class:before={mark.before} style:left="{mark.x}px">{mark.text}</span>
+          {/each}
           <i class="bracket" style:left="{bracket.left}%" style:width="{bracket.width}%"></i>
-        {/if}
-      </div>
-      <svg class="funnel" viewBox="0 0 100 7" preserveAspectRatio="none" aria-hidden="true">
-        {#if bracket}
+        </div>
+        <svg class="funnel" viewBox="0 0 100 7" preserveAspectRatio="none" aria-hidden="true">
           <polygon points="{bracket.left},0 {bracket.left + bracket.width},0 100,7 0,7" />
-        {/if}
-      </svg>
+        </svg>
+      {/if}
       <div
         class="strip"
         role="presentation"
@@ -358,8 +359,13 @@
     color: var(--text);
   }
 
+  /* As high as with the history row, so that the strip stays in place without it. */
   .track {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
     min-width: 0;
+    height: 81px;
   }
   .history,
   .strip {

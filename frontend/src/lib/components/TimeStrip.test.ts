@@ -415,7 +415,17 @@ describe('TimeStrip states', () => {
     setup({ history: { state: 'ready', span, counts: new Array(359).fill(1) } });
     const labels = [...document.querySelectorAll('.history span, .labels span')].map((l) => l.textContent);
     expect(labels.filter((text) => text === '2026')).toHaveLength(1);
-    expect(labels).toContain('Jan');
+  });
+
+  it('draws the history once when the strip shows all of it', async () => {
+    const curves = () => document.querySelectorAll('.track path');
+    const { rerender } = setup();
+    expect(curves()).toHaveLength(2);
+    await rerender({ span: HISTORY.span });
+    expect(curves()).toHaveLength(1);
+    expect(document.querySelector('.history')).toBeNull();
+    await rerender({ span: MONTH });
+    expect(curves()).toHaveLength(2);
   });
 
   it('draws a history with more days than a call takes arguments', () => {
