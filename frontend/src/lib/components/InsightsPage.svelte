@@ -291,8 +291,12 @@
     line-height: 1.4;
     text-decoration: none;
   }
-  .memory:hover {
+  .memory:is(:hover, :focus-visible) {
     background: var(--surface0);
+  }
+  /* The quieter text colours do not reach 4.5:1 on this background. */
+  .memory:is(:hover, :focus-visible) > * {
+    color: var(--text);
   }
   .memory > * {
     overflow: hidden;

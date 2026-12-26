@@ -32,11 +32,6 @@ describe('OnThisDay', () => {
       'href', '/s/tok/artist?artist=Daft+Punk');
   });
 
-  it('shows the empty state', () => {
-    render(OnThisDay, { years: [] });
-    expect(screen.getByText('Nothing on this day in earlier years.')).toBeInTheDocument();
-  });
-
   it('renders tracks whose artist and title concatenate to the same text', () => {
     render(OnThisDay, { years: [{ year: 2025, listens: 2, top_tracks: [
       { track: 'ab', artist: 'c', count: 1 }, { track: 'a', artist: 'bc', count: 1 }

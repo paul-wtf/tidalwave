@@ -175,6 +175,27 @@ for (const theme of ['mocha', 'latte']) {
   });
 }
 
+for (const theme of ['mocha', 'latte']) {
+  test(`on this day in the head stays readable under pointer and focus in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await withInsights(page);
+    await page.goto('/insights');
+    const link = page.getByRole('link', { name: /on this day/ });
+    const rest = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const readable = async () => {
+      await expect(link).not.toHaveCSS('background-color', rest);
+      for (const text of await link.locator('> *').all()) expect(await contrast(text)).toBeGreaterThan(4.5);
+    };
+    await link.hover();
+    await readable();
+    await page.mouse.move(0, 0);
+    await expect(link).toHaveCSS('background-color', rest);
+    await page.keyboard.press('Tab');
+    await link.focus();
+    await readable();
+  });
+}
+
 test('played-through albums have readable names at 320 px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await signedIn(page);

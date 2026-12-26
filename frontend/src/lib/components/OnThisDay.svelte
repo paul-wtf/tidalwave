@@ -9,32 +9,28 @@
 
 <section id="on-this-day" tabindex="-1">
   <SectionHead title="On this day" level={3} />
-  {#if years.length === 0}
-    <p class="empty">Nothing on this day in earlier years.</p>
-  {:else}
-    <ul>
-      {#each years as y (y.year)}
-        <li>
-          <div class="head">
-            {#if y.date}
-              <a class="year" href={historyHref(base, { date: y.date })}>{y.year}</a>
-            {:else}
-              <span class="year">{y.year}</span>
-            {/if}
-            <span class="count">{formatCount(y.listens)} {y.listens === 1 ? 'listen' : 'listens'}</span>
-          </div>
-          <ol>
-            {#each y.top_tracks as t (`${t.artist}\u0000${t.track}`)}
-              <li>
-                <a href={trackHref(base, t.artist, t.track)}>{t.track}</a>
-                <a class="artist" href={artistHref(base, t.artist)}>{t.artist}</a>
-              </li>
-            {/each}
-          </ol>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+  <ul>
+    {#each years as y (y.year)}
+      <li>
+        <div class="head">
+          {#if y.date}
+            <a class="year" href={historyHref(base, { date: y.date })}>{y.year}</a>
+          {:else}
+            <span class="year">{y.year}</span>
+          {/if}
+          <span class="count">{formatCount(y.listens)} {y.listens === 1 ? 'listen' : 'listens'}</span>
+        </div>
+        <ol>
+          {#each y.top_tracks as t (`${t.artist}\u0000${t.track}`)}
+            <li>
+              <a href={trackHref(base, t.artist, t.track)}>{t.track}</a>
+              <a class="artist" href={artistHref(base, t.artist)}>{t.artist}</a>
+            </li>
+          {/each}
+        </ol>
+      </li>
+    {/each}
+  </ul>
 </section>
 
 <style>
@@ -84,9 +80,5 @@
   .artist {
     color: var(--text-muted);
     font-size: 0.85rem;
-  }
-  .empty {
-    color: var(--text-dim);
-    margin: 0;
   }
 </style>

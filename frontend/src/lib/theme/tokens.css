@@ -318,7 +318,7 @@ h1, h2, h3 {
   }
 }
 
-/* Dashboard layout — every page except Overview.
+/* Dashboard layout, for every page without a layout of its own (Overview, Insights, Year).
    A vertical stack of full-width blocks; the .row blocks lay their cards out
    horizontally so the charts sit side by side instead of stacking into one
    long scroll. */
