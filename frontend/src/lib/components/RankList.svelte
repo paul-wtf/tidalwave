@@ -30,6 +30,8 @@
   const NARROW = 500;
   let width = $state(0);
   const narrow = $derived(width > 0 && width <= NARROW);
+  /** Wider than any column of Overview, whose bars stay small. */
+  const WIDE = 700;
 
   const hoverable = window.matchMedia?.('(hover: hover)').matches;
   let hovered = $state<number | null>(null);
@@ -45,7 +47,7 @@
   {#if items.length === 0}
     <p class="empty">No data yet.</p>
   {:else}
-    <ol class:narrow={platforms && narrow}>
+    <ol class:narrow={platforms && narrow} class:wide={width > WIDE}>
       {#each expanded ? items : items.slice(0, limit) as item, i}
         {@const always = narrow || !hoverable || !item.href}
         {@const linked = platforms && item.query && (always || hovered === i || focused === i)}
@@ -91,6 +93,9 @@
     list-style: none;
     margin: 0;
     padding: 0;
+  }
+  .wide {
+    grid-template-columns: 2ch auto minmax(0, 1fr) 30% auto;
   }
   li {
     display: grid;

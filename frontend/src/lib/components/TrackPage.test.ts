@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { refreshNow } from '#lib/stores/now.ts';
 import { range } from '#lib/stores/range.ts';
+import { sharedScope } from '#lib/stores/sharedRange.ts';
 import { block, DAYS, detailPageKit, heading, HOURS } from '#lib/test/detailPage.ts';
 
 vi.mock('$app/state', () => import('#lib/test/pageState.ts'));
@@ -98,6 +100,24 @@ describe('TrackPage', () => {
     unmount();
     const { one: alone } = await show({ ...none, albums: TWO_ALBUMS.slice(0, 1) }, { recent: [] });
     expect(alone('.page-body')).toBeNull();
+  });
+
+  it('names the albums without counts when these cover more than the plays in the range', async () => {
+    const { unmount } = await show({ listens: 3 });
+    expect(block('Appears on').getAllByRole('listitem').map((row) => row.textContent!.trim()))
+      .toEqual(['Discovery', 'Alive 2007']);
+    unmount();
+    await show({ listens: 1240 });
+    expect(block('Appears on').getByText('1,200')).toBeInTheDocument();
+  });
+
+  it("leaves out the year that it is in the owner's timezone", async () => {
+    vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+    refreshNow();
+    sharedScope.set({ span: { from: '2026-01-01', to: '2027-01-01' }, tz: 'Pacific/Auckland' });
+    await show({}, { recent: [play('2027-01-01T00:30:00+13:00'), play('2026-12-31T23:30:00+13:00')] }, 'tok');
+    expect(block('Recent').getByRole('link', { name: /, 1 Jan, 00:30$/ })).toBeInTheDocument();
+    expect(block('Recent').getByRole('link', { name: /, 31 Dec 2026, 23:30$/ })).toBeInTheDocument();
   });
 
   it("shows the owner's local dates in a share", async () => {

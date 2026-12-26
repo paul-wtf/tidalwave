@@ -74,7 +74,6 @@ export function detailPageKit({ Page, kind, name, bodies }: {
     return loaded;
   }
 
-  /** What every detail page does alike. */
   function describeCommon() {
     describe('like every detail page', () => {
       it('has no bucket switch and no stat cards', async () => {
@@ -221,6 +220,20 @@ export function detailPageKit({ Page, kind, name, bodies }: {
         await act(change);
         await settle();
         expect(calls).toHaveLength(requests);
+      });
+
+      it.each([
+        ['loads all time once more, by day, when a short history arrives', '2026-12-01', ['month', 'day']],
+        ['does not load all time again when a long history arrives', '2019-01-01', ['month']]
+      ])('%s', async (_, from, buckets) => {
+        range.set({ kind: 'rolling', key: 'all' });
+        const { calls } = await show();
+        await act(() => loadHistoryOf(from));
+        await settle();
+        const asked = calls.filter((c) => c.startsWith('/stats/metrics-over-time?'))
+          .map((c) => new URL(c, 'http://localhost').searchParams.get('bucket'));
+        expect(asked).toEqual(buckets);
+        expect(calls).toHaveLength(requests * buckets.length);
       });
     });
   }

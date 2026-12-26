@@ -61,14 +61,11 @@ export function detailPage<K extends Key, T extends Answer>(
   });
 
   return {
-    /** Prefix of the links on the page. */
     get base() { return token() ? `/s/${token()}` : ''; },
     get tz() { return view.tz; },
     get today() { return view.today; },
     get loaded() { return loaded; },
-    /** Stands in place of the page when there is nothing to show. */
     get message() { return message; },
-    /** What `DetailHead` needs to know about range and ridge. */
     get head() { return head; }
   };
 }

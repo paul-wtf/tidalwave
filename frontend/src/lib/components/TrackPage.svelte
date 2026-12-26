@@ -30,6 +30,8 @@
 {:else if loaded}
   {@const { detail, recent } = loaded}
   {@const { artist, track, album, albums = [], listens, seconds, hours, weekdays } = detail}
+  <!-- The API counts all time when no play in the range names an album. -->
+  {@const inRange = albums.reduce((sum, a) => sum + a.listens, 0) <= listens}
 
   {#snippet facts()}
     <a href={artistHref(base, artist)}>{artist}</a>{#if album}{' · '}<a href={albumHref(base, artist, album)}>{album}</a>{/if}{#if detail.duration_sec}{` · ${lengthText(detail.duration_sec)}`}{/if}{#if detail.loved}{' · '}<span class="loved">Loved</span>{/if}
@@ -58,8 +60,7 @@
             {#each albums as a (a.album)}
               <li>
                 <a href={albumHref(base, artist, a.album)}>{a.album}</a>
-                <!-- Without plays in the range the API counts those of all time. -->
-                {#if listens > 0}<span class="count">{formatCount(a.listens)}</span>{/if}
+                {#if inRange}<span class="count">{formatCount(a.listens)}</span>{/if}
               </li>
             {/each}
           </ul>
@@ -75,7 +76,7 @@
 
 <style>
   .loved {
-    color: var(--pink, #f5c2e7);
+    color: var(--accent-text);
     font-weight: 600;
   }
   ul {

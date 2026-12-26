@@ -55,7 +55,8 @@
   }
   ul {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    /* twelve in a row with their 11 gaps, or fewer of at least 72 px */
+    grid-template-columns: repeat(auto-fill, minmax(max(72px, (100% - 88px) / 12), 1fr));
     gap: 8px;
     list-style: none;
     margin: 0;

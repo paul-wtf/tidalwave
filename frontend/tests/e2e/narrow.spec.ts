@@ -190,12 +190,83 @@ for (const width of [320, 1280]) {
       return {
         cut: date.scrollWidth > date.clientWidth,
         beside: left.right < right.left && right.top < left.bottom && left.top < right.bottom,
-        end: Math.round(row.right - right.right)
+        atTheEnd: Math.abs(row.right - parseFloat(getComputedStyle(li).paddingRight) - right.right) < 1
       };
     }));
-    for (const row of rows) expect(row).toEqual({ cut: false, beside: true, end: 9 });
+    for (const row of rows) expect(row).toEqual({ cut: false, beside: true, atTheEnd: true });
   });
 }
+
+for (const theme of ['mocha', 'latte']) {
+  test(`"Loved" is readable on the plain and the tinted head in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    const bodies = track('Aerodynamic');
+    const seen = new Set<string>();
+    for (const fill of [null, 'gold', 'teal', 'crimson', 'blue']) {
+      const image = fill && `data:image/svg+xml,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="${fill}"/></svg>`
+      )}`;
+      await withDetail(page, { track: { ...(bodies.track as object), image_url: image }, recent: bodies.recent });
+      await page.goto('/track?artist=Daft+Punk&track=Aerodynamic');
+      const loved = page.getByText('Loved', { exact: true });
+      await expect(loved).toBeVisible();
+      if (fill) await expect(page.locator('.page-head')).toHaveAttribute('style', /--accent:/);
+      for (const end of ['--hero-top', '--hero-bottom'] as const) {
+        expect(await contrast(loved, end), `${fill} on ${end}`).toBeGreaterThan(4.5);
+      }
+      seen.add(await loved.evaluate((el) => getComputedStyle(el).color));
+    }
+    expect(seen.size).toBe(5);
+  });
+}
+
+test('the bars of a rank list grow with a wide column and stay small on Overview', async ({ page }) => {
+  await signedIn(page);
+  await withDetail(page, { ...album('Discovery'), ...genre('electronic') });
+  const bars = async (path: string, width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(path);
+    await expect(page.locator('ol .bar').first()).toBeVisible();
+    return page.locator('ol .bar').evaluateAll((all) => all.map((bar) => {
+      const list = bar.closest('ol')!.getBoundingClientRect().width;
+      return { list, bar: bar.getBoundingClientRect().width };
+    }));
+  };
+  for (const path of ['/genre?genre=electronic', '/album?artist=Daft+Punk&album=Discovery']) {
+    for (const width of [1240, 1920]) {
+      for (const { list, bar } of await bars(path, width)) expect(bar / list).toBeCloseTo(0.3, 2);
+    }
+    for (const { bar } of await bars(path, 900)) expect(bar).toBe(64);
+  }
+  for (const width of [900, 1240, 1300, 1440, 1920]) {
+    for (const { bar } of await bars('/', width)) expect(bar).toBeLessThanOrEqual(64);
+  }
+});
+
+test('the tiles of Recent keep 72 px, and twelve stand in a row where they fit', async ({ page }) => {
+  await signedIn(page);
+  await withDetail(page, track('Aerodynamic'));
+  for (const path of ['/', '/track?artist=Daft+Punk&track=Aerodynamic']) {
+    await page.goto(path);
+    const strip = page.locator('section', { has: page.getByRole('heading', { name: 'Recent' }) }).last();
+    await expect(strip.locator('li').first()).toBeVisible();
+    for (let width = 900; width <= 1920; width += 17) {
+      await page.setViewportSize({ width, height: 900 });
+      const { room, tiles } = await strip.locator('ul').evaluate((ul) => ({
+        room: ul.getBoundingClientRect().width,
+        tiles: [...ul.children].map((li) => li.getBoundingClientRect()).map(({ top, width }) => ({ top, width }))
+      }));
+      const inRow = tiles.filter(({ top }) => top === tiles[0].top).length;
+      expect(tiles[0].width, `${width}px`).toBeGreaterThanOrEqual(72);
+      const twelfth = (room - 11 * 8) / 12;
+      if (twelfth < 72) expect(inRow, `${width}px`).toBe(Math.floor((room + 8) / 80));
+      else {
+        expect(inRow, `${width}px`).toBe(12);
+        expect(tiles[0].width, `${width}px`).toBeCloseTo(twelfth, 1);
+      }
+    }
+  }
+});
 
 for (const theme of ['mocha', 'latte']) {
   test(`on this day in the head stays readable under pointer and focus in ${theme}`, async ({ page }) => {

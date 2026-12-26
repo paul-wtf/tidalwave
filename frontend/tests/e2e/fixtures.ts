@@ -217,8 +217,8 @@ export async function shared(page: Page, token: string, over: Record<string, unk
   });
 }
 
-/** The contrast of a text on the nearest background behind it, which has to be opaque. */
-export const contrast = (text: Locator) => text.evaluate((el) => {
+/** The contrast of a text on a colour token, or else on the nearest background, which has to be opaque. */
+export const contrast = (text: Locator, token?: `--${string}`) => text.evaluate((el, token) => {
   const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const luminance = (color: string) => {
     paint.clearRect(0, 0, 1, 1);
@@ -231,11 +231,14 @@ export const contrast = (text: Locator) => text.evaluate((el) => {
   };
   let behind: Element | null = el;
   while (behind && /, 0\)$/.test(getComputedStyle(behind).backgroundColor)) behind = behind.parentElement;
-  const pair = [getComputedStyle(el).color, getComputedStyle(behind!).backgroundColor].map(luminance);
+  const { color } = getComputedStyle(el);
+  const background = token
+    ? getComputedStyle(el).getPropertyValue(token) : getComputedStyle(behind!).backgroundColor;
+  const pair = [color, background].map(luminance);
   if (pair.includes(null)) throw new Error('not opaque');
   const [dark, light] = (pair as number[]).sort((a, b) => a - b);
   return (light + 0.05) / (dark + 0.05);
-});
+}, token);
 
 export const artist = (name: string): Record<string, unknown> => ({
   artist: {
