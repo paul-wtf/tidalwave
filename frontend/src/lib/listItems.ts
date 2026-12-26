@@ -32,6 +32,10 @@ export const trackItems = (rows: TrackCount[], base: string, sort: SortBy = 'lis
     image: r.image_url
   }));
 
+/** For a page that already names the artist. */
+export const trackTitleItems = (rows: TrackCount[], base: string): ListItem[] =>
+  trackItems(rows, base).map((item, i) => ({ ...item, label: rows[i].track }));
+
 export const albumItems = (rows: AlbumCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({
     label: `${r.album ?? 'Unknown album'} — ${r.artist}`,
