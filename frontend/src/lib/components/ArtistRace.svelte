@@ -9,6 +9,7 @@
   import { rangeQuery } from '#lib/stores/range.ts';
   import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import Cover from './Cover.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   let { token, sort = 'listens' }: { token?: string; sort?: SortBy } = $props();
 
@@ -17,6 +18,7 @@
   const still = prefersReducedMotion();
 
   let race = $state<ArtistRace | null>(null);
+  let shownSort = $state<SortBy>('listens');
   let error = $state(false);
   let frame = $state(0);
   let playing = $state(false);
@@ -54,6 +56,7 @@
       () => client.artistRace(bucket, raceParams),
       (r) => {
         race = r;
+        shownSort = s;
         frame = Math.max(0, r.periods.length - 1);
       },
       (st) => (error = st !== 'ok')
@@ -63,18 +66,17 @@
   onDestroy(pause);
 </script>
 
-<section class="glass">
-  <div class="head">
-    <h2>Race</h2>
+<section>
+  <SectionHead title="Race">
     {#if date}<span class="date">{date}</span>{/if}
-  </div>
+  </SectionHead>
   {#if error}
     <p class="empty">Could not load the race. Please try again.</p>
   {:else if race && table}
     {#if race.periods.length === 0}
       <p class="empty">No data yet.</p>
     {:else}
-      <ol style="--places: {places}">
+      <ol class:durations={shownSort === 'time'} style="--places: {places}">
         {#each race.artists as a, i (a.artist)}
           {@const s = table.rows[i]}
           <li
@@ -88,7 +90,7 @@
               <a class="name" href={artistHref(base, a.artist)} tabindex={s.shown ? 0 : -1}>{a.artist}</a>
             </span>
             <span class="track"><span class="fill" style="width: {(s.total / table.max) * 100}%"></span></span>
-            <span class="count">{sort === 'time' ? formatDuration(s.total) : formatCount(s.total)}</span>
+            <span class="count">{shownSort === 'time' ? formatDuration(s.total) : formatCount(s.total)}</span>
           </li>
         {/each}
       </ol>
@@ -119,25 +121,9 @@
 </section>
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
-  .head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin: 0 0 1rem;
-  }
-  h2 {
-    font-size: 1.35rem;
-    color: var(--text);
-    margin: 0;
-  }
   .date {
-    font-family: var(--font-display);
     font-weight: 700;
-    font-size: 1.35rem;
+    font-size: 19px;
     color: var(--accent-text);
     font-variant-numeric: tabular-nums;
   }
@@ -150,12 +136,16 @@
     height: calc(var(--places) * var(--row));
     overflow: hidden;
   }
+  /* As wide as "100d 23h". */
+  .durations {
+    --count: 4.2rem;
+  }
   li {
     position: absolute;
     inset: 0 0 auto 0;
     height: var(--row);
     display: grid;
-    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) 3.5rem;
+    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) var(--count, 3.5rem);
     align-items: center;
     column-gap: 0.9rem;
     transform: translateY(calc(var(--place) * var(--row)));
@@ -236,7 +226,7 @@
   }
   @media (max-width: 640px) {
     li {
-      grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) 3rem;
+      grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) var(--count, 3rem);
       column-gap: 0.6rem;
     }
   }

@@ -341,6 +341,52 @@ h1, h2, h3 {
   text-align: center;
 }
 
+/* The tools of a PageHead: groups of choices, each a button or a radio with a span, and single buttons. */
+.segments {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--base) 80%, transparent);
+}
+.segments :is(button, span) {
+  display: block;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.segments :is(button:hover, label:hover span) {
+  color: var(--text);
+}
+.segments :is(button[aria-pressed='true'], input:checked + span) {
+  background: var(--surface0);
+  color: var(--text);
+}
+.chip {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--base) 80%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chip:hover:not(:disabled) {
+  background: var(--surface0);
+}
+.chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* Dashboard layout, for every page without a layout of its own (Overview, Insights, Year).
    A vertical stack of full-width blocks; the .row blocks lay their cards out
    horizontally so the charts sit side by side instead of stacking into one

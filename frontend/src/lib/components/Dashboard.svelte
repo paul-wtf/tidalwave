@@ -278,20 +278,6 @@
 {/if}
 
 <style>
-  .chip {
-    height: 30px;
-    padding: 0 11px;
-    border: 0;
-    border-radius: var(--r-xs);
-    background: color-mix(in srgb, var(--base) 80%, transparent);
-    color: var(--text);
-    font: inherit;
-    font-size: 12.5px;
-    cursor: pointer;
-  }
-  .chip:hover {
-    background: var(--surface0);
-  }
   .note {
     margin: 8px 0 0;
     color: var(--text-dim);

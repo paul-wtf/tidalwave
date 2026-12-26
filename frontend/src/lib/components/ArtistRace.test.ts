@@ -1,6 +1,7 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/svelte';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockApi } from '#lib/test/mockApi.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { range } from '#lib/stores/range.ts';
 import { sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import ArtistRace from './ArtistRace.svelte';
@@ -140,6 +141,28 @@ describe('ArtistRace', () => {
     await waitFor(() => expect(screen.getByText('Late')).toBeInTheDocument());
     expect(calls).toEqual(['/shared/tok/artist-race?bucket=month']);
     expect(screen.getByRole('link', { name: 'Late' })).toHaveAttribute('href', '/s/tok/artist?artist=Late');
+  });
+
+  it('has a section head with the date and no card', async () => {
+    mockApi({ '/stats/artist-race': race });
+    const { container } = render(ArtistRace);
+    const head = (await screen.findByText('4 Nov 2026')).parentElement!;
+    expect(head).toContainElement(screen.getByRole('heading', { level: 2, name: 'Race' }));
+    expect(container.querySelector('.glass')).toBeNull();
+  });
+
+  it('keeps the old totals in their unit until those of the new sort arrive', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('sort')
+        ? { ...race, artists: [{ artist: 'Late', image_url: null, totals: [60, 60, 5400] }] } : race),
+      (u) => u.searchParams.has('sort')
+    );
+    const { rerender } = render(ArtistRace, { sort: 'listens' });
+    await screen.findByText('Late');
+    await rerender({ sort: 'time' });
+    expect(row('Late').querySelector('.count')).toHaveTextContent(/^7$/);
+    release();
+    await waitFor(() => expect(row('Late').querySelector('.count')).toHaveTextContent('1h 30m'));
   });
 
   it('has an empty and an error state', async () => {

@@ -156,12 +156,23 @@ const TOP = [
   ['Zero 7', 'Simple Things', 'Destiny']
 ];
 
+const plays = (count: number) => ({ count, seconds: count * 230 });
+
 export const overview: Record<string, unknown> = {
   summary: { ...totals, previous: { ...totals, total_listens: 1200, total_seconds: 300_000 } },
   'metrics-over-time': metricsOverTime,
-  'top-artists': limited(TOP.map(([artist], i) => ({ artist, count: 200 - i * 15, image_url: null }))),
-  'top-tracks': limited(TOP.map(([artist, , track], i) => ({ track, artist, count: 60 - i * 4, image_url: null }))),
-  'top-albums': limited(TOP.map(([artist, album], i) => ({ album, artist, count: 90 - i * 7, image_url: null }))),
+  'top-artists': limited(TOP.map(([artist], i) => ({ artist, ...plays(200 - i * 15), image_url: null }))),
+  'top-tracks': limited(TOP.map(([artist, , track], i) => ({ track, artist, ...plays(60 - i * 4), image_url: null }))),
+  'top-albums': limited(TOP.map(([artist, album], i) => ({ album, artist, ...plays(90 - i * 7), image_url: null }))),
+  'artist-race': (query: URLSearchParams) => ({
+    bucket: 'month',
+    periods: ['2026-10-01T00:00:00', '2026-11-01T00:00:00', '2026-12-01T00:00:00'],
+    artists: TOP.map(([artist], i) => {
+      const { count, seconds } = plays(200 - i * 15);
+      const total = query.get('sort') === 'time' ? seconds : count;
+      return { artist, image_url: null, totals: [i * 3, Math.round(total / 2), total] };
+    })
+  }),
   clock,
   weekday: [120, 131, 128, 140, 190, 301, 274],
   recent: limited(Array.from({ length: 12 }, (_, i) => ({

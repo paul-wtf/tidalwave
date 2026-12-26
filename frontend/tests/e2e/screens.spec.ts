@@ -7,6 +7,8 @@ const PAGES: { name: string; path: string; shows: string; detail?: Record<string
   { name: 'overview', path: '/', shows: 'Big Jet Plane' },
   { name: 'insights', path: '/insights', shows: 'Nightcall' },
   { name: 'artists', path: '/artists', shows: 'Kavinsky' },
+  { name: 'tracks', path: '/tracks', shows: 'Nightcall' },
+  { name: 'albums', path: '/albums', shows: 'OutRun' },
   { name: 'artist', path: '/artist?artist=Daft+Punk', shows: 'Homework', detail: artist('Daft Punk') },
   { name: 'album', path: '/album?artist=Daft+Punk&album=Discovery', shows: 'Nightcall', detail: album('Discovery') },
   { name: 'track', path: '/track?artist=Daft+Punk&track=Aerodynamic', shows: 'Alive 2007', detail: track('Aerodynamic') },

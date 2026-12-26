@@ -382,6 +382,92 @@ for (const [kind, last, bodies] of [
   });
 }
 
+for (const kind of ['artists', 'tracks', 'albums']) for (const width of [320, 390]) {
+  test(`the ${kind} list fits, with tools in reach, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const top = { artist: LONG, track: LONG, album: LONG, count: 12, seconds: 5400, image_url: null };
+    await withDetail(page, { [`top-${kind}`]: [top] });
+    await page.goto(`/${kind}`);
+    const fits = async () => {
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(sideways).toBe(0);
+      const outside = await page
+        .locator('.page-head :is(h1, p, button), .page-body :is(h2, .name, .links a, .count, .date, input)')
+        .evaluateAll((all) =>
+          all.filter((el) => el.getBoundingClientRect().right > innerWidth - 18).map((el) => el.textContent));
+      expect(outside).toEqual([]);
+    };
+    await expect(page.locator('.page-body .count')).toHaveText('12');
+    await fits();
+
+    const box = async (selector: string) => (await page.locator(`.page-head ${selector}`).boundingBox())!;
+    const [sentence, tools, ridge] = [await box('.sentence'), await box('.tools'), await box('.ridge path.front')];
+    expect(tools.y).toBeGreaterThanOrEqual(sentence.y + sentence.height);
+    expect(tools.y + tools.height).toBeLessThanOrEqual(ridge.y);
+    for (const tool of await page.locator('.page-head').getByRole('button').all()) {
+      expect((await tool.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    }
+
+    await page.getByRole('button', { name: 'Time', exact: true }).click();
+    await expect(page.locator('.page-body .count')).toHaveText('1h 30m');
+    await fits();
+    if (kind === 'albums') {
+      await page.getByRole('button', { name: 'Collage' }).click();
+      await expect(page.getByRole('dialog', { name: 'Cover collage' })).toBeVisible();
+    }
+    if (kind === 'artists') {
+      await page.getByRole('button', { name: 'Race' }).click();
+      await expect(page.getByRole('slider', { name: 'Position in the race' })).toBeVisible();
+      await fits();
+      const durations = page.locator('.page-body li:not(.out) .count');
+      await expect(durations.first()).toHaveText('12h 46m');
+      const lines = await durations.evaluateAll((all) => all.map((el) => {
+        const text = document.createRange();
+        text.selectNodeContents(el);
+        return text.getClientRects().length;
+      }));
+      expect(new Set(lines)).toEqual(new Set([1]));
+    }
+  });
+}
+
+for (const theme of ['mocha', 'latte']) {
+  test(`the tools of the lists look like those of Overview and are readable in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    const look = (el: Element) => {
+      const { color, backgroundColor, fontFamily, fontSize, fontWeight, borderRadius, height } = getComputedStyle(el);
+      return { color, backgroundColor, fontFamily, fontSize, fontWeight, borderRadius, height };
+    };
+    await page.goto('/');
+    const [on, off] = [page.locator('.segments input:checked + span'), page.locator('.segments input:not(:checked) + span')];
+    await expect(on).toBeVisible();
+    const overview = {
+      on: await on.evaluate(look), off: await off.first().evaluate(look),
+      single: await page.getByRole('button', { name: 'Stat card' }).evaluate(look)
+    };
+
+    await page.goto('/artists');
+    const tools = page.locator('.page-head');
+    const pressed = tools.getByRole('button', { pressed: true });
+    await expect(pressed).toHaveText(['List', 'Listens']);
+    for (const button of await pressed.all()) {
+      expect(await button.evaluate(look)).toEqual(overview.on);
+      expect(await contrast(button)).toBeGreaterThan(4.5);
+    }
+    for (const button of await tools.getByRole('button', { pressed: false }).all()) {
+      expect(await button.evaluate(look)).toEqual(overview.off);
+      expect(await contrast(button, '--base')).toBeGreaterThan(4.5);
+    }
+    await page.goto('/albums');
+    const collage = page.getByRole('button', { name: 'Collage' });
+    await expect(collage).toBeEnabled();
+    expect(await collage.evaluate(look)).toEqual(overview.single);
+  });
+}
+
 for (const width of [320, 390, 1440, 1920]) {
   test(`a long name in a narrow row takes two lines at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1600 });

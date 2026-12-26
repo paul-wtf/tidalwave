@@ -1,182 +1,151 @@
 <script lang="ts">
-  import { statsApi, type AlbumCount, type MetricPoint, type SortBy } from '#lib/api/client.ts';
-  import { bucketChoice } from '#lib/bucketChoice.svelte.ts';
+  import { untrack } from 'svelte';
+  import {
+    statsApi, type AlbumCount, type MetricPoint, type SortBy, type Summary
+  } from '#lib/api/client.ts';
+  import { listSentence } from '#lib/detailHead.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
-  import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
   import { formatDuration } from '#lib/format.ts';
-  import { artistItems, trackItems, albumItems, type ListItem } from '#lib/listItems.ts';
-  import TopList from './TopList.svelte';
-  import AreaTrend from './AreaTrend.svelte';
-  import CollageDialog from './CollageDialog.svelte';
+  import { albumItems, artistItems, isNamed, trackItems, type ListItem } from '#lib/listItems.ts';
+  import { eyebrow, type SentencePart } from '#lib/overview.ts';
+  import { pageRange } from '#lib/pageRange.svelte.ts';
+  import { listensRidge, type Asked } from '#lib/pageRange.ts';
+  import { SwitchedBlock } from '#lib/switchedBlock.svelte.ts';
   import ArtistRace from './ArtistRace.svelte';
+  import CollageDialog from './CollageDialog.svelte';
+  import PageHead from './PageHead.svelte';
+  import RankList from './RankList.svelte';
 
   // `token` switches to shared-link mode (data from the shared endpoints).
   let { kind, token, errorMessage = 'Could not load your stats. Please try again.' }:
     { kind: 'artists' | 'tracks' | 'albums'; token?: string; errorMessage?: string } = $props();
 
-  const TITLES = { artists: 'Top Artists', tracks: 'Top Tracks', albums: 'Top Albums' };
-  const TRENDS = { artists: 'Artists over time', tracks: 'Listens over time', albums: 'Albums over time' };
+  type Loaded = Asked & { summary: Summary; points: MetricPoint[]; hours: number[] };
+  type List = { items: ListItem[]; albums: AlbumCount[] };
 
-  let items = $state<ListItem[]>([]);
-  const base = $derived(token ? `/s/${token}` : '');
-  let metrics = $state<MetricPoint[]>([]);
-  let error = $state(false);
-  let albums = $state<AlbumCount[]>([]);
+  const TITLES = { artists: 'Artists', tracks: 'Tracks', albums: 'Albums' };
+  const COUNTS = {
+    artists: 'distinct_artists', tracks: 'distinct_tracks', albums: 'distinct_albums'
+  } as const;
+  const LIMIT = 100;
+
+  let arrived = $state.raw<Loaded | null>(null);
+  let failed = $state.raw<{ token?: string } | null>(null);
+  let mode = $state<'list' | 'race'>('list');
   let collageOpen = $state(false);
-  let view = $state<'list' | 'race'>('list');
-  let sort = $state<SortBy>('listens');
-  const racing = $derived(kind === 'artists' && view === 'race');
-  const q = $derived(token == null ? $rangeQuery : $sharedQuery);
-  const bucket = bucketChoice(() => q);
+  const list = new SwitchedBlock<SortBy, List>('listens');
+
+  const view = pageRange(() => token);
+  /** Old rows stay while a new range loads, but never those of another share. */
+  const loaded = $derived(arrived?.token === token ? arrived : null);
+  const loading = $derived(loaded?.query !== view.query);
+  const shown = $derived(loaded && list.shown);
+  const racing = $derived(kind === 'artists' && mode === 'race');
 
   $effect(() => {
     const client = statsApi(token);
-    const { params } = q;
-    const s = sort;
-    const listParams = s === 'time' ? { ...params, sort: s } : params;
-    const metricsBucket = bucket.current;
-    const k = kind;
-    async function fetchList() {
-      if (k === 'artists') {
-        return { rows: artistItems(await client.topArtists(100, listParams), base, s), found: [] };
+    const shared = token != null;
+    const base = shared ? `/s/${token}` : '';
+    const { params, bucket } = view.query;
+    const asked = untrack(view.ask);
+    const of = kind;
+    const sort = list.begin();
+    const askList = async (by: SortBy): Promise<List> => {
+      const sorted = by === 'time' ? { ...params, sort: by } : params;
+      if (of === 'artists') {
+        return { items: artistItems(await client.topArtists(LIMIT, sorted), base, by), albums: [] };
       }
-      if (k === 'tracks') {
-        return { rows: trackItems(await client.topTracks(100, listParams), base, s), found: [] };
+      if (of === 'tracks') {
+        return { items: trackItems(await client.topTracks(LIMIT, sorted), base, by), albums: [] };
       }
-      const found = await client.topAlbums(100, listParams);
-      return { rows: albumItems(found, base, s), found };
-    }
+      const albums = await client.topAlbums(LIMIT, sorted);
+      return { items: albumItems(albums, base, by), albums };
+    };
+    const fail = () => (failed = { token: asked.token });
     return loadDetail(
-      token != null,
-      () => Promise.all([fetchList(), client.metricsOverTime(metricsBucket, params)]),
-      ([list, m]) => {
-        items = list.rows;
-        albums = list.found;
-        metrics = m;
+      shared,
+      () => Promise.all([
+        askList(sort), client.summary(params), client.metricsOverTime(bucket, params), client.clock(params)
+      ]),
+      ([rows, summary, points, hours]) => {
+        arrived = { ...asked, summary, points, hours };
+        list.take(sort, rows, shared, askList, fail);
       },
-      (st) => (error = st !== 'ok')
+      (state) => {
+        if (state === 'ok') failed = null;
+        else fail();
+      }
     );
   });
 
-  const trend = $derived(
-    metrics.map((m) => ({
-      period: m.period,
-      value: kind === 'artists' ? m.artists : kind === 'albums' ? m.albums : m.listens
-    }))
+  const sentence = $derived.by((): SentencePart[] => {
+    // Keeps its line, so that the first numbers do not push the tools down on a phone.
+    if (!loaded || !shown) return [{ text: '\u00a0' }];
+    const { items, albums } = shown.data;
+    const count = loaded.summary[COUNTS[kind]];
+    if (count === 0 && items.length) return [{ text: 'No album names in this range.' }];
+    const top = kind === 'albums' ? items[albums.findIndex(isNamed)] : items[0];
+    return listSentence(kind, count, top?.label ?? null);
+  });
+
+  // Without a series the head would keep the ridge of the share before this one.
+  const ridge = $derived(
+    loaded ? listensRidge(loaded.points, loaded.hours, loaded, view.limits(loaded)) : { series: [] }
   );
 </script>
 
-{#if error}
-  <p class="error">{errorMessage}</p>
-{:else}
-  <div class="dashboard">
-    <div class="toolbar">
-      {#if kind === 'artists'}
-        <div class="views" role="group" aria-label="View">
-          {#each ['list', 'race'] as const as v (v)}
-            <button type="button" class="view" aria-pressed={view === v} onclick={() => (view = v)}>
-              {v === 'list' ? 'List' : 'Race'}
-            </button>
-          {/each}
-        </div>
-      {/if}
-      <div class="views" role="group" aria-label="Sort by">
-        {#each ['listens', 'time'] as const as s (s)}
-          <button type="button" class="view" aria-pressed={sort === s} onclick={() => (sort = s)}>
-            {s === 'listens' ? 'Listens' : 'Time'}
-          </button>
-        {/each}
-      </div>
+{#snippet tools()}
+  {#if kind === 'artists'}
+    <div class="segments" role="group" aria-label="View">
+      {#each [['list', 'List'], ['race', 'Race']] as const as [value, label] (value)}
+        <button type="button" aria-pressed={mode === value} onclick={() => (mode = value)}>{label}</button>
+      {/each}
     </div>
+  {/if}
+  <div class="segments" role="group" aria-label="Sort by">
+    {#each [['listens', 'Listens'], ['time', 'Time']] as const as [value, label] (value)}
+      <button type="button" aria-pressed={list.wanted === value} onclick={() => list.choose(value)}>{label}</button>
+    {/each}
+  </div>
+  {#if kind === 'albums'}
+    <button
+      type="button"
+      class="chip"
+      disabled={!shown?.data.albums.some(isNamed)}
+      onclick={() => (collageOpen = true)}
+    >Collage</button>
+  {/if}
+{/snippet}
+
+{#if failed && failed.token === token}
+  <p class="page-message">{errorMessage}</p>
+{:else}
+  <PageHead
+    size="small"
+    height={350}
+    eyebrow={eyebrow(kind, view.shownSpan(loaded, loading), view.today)}
+    title={TITLES[kind]}
+    {sentence}
+    {...ridge}
+    {loading}
+    {tools}
+  />
+
+  <div class="page-body">
     {#if racing}
-      <ArtistRace {token} {sort} />
-    {:else}
-      <AreaTrend
-        title={TRENDS[kind]}
-        points={trend}
-        bucket={bucket.current}
-        onBucketChange={bucket.pick}
+      {#key token}<ArtistRace {token} sort={list.wanted} />{/key}
+    {:else if shown}
+      <RankList
+        title="Top {kind}"
+        items={shown.data.items}
+        cover={44}
+        formatValue={shown.position === 'time' ? formatDuration : undefined}
+        platforms
       />
-      <TopList
-        title={TITLES[kind]}
-        items={items}
-        initial={1000}
-        covers={kind !== 'tracks'}
-        formatValue={sort === 'time' ? formatDuration : undefined}
-      >
-        {#snippet actions()}
-          {#if kind === 'albums'}
-            <button
-              type="button"
-              class="collage"
-              disabled={!albums.some((a) => a.album != null)}
-              onclick={() => (collageOpen = true)}
-            >Collage</button>
-          {/if}
-        {/snippet}
-      </TopList>
     {/if}
   </div>
-  {#if collageOpen}
-    <CollageDialog {albums} onclose={() => (collageOpen = false)} />
+
+  {#if collageOpen && shown}
+    <CollageDialog albums={shown.data.albums} onclose={() => (collageOpen = false)} />
   {/if}
 {/if}
-
-<style>
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-  }
-  .views {
-    display: flex;
-    gap: 0.4rem;
-  }
-  .view {
-    border: 0;
-    border-radius: var(--r-sm);
-    padding: 0.4rem 0.95rem;
-    background: var(--base);
-    color: var(--text-muted);
-    font-family: var(--font-body);
-    font-size: 0.82rem;
-    cursor: pointer;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
-  }
-  .view:hover {
-    color: var(--text);
-  }
-  .view[aria-pressed='true'] {
-    background: var(--surface0);
-    color: var(--text);
-  }
-  .collage {
-    border: 0;
-    border-radius: var(--r-sm);
-    padding: 0.4rem 0.85rem;
-    background: var(--surface0);
-    color: var(--text);
-    font-size: 0.82rem;
-    cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-out);
-  }
-  .collage:hover:not(:disabled) {
-    background: var(--surface1);
-  }
-  .collage:disabled {
-    opacity: 0.55;
-    cursor: default;
-  }
-  .error {
-    max-width: 1180px;
-    margin: 0 auto;
-    text-align: center;
-    padding: 4rem 1.5rem;
-    color: var(--text-muted);
-  }
-</style>
