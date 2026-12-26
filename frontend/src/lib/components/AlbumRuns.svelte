@@ -3,11 +3,12 @@
   import { formatCount, formatDuration, formatLocalDate, formatLongDateTime } from '#lib/format.ts';
   import { albumHref, artistHref } from '#lib/links.ts';
   import Cover from './Cover.svelte';
+  import SectionHead from './SectionHead.svelte';
 
   // `single`: the runs of one album, for its own page. The heading carries the
   // count and the rows drop the names.
-  let { runs, base = '', tz = 'UTC', single = false }:
-    { runs: AlbumRuns; base?: string; tz?: string | null; single?: boolean } = $props();
+  let { runs, base = '', tz = 'UTC', single = false, card = true }:
+    { runs: AlbumRuns; base?: string; tz?: string | null; single?: boolean; card?: boolean } = $props();
 
   const heading = $derived(
     !single ? 'Albums played through'
@@ -22,8 +23,8 @@
   }
 </script>
 
-<section class="glass">
-  <h2>{heading}</h2>
+<section class:glass={card}>
+  {#if card}<h2>{heading}</h2>{:else}<SectionHead title={heading} level={3} />{/if}
   {#if runs.runs.length === 0}
     <p class="empty">No album played through in this range.</p>
   {:else}
@@ -51,7 +52,7 @@
 </section>
 
 <style>
-  section {
+  section.glass {
     padding: 1.4rem 1.5rem;
   }
   h2 {
@@ -123,6 +124,26 @@
       padding-left: calc(40px + 0.75rem);
       overflow-wrap: anywhere;
     }
+  }
+  /* Beside another block the column is as narrow as a phone. */
+  section:not(.glass) li:not(.single) {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 0 0.75rem;
+    align-items: start;
+  }
+  section:not(.glass) li:not(.single) :is(.who, .meta) {
+    grid-column: 2;
+    margin: 0;
+    padding: 0;
+  }
+  section:not(.glass) .who {
+    display: grid;
+    gap: 0;
+  }
+  section:not(.glass) li:not(.single) :is(.name, .artist) {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .more {
     margin: 0.7rem 0 0;

@@ -22,6 +22,12 @@ describe('Heatmap', () => {
     expect(cells(container)).toHaveLength(11);
   });
 
+  it('is a block without a card', () => {
+    const { container } = render(Heatmap, { heatmap });
+    expect(container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'Listening heatmap' })).toBeInTheDocument();
+  });
+
   it('keeps a full year readable by scrolling instead of shrinking', () => {
     const year = { start: '2025-11-07', end: '2026-11-06', days: [] };
     const { container } = render(Heatmap, { heatmap: year });
@@ -95,5 +101,25 @@ describe('Heatmap', () => {
     const { container } = render(Heatmap, { heatmap, base: '/s/tok' });
     const link = container.querySelector('a[href="/s/tok/history?date=2026-11-06"]');
     expect(link).not.toBeNull();
+  });
+
+  const year = { start: '2025-12-26', end: '2026-12-25', days: [] };
+  const note = 'bright cells lie inside the selected range';
+
+  it('dims the days outside the selection', () => {
+    const selection = { from: '2026-11-26', to: '2026-12-24' };
+    const { container } = render(Heatmap, { heatmap: year, selection });
+    const out = (day: string) => byTitle(container, `${day}: 0 listens`).classList.contains('out');
+    expect(out('2026-11-25')).toBe(true);
+    expect(out('2026-11-26')).toBe(false);
+    expect(out('2026-12-24')).toBe(false);
+    expect(out('2026-12-25')).toBe(true);
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
+  it('dims nothing without a selection', () => {
+    const { container } = render(Heatmap, { heatmap: year, selection: null });
+    expect(container.querySelector('rect.out')).toBeNull();
+    expect(screen.queryByText(note)).toBeNull();
   });
 });

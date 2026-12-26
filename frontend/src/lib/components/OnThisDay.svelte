@@ -2,48 +2,42 @@
   import type { OnThisDayYear } from '#lib/api/client.ts';
   import { formatCount } from '#lib/format.ts';
   import { artistHref, historyHref, trackHref } from '#lib/links.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let { years, base = '' }: { years: OnThisDayYear[]; base?: string } = $props();
+
+  const titleId = $props.id();
 </script>
 
-<section class="glass">
-  <h2>On this day</h2>
-  {#if years.length === 0}
-    <p class="empty">Nothing on this day in earlier years.</p>
-  {:else}
-    <ul>
-      {#each years as y (y.year)}
-        <li>
-          <div class="head">
-            {#if y.date}
-              <a class="year" href={historyHref(base, { date: y.date })}>{y.year}</a>
-            {:else}
-              <span class="year">{y.year}</span>
-            {/if}
-            <span class="count">{formatCount(y.listens)} {y.listens === 1 ? 'listen' : 'listens'}</span>
-          </div>
-          <ol>
-            {#each y.top_tracks as t (`${t.artist}\u0000${t.track}`)}
-              <li>
-                <a href={trackHref(base, t.artist, t.track)}>{t.track}</a>
-                <a class="artist" href={artistHref(base, t.artist)}>{t.artist}</a>
-              </li>
-            {/each}
-          </ol>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+<section id="on-this-day" aria-labelledby={titleId} tabindex="-1">
+  <SectionHead id={titleId} title="On this day" level={3} />
+  <ul>
+    {#each years as y (y.year)}
+      <li>
+        <div class="head">
+          {#if y.date}
+            <a class="year" href={historyHref(base, { date: y.date })}>{y.year}</a>
+          {:else}
+            <span class="year">{y.year}</span>
+          {/if}
+          <span class="count">{formatCount(y.listens)} {y.listens === 1 ? 'listen' : 'listens'}</span>
+        </div>
+        <ol>
+          {#each y.top_tracks as t (`${t.artist}\u0000${t.track}`)}
+            <li>
+              <a href={trackHref(base, t.artist, t.track)}>{t.track}</a>
+              <a class="artist" href={artistHref(base, t.artist)}>{t.artist}</a>
+            </li>
+          {/each}
+        </ol>
+      </li>
+    {/each}
+  </ul>
 </section>
 
 <style>
   section {
-    padding: 1.4rem 1.5rem;
-  }
-  h2 {
-    font-size: 1.35rem;
-    color: var(--text);
-    margin: 0 0 1rem;
+    outline: none;
   }
   ul,
   ol {
@@ -72,10 +66,13 @@
   }
   ol li {
     display: flex;
-    gap: 0.6rem;
+    flex-wrap: wrap;
+    gap: 0 0.6rem;
     padding: 0.2rem 0.6rem;
   }
   a {
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: inherit;
     text-decoration: none;
   }
@@ -85,9 +82,5 @@
   .artist {
     color: var(--text-muted);
     font-size: 0.85rem;
-  }
-  .empty {
-    color: var(--text-dim);
-    margin: 0;
   }
 </style>

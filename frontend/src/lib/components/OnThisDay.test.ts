@@ -18,15 +18,19 @@ describe('OnThisDay', () => {
       'href', '/track?artist=Daft+Punk&track=Aerodynamic');
   });
 
+  it('is a block without a card that can be linked to', () => {
+    const { container } = render(OnThisDay, { years });
+    const root = container.querySelector('section')!;
+    expect(root).toHaveAttribute('id', 'on-this-day');
+    expect(root).not.toHaveClass('glass');
+    expect(screen.getByRole('region', { name: 'On this day' })).toBe(root);
+    expect(screen.getByRole('heading', { level: 3, name: 'On this day' })).toBeInTheDocument();
+  });
+
   it('prefixes links in share mode', () => {
     render(OnThisDay, { years, base: '/s/tok' });
     expect(screen.getAllByRole('link', { name: 'Daft Punk' })[0]).toHaveAttribute(
       'href', '/s/tok/artist?artist=Daft+Punk');
-  });
-
-  it('shows the empty state', () => {
-    render(OnThisDay, { years: [] });
-    expect(screen.getByText('Nothing on this day in earlier years.')).toBeInTheDocument();
   });
 
   it('renders tracks whose artist and title concatenate to the same text', () => {

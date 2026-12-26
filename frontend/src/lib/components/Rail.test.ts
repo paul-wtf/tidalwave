@@ -7,7 +7,7 @@ import { setUrl } from '#lib/test/pageState.ts';
 vi.mock('$app/state', async () => await import('#lib/test/pageState.ts'));
 
 import Rail from './Rail.svelte';
-import { DATA_LINKS, ownSections, sharedSections } from '#lib/sections.ts';
+import { CHAPTERS, DATA_LINKS, ownSections, sharedSections } from '#lib/sections.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { accountOpen, shareOpen } from '#lib/stores/shell.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
@@ -99,12 +99,13 @@ describe('Rail', () => {
     expect(get(auth).user?.username).toBe('paul');
   });
 
-  it('lists the sub links under the current section', async () => {
+  it('shows sub-links under the current section', async () => {
     setUrl(new URL('http://localhost/insights'));
     const onnavigate = vi.fn();
-    render(Rail, { ...own, sub: [{ href: '#time', label: 'Time' }], onnavigate });
-    const labels = screen.getAllByRole('link').map((a) => a.textContent?.trim());
-    expect(labels.indexOf('Time')).toBe(labels.indexOf('Insights') + 1);
+    render(Rail, { ...own, sub: CHAPTERS, onnavigate });
+    const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    const at = hrefs.indexOf('/insights');
+    expect(hrefs.slice(at, at + 5)).toEqual(['/insights', '#time', '#taste', '#marks', '/year']);
     await userEvent.click(screen.getByRole('link', { name: 'Time' }));
     expect(onnavigate).toHaveBeenCalledTimes(1);
   });

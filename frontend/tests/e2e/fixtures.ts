@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { addDays, diffDays, localDate } from '../../src/lib/days.ts';
 
 const DAY = 86_400_000;
@@ -13,15 +13,33 @@ const run = (album: string, artist: string, daysAgo: number, tracks: number, sec
   artist, album, tracks, listens: tracks, seconds, image_url: null, started_at: ago(daysAgo)
 });
 
+const thisYear = Number(dayAgo(0).slice(0, 4));
+const memory = (yearsAgo: number, listens: number, tracks: [string, string, number][]) => ({
+  year: thisYear - yearsAgo,
+  date: `${thisYear - yearsAgo}${dayAgo(0).slice(4)}`,
+  listens,
+  top_tracks: tracks.map(([track, artist, count]) => ({ track, artist, count }))
+});
+const reached = (count: number, daysAgo: number, track: string, artist: string) => (
+  { count, played_at: ago(daysAgo), track, artist, album: null }
+);
+
 export const insights: Record<string, unknown> = {
-  'on-this-day': [],
+  'on-this-day': [
+    memory(1, 9, [['Teardrop', 'Massive Attack', 4], ['Roads', 'Portishead', 3], ['Eple', 'Röyksopp', 2]]),
+    memory(3, 21, [['Dawn Chorus', 'Boards of Canada', 8], ['Destiny', 'Zero 7', 5]])
+  ],
   records: {
     longest_streak: { days: 41, start: '2026-03-02', end: '2026-04-11' },
     current_streak: { days: 12, start: iso(Date.now() - 11 * DAY) },
     busiest_day: { date: '2026-08-14', listens: 143 },
     longest_session: { start: '2026-08-14T18:02:00+02:00', listens: 61, seconds: 13400 }
   },
-  milestones: { total: 1237, reached: [], next: { count: 2500, remaining: 1263 } },
+  milestones: {
+    total: 1237,
+    reached: [reached(500, 290, 'Vienna', 'Billy Joel'), reached(1000, 84, 'Aerodynamic', 'Daft Punk')],
+    next: { count: 2500, remaining: 1263 }
+  },
   heatmap: {
     start: iso(Date.now() - 364 * DAY),
     end: iso(Date.now()),
@@ -30,13 +48,34 @@ export const insights: Record<string, unknown> = {
     })).filter((d) => d.listens > 3)
   },
   'hour-weekday': Array.from({ length: 7 }, (_, d) => clock.map((c) => Math.round(c * (d >= 4 ? 1.6 : 1) / 4))),
-  discoveries: { new_artists: [], new_tracks_count: 0, new_tracks: [], rediscoveries: [] },
-  genres: { genres: [{ genre: 'post-rock', listens: 120, artists: 3 }], artists: 10, tagged_artists: 8 },
+  discoveries: {
+    new_artists: ['Röyksopp', 'Zero 7', 'Boards of Canada', 'Air'].map((artist, i) => (
+      { artist, first_listen: ago(3 + i * 5), listens: 12 - i * 2, image_url: null }
+    )),
+    new_tracks_count: 8,
+    new_tracks: ['Eple', 'Sparks', 'Remind Me', 'Poor Leno', 'So Easy', 'In Space', 'Röyksopp’s Night Out', 'She’s So']
+      .map((track, i) => ({ track, artist: 'Röyksopp', first_listen: ago(3 + i), listens: 8 - i })),
+    rediscoveries: [
+      { artist: 'Portishead', previous_listen: ago(420), gap_days: 412, listens: 6 },
+      { artist: 'Godspeed You! Black Emperor', previous_listen: ago(230), gap_days: 219, listens: 3 }
+    ]
+  },
+  genres: (asked: URLSearchParams) => ({
+    genres: [{
+      genre: 'post-rock', listens: 120, artists: 3, ...(asked.get('sort') === 'time' && { seconds: 25200 })
+    }],
+    artists: 10,
+    tagged_artists: 8
+  }),
   decades: { decades: [{ decade: 1990, listens: 40 }, { decade: 2010, listens: 120 }], known: 160, unknown: 12 },
-  'taste-evolution': {
-    bucket: 'month',
-    genres: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: 'post-rock', values: [40, 80] }] },
-    decades: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: '2010s', values: [40, 80] }] }
+  'taste-evolution': (asked: URLSearchParams) => {
+    const bucket = asked.get('bucket');
+    const periods = bucket === 'year' ? ['2025-01-01', '2026-01-01'] : ['2026-09-01', '2026-10-01'];
+    return {
+      bucket,
+      genres: { periods, series: [{ name: 'post-rock', values: [40, 80] }] },
+      decades: { periods, series: [{ name: '2010s', values: [40, 80] }] }
+    };
   },
   habits: {
     session_count: 12,
@@ -166,15 +205,36 @@ export async function signedIn(page: Page, { theme = 'mocha', username = 'paul',
   await withHistory(page);
 }
 
-export async function shared(page: Page, token: string) {
+export async function shared(page: Page, token: string, over: Record<string, unknown> = {}) {
   await notFound(page);
   await answer(page, `shared/${token}`, {
     ...overview,
+    ...over,
     scope: { floor: null, ceiling: null, tz: TZ },
     years: [{ year: 2025, listens: 9000 }],
     history: dailyHistory(HISTORY_DAYS)
   });
 }
+
+/** The contrast of a text on the nearest background behind it, which has to be opaque. */
+export const contrast = (text: Locator) => text.evaluate((el) => {
+  const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const luminance = (color: string) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    if (a < 255) return null;
+    const [x, y, z] = [r, g, b].map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+  };
+  let behind: Element | null = el;
+  while (behind && /, 0\)$/.test(getComputedStyle(behind).backgroundColor)) behind = behind.parentElement;
+  const pair = [getComputedStyle(el).color, getComputedStyle(behind!).backgroundColor].map(luminance);
+  if (pair.includes(null)) throw new Error('not opaque');
+  const [dark, light] = (pair as number[]).sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+});
 
 export async function withInsights(page: Page, over: Record<string, unknown> = {}) {
   await answer(page, 'stats', { ...insights, ...over });

@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Decades } from '#lib/api/client.ts';
   import { formatCount } from '#lib/format.ts';
+  import SectionHead from './SectionHead.svelte';
 
-  let { decades }: { decades: Decades } = $props();
+  let { decades, card = true }: { decades: Decades; card?: boolean } = $props();
 
   const total = $derived(decades.known + decades.unknown);
   const max = $derived(Math.max(1, ...decades.decades.map((d) => d.listens)));
@@ -19,8 +20,8 @@
   });
 </script>
 
-<section class="glass">
-  <h2>By decade</h2>
+<section class:glass={card}>
+  {#if card}<h2>By decade</h2>{:else}<SectionHead title="By decade" level={3} />{/if}
   {#if total === 0}
     <p class="empty">No data yet.</p>
   {:else if decades.known === 0}
@@ -54,7 +55,7 @@
 </section>
 
 <style>
-  section {
+  section.glass {
     padding: 1.4rem 1.5rem;
   }
   h2 {

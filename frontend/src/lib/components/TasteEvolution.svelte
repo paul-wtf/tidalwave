@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TasteEvolution } from '#lib/api/client.ts';
+  import SectionHead from './SectionHead.svelte';
 
   let {
     evolution,
@@ -25,7 +26,6 @@
 
   const W = 680;
   const H = 200;
-  const PAD_X = 8;
   const PAD_Y = 12;
 
   const polygons = $derived.by(() => {
@@ -36,7 +36,7 @@
       series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0)
     );
     const maxTotal = Math.max(1, ...totals);
-    const xOf = (i: number) => PAD_X + (i / (periods.length - 1)) * (W - PAD_X * 2);
+    const xOf = (i: number) => (i / (periods.length - 1)) * W;
     const yOf = (v: number) => H - PAD_Y - (v / maxTotal) * (H - PAD_Y * 2);
 
     const lower = new Array<number>(periods.length).fill(0);
@@ -62,30 +62,29 @@
   }
 </script>
 
-<section class="glass">
-  <div class="head">
-    <h2>Taste over time</h2>
+<section>
+  <SectionHead title="Taste over time" level={3}>
     <div class="controls">
-      <div class="pills" role="group" aria-label="Dimension">
-        <button type="button" class:active={mode === 'genres'} onclick={() => (mode = 'genres')}>
+      <div class="switch" role="group" aria-label="Dimension">
+        <button type="button" aria-pressed={mode === 'genres'} onclick={() => (mode = 'genres')}>
           Genres
         </button>
-        <button type="button" class:active={mode === 'decades'} onclick={() => (mode = 'decades')}>
+        <button type="button" aria-pressed={mode === 'decades'} onclick={() => (mode = 'decades')}>
           Decades
         </button>
       </div>
       {#if onBucketChange}
-        <div class="pills" role="group" aria-label="Granularity">
+        <div class="switch" role="group" aria-label="Granularity">
           <button
             type="button"
-            class:active={evolution.bucket === 'month'}
+            aria-pressed={evolution.bucket === 'month'}
             onclick={() => onBucketChange('month')}
           >
             Monthly
           </button>
           <button
             type="button"
-            class:active={evolution.bucket === 'year'}
+            aria-pressed={evolution.bucket === 'year'}
             onclick={() => onBucketChange('year')}
           >
             Yearly
@@ -93,12 +92,17 @@
         </div>
       {/if}
     </div>
-  </div>
+  </SectionHead>
 
   {#if polygons.length === 0}
     <p class="empty">Need at least two periods of tagged listens to draw this chart.</p>
   {:else}
-    <svg viewBox="0 0 {W} {H}" role="img" aria-label="Taste evolution stacked area chart">
+    <svg
+      viewBox="0 0 {W} {H}"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label="Taste evolution stacked area chart"
+    >
       {#each polygons as poly (poly.name)}
         <polygon points={poly.points} fill={poly.color} fill-opacity="0.72">
           <title>{poly.name}: {poly.total} listens</title>
@@ -108,7 +112,10 @@
     <div class="axis">
       <span>{labelPeriod(active.periods[0])}</span>
       {#if active.periods.length > 2}
-        <span>{labelPeriod(active.periods[Math.floor(active.periods.length / 2)])}</span>
+        {@const middle = Math.floor(active.periods.length / 2)}
+        <span class="middle" style:left="{(middle / (active.periods.length - 1)) * 100}%">
+          {labelPeriod(active.periods[middle])}
+        </span>
       {/if}
       <span>{labelPeriod(active.periods[active.periods.length - 1])}</span>
     </div>
@@ -124,47 +131,31 @@
 </section>
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
-  h2 {
-    font-size: 1.35rem;
-    margin: 0;
-  }
   .controls {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.5rem 1.25rem;
   }
-  .pills {
-    display: inline-flex;
-    background: var(--surface0);
-    border-radius: 999px;
-    padding: 0.15rem;
-    gap: 0.15rem;
+  .switch {
+    display: flex;
+    gap: 0.25rem;
   }
-  .pills button {
+  .switch button {
     border: 0;
+    border-radius: var(--r-xs);
+    padding: 0.22rem 0.55rem;
     background: transparent;
     color: var(--text-muted);
-    font: inherit;
-    font-size: 0.78rem;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
     cursor: pointer;
   }
-  .pills button.active {
-    background: var(--accent-soft, var(--surface2));
-    color: var(--accent-text, var(--text));
-    font-weight: 600;
+  .switch button:hover {
+    color: var(--text);
+  }
+  .switch button[aria-pressed='true'] {
+    background: var(--surface0);
+    color: var(--text);
   }
   svg {
     display: block;
@@ -172,12 +163,17 @@
     height: 200px;
   }
   .axis {
+    position: relative;
     display: flex;
     justify-content: space-between;
     font-size: 0.75rem;
     font-family: var(--font-mono);
     color: var(--text-dim);
     margin-top: 0.25rem;
+  }
+  .middle {
+    position: absolute;
+    transform: translateX(-50%);
   }
   .legend {
     list-style: none;
@@ -193,6 +189,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .swatch {
     width: 10px;

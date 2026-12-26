@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { dayAgo, shared, signedIn, withHistory } from './fixtures';
+import { dayAgo, insights, shared, signedIn, withHistory, withInsights } from './fixtures';
 
 const WIDTHS = [320, 390, 768, 899, 900, 1024, 1280, 1440];
 const LONGEST_USERNAME = 'abcdefghijklmnopqrstuvwxyz1234';
@@ -192,8 +192,193 @@ for (const [path, button] of [['/', 'Stat card'], ['/albums', 'Collage']]) for (
   });
 }
 
+/** The heading lies in the window, below the frame or the phone bar and above the strip. */
+async function expectChapterInView(page: Page, name: string, edges: Edges) {
+  const heading = page.getByRole('heading', { level: 2, name });
+  await expect.poll(async () => {
+    const { y, height } = (await heading.boundingBox())!;
+    return y >= edges.top && y + height <= page.viewportSize()!.height - edges.bottom;
+  }).toBe(true);
+}
+const sub = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true });
+
+test.describe('chapters of Insights', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('a link to a chapter scrolls there after loading', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expectChapterInView(page, 'Taste', DESKTOP);
+    await expect(page.getByRole('heading', { level: 1 })).not.toBeInViewport();
+  });
+
+  test('a link to a chapter scrolls there in a share', async ({ page }) => {
+    await shared(page, 'tok', insights);
+    await page.goto('/s/tok/insights#marks');
+    await expectChapterInView(page, 'Marks', DESKTOP);
+    await expect(sub(page, 'Marks')).toHaveAttribute('href', '#marks');
+  });
+
+  test('the links in the rail load nothing again, keep the range, and Back works', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/artists');
+    await page.getByRole('button', { name: '90d', exact: true }).click();
+    await sub(page, 'Insights').click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Marks' })).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    const requests: string[] = [];
+    page.on('request', (r) => requests.push(r.url()));
+
+    for (const name of ['Marks', 'Taste']) {
+      await sub(page, name).click();
+      await expectChapterInView(page, name, DESKTOP);
+      // SvelteKit notes the entry only on hashchange, after the scroll; Back before that does nothing.
+      await page.waitForFunction(() => history.state !== null);
+    }
+    await expect(page).toHaveURL('/insights#taste');
+    await page.goBack();
+    await expect(page).toHaveURL('/insights#marks');
+    await expectChapterInView(page, 'Marks', DESKTOP);
+    await page.goBack();
+    await expect(page).toHaveURL('/insights');
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    expect(requests).toEqual([]);
+    await expect(page.getByRole('button', { name: '90d', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goBack();
+    await expect(page).toHaveURL('/artists');
+  });
+
+  test('on this day in the head leads to the list', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    await page.getByRole('link', { name: /on this day/ }).click();
+    await expect(page.getByRole('heading', { level: 3, name: 'On this day' })).toBeInViewport();
+  });
+
+  test('a chapter takes the focus of its link each time, without a ring around it', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    const taste = page.getByRole('region', { name: 'Taste' });
+    await expect(taste).toBeAttached();
+    for (const time of ['first', 'second']) {
+      await sub(page, 'Taste').focus();
+      await page.keyboard.press('Enter');
+      await expect(taste, time).toBeFocused();
+      await expect(taste).toHaveCSS('outline-style', 'none');
+      await expectChapterInView(page, 'Taste', DESKTOP);
+      await page.keyboard.press('Tab');
+      await expect(taste.getByRole('button', { name: 'Listens' })).toBeFocused();
+      await page.evaluate(() => scrollTo(0, 0));
+    }
+  });
+
+  test('on this day takes the focus of its link each time', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    const link = page.getByRole('link', { name: /on this day/ });
+    for (const time of ['first', 'second']) {
+      await link.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#on-this-day'), time).toBeFocused();
+      await expect(page.locator('#on-this-day')).toHaveCSS('outline-style', 'none');
+    }
+  });
+
+  test('a chapter in the address has the focus after loading', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expect(page.getByRole('region', { name: 'Taste' })).toBeFocused();
+    await expectChapterInView(page, 'Taste', DESKTOP);
+  });
+
+  test('a chapter in the address leaves the focus where the user has put it', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    const gate = Promise.withResolvers<void>();
+    await page.route('**/stats/records*', async (route) => {
+      await gate.promise;
+      await route.fallback();
+    });
+    await page.goto('/insights#taste');
+    const artists = page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Artists' });
+    await artists.focus();
+    gate.resolve();
+    await expectChapterInView(page, 'Taste', DESKTOP);
+    await expect(artists).toBeFocused();
+  });
+
+  test('a switch leaves the page where it is', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expectChapterInView(page, 'Taste', DESKTOP);
+    const position = () => page.evaluate(() => scrollY);
+    // Away from the chapter, or a second jump to it would go unseen.
+    await page.evaluate(() => scrollBy(0, 60));
+    const before = await position();
+    const taste = page.getByRole('region', { name: 'Taste' });
+    const [time, yearly] = ['Time', 'Yearly'].map((name) => taste.getByRole('button', { name, exact: true }));
+    await time.click();
+    await expect(time).toHaveAttribute('aria-pressed', 'true');
+    await expect(taste.getByText('7h 0m')).toBeVisible();
+    expect(await position()).toBe(before);
+    await yearly.click();
+    await expect(yearly).toHaveAttribute('aria-pressed', 'true');
+    await expect(taste.getByText('2025', { exact: true })).toBeAttached();
+    expect(await position()).toBe(before);
+  });
+
+  test('the rail of an admin cuts nothing off in a window 600px high', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await signedIn(page, { admin: true });
+    await withInsights(page);
+    await page.goto('/insights');
+    await expect(sub(page, 'Marks')).toBeVisible();
+    expect(await overflow(page, '.rail')).toBe(0);
+    const foot = (await page.locator('.rail .foot').boundingBox())!;
+    expect(foot.y + foot.height).toBeLessThanOrEqual(600);
+    for (const link of [sub(page, 'Overview'), page.getByRole('button', { name: 'Share links' })]) {
+      await link.scrollIntoViewIfNeeded();
+      const box = (await link.boundingBox())!;
+      const middle = (await page.locator('.rail .middle').boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(middle.y - 0.5);
+      expect(box.y + box.height).toBeLessThanOrEqual(foot.y + 0.5);
+    }
+  });
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('a chapter in the sheet closes it and scrolls there', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    await expect(page.getByRole('heading', { level: 2, name: 'Marks' })).toBeAttached();
+    for (const name of ['Marks', 'Taste', 'Taste']) {
+      await page.locator('.phone-bar').getByRole('button', { name: 'Insights' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Navigation' });
+      await sheet.getByRole('link', { name, exact: true }).click();
+      await expect(sheet).toBeHidden();
+      await expectChapterInView(page, name, PHONE);
+      await expect(page.getByRole('region', { name })).toBeFocused();
+    }
+  });
+
+  test('a link to a chapter lands below the bar', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights#taste');
+    await expectChapterInView(page, 'Taste', PHONE);
+  });
 
   test('Escape in the share panel returns the focus to the section button', async ({ page }) => {
     await signedIn(page);

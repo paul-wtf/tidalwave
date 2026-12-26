@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { Heatmap } from '#lib/api/client.ts';
+  import type { Span } from '#lib/days.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
   import { historyHref } from '#lib/links.ts';
+  import TipHead from './TipHead.svelte';
 
-  let { heatmap, base = '' }: { heatmap: Heatmap; base?: string } = $props();
+  let { heatmap, base = '', selection = null }:
+    { heatmap: Heatmap; base?: string; selection?: Span | null } = $props();
 
   const CELL = 12;
   const STEP = 14;
@@ -47,14 +50,27 @@
     );
   });
   let activeTip = $state<string | null>(null);
+
+  /** Where the year is wider than the screen, the selection at its end is what counts. */
+  function toEnd(box: HTMLElement) {
+    void heatmap;
+    box.scrollLeft = box.scrollWidth;
+  }
 </script>
 
-<section class="glass">
-  <div class="head">
-    <h2>Listening heatmap</h2>
-    {#if activeTip}<span class="tip" role="status">{activeTip}</span>{/if}
-  </div>
-  <div class="scroll" role="group" aria-label="Heatmap days" onpointerleave={() => (activeTip = null)}>
+<section>
+  <TipHead
+    title="Listening heatmap"
+    note={selection ? 'bright cells lie inside the selected range' : undefined}
+    tip={activeTip}
+  />
+  <div
+    class="scroll"
+    role="group"
+    aria-label="Heatmap days"
+    onpointerleave={() => (activeTip = null)}
+    {@attach toEnd}
+  >
     <svg
       role="img"
       aria-label="Listens per day, {heatmap.start} to {heatmap.end}"
@@ -74,6 +90,7 @@
         >
           <rect
             class="l{c.level}"
+            class:out={selection && (c.date < selection.from || c.date > selection.to)}
             data-level={c.level}
             x={c.col * STEP}
             y={c.row * STEP}
@@ -91,30 +108,6 @@
 </section>
 
 <style>
-  section {
-    padding: 1.4rem 1.5rem;
-  }
-  .head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-  }
-  h2 {
-    font-size: 1.35rem;
-    color: var(--text);
-    margin: 0;
-  }
-  .tip {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    color: var(--accent-text);
-    background: var(--surface0);
-    padding: 0.15rem 0.5rem;
-    border-radius: 999px;
-  }
   .scroll {
     overflow-x: auto;
   }
@@ -145,5 +138,8 @@
   }
   .l4 {
     fill: var(--accent);
+  }
+  .out {
+    opacity: 0.55;
   }
 </style>

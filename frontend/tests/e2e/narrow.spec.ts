@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedIn, withInsights } from './fixtures';
+import { contrast, signedIn, withInsights } from './fixtures';
 
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
@@ -12,6 +12,265 @@ for (const width of [320, 390]) {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
     expect(sideways).toBe(0);
+  });
+}
+
+test('long names and many months do not widen Insights at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await signedIn(page);
+  const long = 'Donaudampfschifffahrtsgesellschaftskapitänsmützenhalterung'.repeat(2);
+  const first = '2026-10-02T12:00:00Z';
+  await withInsights(page, {
+    'on-this-day': [{ year: 2025, listens: 3, top_tracks: [{ track: long, artist: long, count: 3 }] }],
+    'album-runs': {
+      total: 1,
+      runs: [{ artist: long, album: long, started_at: first, tracks: 12, listens: 12, seconds: 60, image_url: null }]
+    },
+    'taste-evolution': {
+      bucket: 'month',
+      genres: { periods: ['2026-09-01', '2026-10-01'], series: [{ name: long, values: [40, 80] }] },
+      decades: { periods: [], series: [] }
+    },
+    discoveries: {
+      new_artists: [{ artist: long, first_listen: first, listens: 4, image_url: null }],
+      new_tracks_count: 1,
+      new_tracks: [{ track: long, artist: long, first_listen: first, listens: 1 }],
+      rediscoveries: [{ artist: long, previous_listen: first, gap_days: 400, listens: 2 }]
+    },
+    habits: {
+      session_count: 123_456,
+      avg_session_minutes: 1234.5,
+      avg_session_tracks: 123.4,
+      top_openers: [{ track: long, artist: long, count: 4 }],
+      repeat_streaks: [{ track: long, artist: long, count: 3, started_at: first }],
+      monthly_discovery: Array.from({ length: 120 }, (_, i) => ({
+        month: `${2016 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`,
+        new_listens: 20, total_listens: 100, rate: 0.2
+      }))
+    }
+  });
+  await page.goto('/insights');
+  await expect(page.getByRole('link', { name: long }).first()).toBeVisible();
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(sideways).toBe(0);
+
+  // The body hides what sticks out, so the width of the page alone proves little.
+  const out = await page.locator('.page-head a, .legend li, #marks li a').evaluateAll((els) =>
+    els.filter((el) => el.getBoundingClientRect().right > innerWidth - 6 - 18 + 0.5).map((el) => el.className));
+  expect(out).toEqual([]);
+  const aside = (await page.getByRole('link', { name: /on this day/ }).boundingBox())!;
+  const meta = (await page.locator('.page-head .meta').boundingBox())!;
+  expect(aside.y).toBeGreaterThanOrEqual(meta.y + meta.height);
+});
+
+for (const [width, days] of [[320, 1], [390, 1], [900, 365], [1100, 1], [1440, 365]] as const) {
+  test(`the text of the Insights head stays above the ridge at ${width}px, ${days} days`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const long = 'Lift Your Skinny Fists Like Antennas to Heaven, and once more from the start';
+    await withInsights(page, {
+      'on-this-day': [{ year: 2025, listens: 3, top_tracks: [{ track: long, artist: long, count: 3 }] }],
+      records: {
+        longest_streak: { days: 7, start: '2025-12-19', end: '2025-12-25' },
+        current_streak: { days, start: '2024-11-30' },
+        busiest_day: { date: '2025-12-20', listens: 143 },
+        longest_session: { start: '2025-12-20T18:02:00+01:00', listens: 61, seconds: 13400 }
+      }
+    });
+    await page.goto('/insights');
+    await expect(page.getByRole('link', { name: /on this day/ })).toBeVisible();
+    await expect(page.locator('.page-head path.front')).toBeVisible();
+    const box = async (selector: string) => (await page.locator(`.page-head ${selector}`).boundingBox())!;
+    const [text, ridge] = [await box('.meta'), await box('path.front')];
+    const [aside, number] = [await box('.aside a'), await box('.statement')];
+    expect(text.y + text.height).toBeLessThanOrEqual(ridge.y);
+    expect(aside.y + aside.height).toBeLessThanOrEqual(ridge.y);
+    expect(number.y).toBeLessThan(110);
+    if (width >= 900) expect(number.x + number.width).toBeLessThanOrEqual(aside.x);
+  });
+}
+
+test('the heatmap shows the selected days first where the year does not fit', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(page);
+  await withInsights(page);
+  await page.goto('/insights');
+  const days = page.getByRole('group', { name: 'Heatmap days' });
+  const box = (await days.boundingBox())!;
+  const last = (await days.locator('a').last().boundingBox())!;
+  expect(last.x + last.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(last.x).toBeGreaterThan(box.x + box.width / 2);
+});
+
+test('no date in the Insights head breaks across two lines', async ({ page }) => {
+  await signedIn(page);
+  await withInsights(page);
+  await page.goto('/insights');
+  const dates = page.locator('.page-head :is(.sentence, .meta) a');
+  await expect(dates).toHaveText([/^Aug\s14/, /^Aug\s14/]);
+  for (let width = 320; width <= 1200; width += 20) {
+    await page.setViewportSize({ width, height: 844 });
+    const lines = await dates.evaluateAll((els) => els.map((el) => el.getClientRects().length));
+    expect(lines, `${width}px`).toEqual([1, 1]);
+  }
+});
+
+for (const width of [390, 1440]) {
+  test(`the taste chart fills its column at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    const chart = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const box = (await chart.boundingBox())!;
+    const area = (await chart.locator('polygon').boundingBox())!;
+    expect(area.x).toBeCloseTo(box.x, 0);
+    expect(area.width).toBeCloseTo(box.width, 0);
+    // The one area ends at the peak, 12px from either edge.
+    expect(area.height).toBeCloseTo(200 - 24, 0);
+  });
+}
+
+for (const width of [320, 1440]) {
+  test(`the middle label of the taste chart stands under its period at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const series = [{ name: 'post-rock', values: [40, 80, 60, 20] }];
+    const periods = ['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'];
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series } }
+    });
+    await page.goto('/insights');
+    const image = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const chart = (await image.boundingBox())!;
+    const axis = image.locator('+ .axis');
+    const label = async (text: string) => (await axis.getByText(text).boundingBox())!;
+    const [first, third, last] = [await label('2026-07'), await label('2026-09'), await label('2026-10')];
+    expect(Math.abs(third.x + third.width / 2 - (chart.x + (chart.width * 2) / 3))).toBeLessThan(1);
+    expect(third.x - (first.x + first.width)).toBeGreaterThan(8);
+    expect(last.x - (third.x + third.width)).toBeGreaterThan(8);
+    expect(Math.abs(third.y - last.y)).toBeLessThan(1);
+  });
+}
+
+for (const theme of ['mocha', 'latte']) {
+  test(`the active buttons of the taste chapter are readable and look alike in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await withInsights(page);
+    await page.goto('/insights');
+    const pressed = page.locator('#taste').getByRole('button', { pressed: true });
+    await expect(pressed).toHaveText(['Listens', 'Genres', 'Monthly']);
+    const looks = [];
+    for (const button of await pressed.all()) {
+      expect(await contrast(button)).toBeGreaterThan(4.5);
+      looks.push(await button.evaluate((el) => {
+        const { color, backgroundColor, fontSize, fontWeight, height } = getComputedStyle(el);
+        return { color, backgroundColor, fontSize, fontWeight, height };
+      }));
+    }
+    expect(looks[1]).toEqual(looks[0]);
+    expect(looks[2]).toEqual(looks[0]);
+  });
+}
+
+for (const width of [320, 1280]) {
+  test(`the runs of one album look the same without the card at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    await withInsights(page, {
+      album: {
+        artist: 'Daft Punk', album: 'Discovery', listens: 12, seconds: 7200, image_url: null,
+        first_listen: '2026-03-01T12:00:00Z', last_listen: '2026-10-06T12:00:00Z'
+      }
+    });
+    await page.goto('/album?artist=Daft+Punk&album=Discovery');
+    const block = page.locator('section', { has: page.getByRole('heading', { name: 'Played through 3 times' }) });
+    const rows = () => block.locator('li').evaluateAll((items) => items.map((li) => {
+      const row = li.getBoundingClientRect();
+      return [li, ...li.children].map((el) => {
+        const box = el.getBoundingClientRect();
+        return [box.x - row.x, box.y - row.y, box.width, box.height].map(Math.round);
+      });
+    }));
+    await expect(block.locator('li')).toHaveCount(3);
+    await page.evaluate(() => document.fonts.ready);
+    const carded = await rows();
+    // No page shows them without the card yet, so take it away here and keep the width.
+    await block.evaluate((section) => {
+      const list = section.querySelector('ul')!;
+      list.style.width = `${list.getBoundingClientRect().width}px`;
+      section.classList.remove('glass');
+    });
+    expect(await rows()).toEqual(carded);
+  });
+}
+
+for (const theme of ['mocha', 'latte']) {
+  test(`on this day in the head stays readable under pointer and focus in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await withInsights(page);
+    await page.goto('/insights');
+    const link = page.getByRole('link', { name: /on this day/ });
+    const rest = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const readable = async () => {
+      await expect(link).not.toHaveCSS('background-color', rest);
+      for (const text of await link.locator('> *').all()) expect(await contrast(text)).toBeGreaterThan(4.5);
+    };
+    await link.hover();
+    await readable();
+    await page.mouse.move(0, 0);
+    await expect(link).toHaveCSS('background-color', rest);
+    await page.keyboard.press('Tab');
+    await link.focus();
+    await readable();
+  });
+}
+
+test('played-through albums have readable names at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await signedIn(page);
+  await withInsights(page);
+  await page.goto('/insights');
+  const names = page.locator('#marks li a');
+  await expect(names.getByText(/^Lift Your Skinny Fists/)).toBeVisible();
+  const cut = await names.evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  expect(cut).toEqual([]);
+});
+
+for (const width of [320, 390, 1280]) {
+  test(`the tips of the heatmap and the hour grid move nothing at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    await expect(page.getByText('bright cells lie inside the selected range')).toBeVisible();
+    const heatmap = page.getByRole('group', { name: 'Heatmap days' });
+    const hours = page.getByRole('img', { name: 'Listens by weekday and hour of day' });
+    for (const [grid, cell] of [[heatmap, 'a'], [hours, 'button']] as const) {
+      const measure = () => grid.evaluate((el) => {
+        const section = el.closest('section')!.getBoundingClientRect();
+        return { grid: el.getBoundingClientRect().top - section.top, section: section.height };
+      });
+      const before = await measure();
+      for (const show of ['hover', 'focus'] as const) {
+        await grid.locator(cell).first()[show]();
+        const section = page.locator('section').filter({ has: grid }).last();
+        const tip = section.getByRole('status');
+        await expect(tip).toBeVisible();
+        expect(await measure()).toEqual(before);
+        const box = (await tip.boundingBox())!;
+        for (const text of await section.locator('h3, small').all()) {
+          const other = (await text.boundingBox())!;
+          expect(box.y >= other.y + other.height || box.x >= other.x + other.width).toBe(true);
+        }
+        await grid.locator(cell).first().blur();
+        await page.mouse.move(0, 0);
+        await expect(tip).toBeHidden();
+      }
+    }
   });
 }
 
@@ -106,6 +365,28 @@ const comparison = {
   only_you: [{ artist: 'Billy Joel', count: 12 }],
   only_partner: [{ artist: 'Sigur Rós', count: 7 }]
 };
+
+for (const { pointer, hasTouch, least } of [
+  { pointer: 'fine', hasTouch: false, least: 24 },
+  { pointer: 'coarse', hasTouch: true, least: 32 }
+]) {
+  test.describe(`${pointer} pointer`, () => {
+    test.use({ hasTouch });
+
+    test(`earlier milestones can be pressed on ${least} px of height`, async ({ page }) => {
+      const reached = [500, 1000].map((count) => ({
+        count, played_at: '2026-03-09T10:00:00Z', track: `Track ${count}`, artist: 'Daft Punk', album: null
+      }));
+      await signedIn(page);
+      await withInsights(page, {
+        milestones: { total: 1237, reached, next: { count: 2500, remaining: 1263 } }
+      });
+      await page.goto('/insights');
+      const box = (await page.getByText('earlier milestones').boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(least);
+    });
+  });
+}
 
 for (const width of [320, 390]) {
   test(`shared artists stay readable next to a long partner name at ${width}px`, async ({ page }) => {

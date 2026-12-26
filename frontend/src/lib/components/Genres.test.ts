@@ -46,6 +46,17 @@ describe('Genres', () => {
     expect(container.querySelector('li')).toBeNull();
   });
 
+  it('has no card with card={false}', () => {
+    const genres = { genres: ranking, artists: 40, tagged_artists: 40 };
+    const carded = render(Genres, { genres });
+    expect(carded.container.querySelector('section')).toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 2, name: 'Genres' })).toBeInTheDocument();
+    carded.unmount();
+    const bare = render(Genres, { genres, card: false });
+    expect(bare.container.querySelector('section')).not.toHaveClass('glass');
+    expect(screen.getByRole('heading', { level: 3, name: 'Genres' })).toBeInTheDocument();
+  });
+
   it('tells apart an empty range and artists without tags', () => {
     const { rerender } = render(Genres, { genres: { genres: [], artists: 0, tagged_artists: 0 } });
     expect(screen.getByText('No data yet.')).toBeInTheDocument();
