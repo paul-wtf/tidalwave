@@ -114,6 +114,21 @@ describe('HistoryPage', () => {
     expect(sessions[1]).toHaveAttribute('data-session-target', 'true');
   });
 
+  it('puts a space on both sides of the dash and the dot in the head of a session', async () => {
+    stubFetch((_, url) => {
+      if (url.startsWith('/stats/recent')) {
+        return Response.json([
+          row(2, '2026-10-05T10:10:00Z', { duration_sec: 240 }),
+          row(1, '2026-10-05T10:00:00Z', { duration_sec: 240 })
+        ]);
+      }
+    });
+    const { container } = render(HistoryPage);
+    await screen.findByText('2 listens', { exact: false });
+    expect(container.querySelector('.session-head .span')!.textContent!.trim()).toMatch(/^\d\d:\d\d – \d\d:\d\d$/);
+    expect(container.querySelector('.session-head .meta')!.textContent!.trim()).toMatch(/^2 listens · \S/);
+  });
+
   it('paginates with cursor parameters on Load more', async () => {
     const firstPage = Array.from({ length: 50 }, (_, i) =>
       row(100 - i, new Date(Date.UTC(2026, 9, 5, 12, 0) - i * 60_000).toISOString())
