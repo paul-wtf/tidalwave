@@ -161,7 +161,9 @@ describe('ArtistPage', () => {
       'top-tracks': [], 'top-albums': [], recent: []
     });
     expect(one('.sentence')).toHaveTextContent(/^No plays in this range\.$/);
-    expect(vertices(one('path.front'))).toBe(30);
+    const heights = [...one('path.front')!.getAttribute('d')!.matchAll(/[ML][\d.]+,([\d.]+)/g)].map((m) => m[1]);
+    expect(heights).toHaveLength(30);
+    expect(new Set(heights).size).toBe(1);
     expect(screen.getByText(/^first heard/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
     expect(screen.queryByText('No data yet.')).toBeNull();
@@ -247,6 +249,28 @@ describe('a shared ArtistPage', () => {
   });
 });
 
+describe('a message about one share', () => {
+  it.each([
+    ['Nothing found for Daft Punk.', 404], ['Could not load this page. Please try again.', 500]
+  ])('"%s" does not stand under the next one', async (message, status) => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const [, , token, path] = new URL(String(input), 'http://localhost').pathname.split('/');
+      if (token === 'one') return Response.json({ detail: 'no' }, { status });
+      await gate;
+      return Response.json(bodies()[path as keyof ReturnType<typeof bodies>]);
+    }));
+    const { rerender } = render(ArtistPage, { token: 'one' });
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await rerender({ token: 'two' });
+    await settle();
+    expect(screen.queryByText(message)).toBeNull();
+    release();
+    await waitFor(() => expect(heading()).toHaveTextContent('Daft Punk'));
+  });
+});
+
 describe('ArtistPage across a change', () => {
   const answer = (u: URL) => {
     const name = u.searchParams.get('artist') ?? '';
@@ -255,6 +279,20 @@ describe('ArtistPage across a change', () => {
       u.pathname.replace('/stats/', '') as keyof ReturnType<typeof bodies>
     ];
   };
+
+  it('replaces the numbers with a message when a new range fails, and recovers', async () => {
+    const { calls } = await show();
+    const working = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 500 })));
+    range.set({ kind: 'custom', from: '2026-10-01', to: '2026-10-31' });
+    expect(await screen.findByText('Could not load this page. Please try again.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).toBeNull();
+    vi.stubGlobal('fetch', working);
+    range.set({ kind: 'custom', from: '2026-09-01', to: '2026-09-30' });
+    await waitFor(() => expect(heading()).toBeInTheDocument());
+    expect(screen.queryByText(/^Could not load/)).toBeNull();
+    expect(calls).toHaveLength(10);
+  });
 
   it('loads the new item when the URL changes', async () => {
     const { calls } = await show();

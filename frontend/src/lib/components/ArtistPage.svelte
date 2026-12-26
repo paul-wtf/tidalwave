@@ -32,13 +32,14 @@
   };
 
   let arrived = $state.raw<Loaded | null>(null);
-  let outcome = $state.raw<{ state: DetailState; name: string } | null>(null);
+  let outcome = $state.raw<{ token?: string; name: string; state: DetailState } | null>(null);
 
   const base = $derived(token ? `/s/${token}` : '');
   const name = $derived(page.url.searchParams.get('artist') ?? '');
   const view = pageRange(() => token);
   /** Old numbers stay while new ones load, but never those of another share. */
   const loaded = $derived(arrived?.token === token ? arrived : null);
+  const failure = $derived(outcome?.token === token && outcome?.state !== 'ok' ? outcome : null);
   const loading = $derived(loaded?.query !== view.query || loaded.name !== name);
 
   $effect(() => {
@@ -58,7 +59,7 @@
       ([detail, points, tracks, albums, recent]) => {
         arrived = { ...asked, detail, points, tracks, albums, recent };
       },
-      (state) => (outcome = { state, name: asked.name })
+      (state) => (outcome = { token: asked.token, name: asked.name, state })
     );
   });
 
@@ -86,9 +87,9 @@
   });
 </script>
 
-{#if outcome?.state === 'notFound'}
-  <p class="msg">Nothing found for {outcome.name}.</p>
-{:else if outcome?.state === 'error'}
+{#if failure?.state === 'notFound'}
+  <p class="msg">Nothing found for {failure.name}.</p>
+{:else if failure}
   <p class="msg">Could not load this page. Please try again.</p>
 {:else if loaded}
   {@const { detail, recent } = loaded}

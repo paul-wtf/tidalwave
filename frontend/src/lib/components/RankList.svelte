@@ -45,7 +45,7 @@
   {#if items.length === 0}
     <p class="empty">No data yet.</p>
   {:else}
-    <ol>
+    <ol class:narrow={platforms && narrow}>
       {#each expanded ? items : items.slice(0, limit) as item, i}
         {@const always = narrow || !hoverable || !item.href}
         {@const linked = platforms && item.query && (always || hovered === i || focused === i)}
@@ -86,7 +86,7 @@
   ol {
     display: grid;
     /* the bar gives way to the name in a narrow column */
-    grid-template-columns: 2ch auto minmax(0, 1fr) clamp(32px, 18%, 64px) auto;
+    grid-template-columns: 2ch auto minmax(0, 1fr) clamp(32px, var(--bar, 18%), 64px) auto;
     column-gap: 11px;
     list-style: none;
     margin: 0;
@@ -118,6 +118,19 @@
     text-decoration: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .narrow {
+    /* leaves a name 13 characters per line at 320 px */
+    --bar: 12%;
+  }
+  .narrow .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
   .name:any-link:hover {
     color: var(--accent-text);

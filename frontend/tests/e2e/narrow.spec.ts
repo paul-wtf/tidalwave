@@ -293,6 +293,32 @@ test('an artist page with a very long name does not scroll sideways at 320 and 3
   }
 });
 
+for (const width of [320, 390, 1440, 1920]) {
+  test(`a long name in a narrow row takes two lines at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1600 });
+    await signedIn(page);
+    const album = (name: string, count: number) => ({ album: name, artist: 'Daft Punk', count, image_url: null });
+    await withArtist(page, 'Daft Punk', {
+      'top-albums': [album('Discovery', 297), album('Random Access Memories', 88), album(LONG, 27)]
+    });
+    await page.goto('/artist?artist=Daft+Punk');
+    const name = page.getByRole('link', { name: 'Random Access Memories', exact: true });
+    const word = page.locator('.rest').getByRole('link', { name: LONG, exact: true });
+    await expect(name).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const cut = await name.evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth);
+    expect(cut).toBe(false);
+    const height = async (row: typeof name) => (await row.boundingBox())!.height;
+    const broken = await height(word);
+    expect(broken).toBeGreaterThan(30);
+    expect(broken).toBeLessThan(45);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
+  });
+}
+
 test('Overview does not scroll sideways at 320 and 390 px', async ({ page }) => {
   await signedIn(page);
   for (const width of [320, 390]) {
