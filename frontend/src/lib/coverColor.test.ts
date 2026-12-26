@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { coverAccent, dominantColor, extractCoverColor, oklchToRgb, rgbToOklab } from './coverColor';
+import {
+  coverAccent, dominantColor, extractCoverColor, LATTE_TEXT_LIGHTNESS, oklchToRgb, rgbToOklab
+} from './coverColor';
 
 type Rgb = [number, number, number];
 
@@ -57,11 +59,12 @@ describe('coverAccent', () => {
   const hues = Array.from({ length: 72 }, (_, i) => i * 5);
   const chromas = [0, 0.03, 0.1, 0.2, 0.4];
 
-  // PageHead writes text in the accent itself, in Latte darkened to a lightness of at most 0.48.
+  // PageHead writes text in the accent itself, darkened in Latte.
   const asText = (accent: string, theme: 'mocha' | 'latte') => {
     if (theme === 'mocha') return accent;
     const [lightness, a, b] = rgbToOklab(...rgbOf(accent));
-    const rgb = oklchToRgb(Math.min(lightness, 0.48), Math.hypot(a, b), (Math.atan2(b, a) * 180) / Math.PI);
+    const hue = (Math.atan2(b, a) * 180) / Math.PI;
+    const rgb = oklchToRgb(Math.min(lightness, LATTE_TEXT_LIGHTNESS), Math.hypot(a, b), hue);
     return '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
   };
 

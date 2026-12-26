@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet, tick, type ComponentProps } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LATTE_TEXT_LIGHTNESS } from '#lib/coverColor.ts';
 import { theme } from '#lib/stores/theme.ts';
 import PageHead from './PageHead.svelte';
 
@@ -309,7 +310,8 @@ describe('PageHead', () => {
     theme.set('latte');
     const { head } = draw({ accent: '#f38ba8' });
     expect(head.style.getPropertyValue('--accent')).toBe('#f38ba8');
-    expect(head.style.getPropertyValue('--accent-text')).toBe('oklch(from #f38ba8 min(l, 0.48) c h)');
+    expect(head.style.getPropertyValue('--accent-text'))
+      .toBe(`oklch(from #f38ba8 min(l, ${LATTE_TEXT_LIGHTNESS}) c h)`);
   });
 
   it('hover shows the nearest bucket and ends when the pointer leaves', async () => {

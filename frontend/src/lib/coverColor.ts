@@ -99,6 +99,9 @@ const TONES: Record<Theme, { lightness: number; chroma: [number, number] }> = {
   latte: { lightness: 0.56, chroma: [0.1, 0.2] }
 };
 
+/** The most lightness an accent keeps where Latte writes text in it. */
+export const LATTE_TEXT_LIGHTNESS = 0.48;
+
 const hex = (rgb: Triple) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
 
 export function coverAccent(color: CoverColor, theme: Theme): string {

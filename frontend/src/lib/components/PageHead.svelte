@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { LATTE_TEXT_LIGHTNESS } from '#lib/coverColor.ts';
   import type { SentencePart } from '#lib/overview.ts';
   import {
     HERO, HERO_PHONE, nearestIndex, ridgeArea, ridgeLine, ridgePoints, SMALL, type Point, type RidgeBox
@@ -235,7 +236,7 @@
   const fit = $derived(twoLines(title ?? ''));
 
   const accentText = $derived(
-    accent && ($theme === 'latte' ? `oklch(from ${accent} min(l, 0.48) c h)` : accent)
+    accent && ($theme === 'latte' ? `oklch(from ${accent} min(l, ${LATTE_TEXT_LIGHTNESS}) c h)` : accent)
   );
 </script>
 

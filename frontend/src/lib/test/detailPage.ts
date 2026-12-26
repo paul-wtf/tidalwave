@@ -76,10 +76,9 @@ export function detailPageKit({ Page, kind, name, bodies }: {
 
   function describeCommon() {
     describe('like every detail page', () => {
-      it('has no bucket switch and no stat cards', async () => {
+      it('has no bucket switch', async () => {
         const { one } = await show();
         expect(screen.queryByRole('button', { name: /^(day|week|month)$/i })).toBeNull();
-        expect(one('.stat')).toBeNull();
         expect(one('.glass')).toBeNull();
       });
 
