@@ -243,27 +243,31 @@ test('the bars of a rank list grow with a wide column and stay small on Overview
   }
 });
 
-test('the tiles of Recent keep 72 px, and twelve stand in a row where they fit', async ({ page }) => {
+test('Recent has twelve tiles in a row from 880 px of its own width on, else six', async ({ page }) => {
   await signedIn(page);
   await withDetail(page, track('Aerodynamic'));
-  for (const path of ['/', '/track?artist=Daft+Punk&track=Aerodynamic']) {
-    await page.goto(path);
-    const strip = page.locator('section', { has: page.getByRole('heading', { name: 'Recent' }) }).last();
-    await expect(strip.locator('li').first()).toBeVisible();
-    for (let width = 900; width <= 1920; width += 17) {
-      await page.setViewportSize({ width, height: 900 });
-      const { room, tiles } = await strip.locator('ul').evaluate((ul) => ({
-        room: ul.getBoundingClientRect().width,
-        tiles: [...ul.children].map((li) => li.getBoundingClientRect()).map(({ top, width }) => ({ top, width }))
-      }));
-      const inRow = tiles.filter(({ top }) => top === tiles[0].top).length;
-      expect(tiles[0].width, `${width}px`).toBeGreaterThanOrEqual(72);
-      const twelfth = (room - 11 * 8) / 12;
-      if (twelfth < 72) expect(inRow, `${width}px`).toBe(Math.floor((room + 8) / 80));
-      else {
-        expect(inRow, `${width}px`).toBe(12);
-        expect(tiles[0].width, `${width}px`).toBeCloseTo(twelfth, 1);
+  const strip = page.locator('section', { has: page.getByRole('heading', { name: 'Recent' }) }).last();
+  const rows = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    return strip.locator('ul').evaluate((ul) => {
+      const count = new Map<number, number>();
+      for (const { top } of [...ul.children].map((li) => li.getBoundingClientRect())) {
+        count.set(top, (count.get(top) ?? 0) + 1);
       }
+      return { room: ul.getBoundingClientRect().width, tiles: [...count.values()] };
+    });
+  };
+  for (const [path, one, two] of [
+    ['/', [12], [6, 6]],
+    ['/track?artist=Daft+Punk&track=Aerodynamic', [12, 8], [6, 6, 6, 2]]
+  ] as const) {
+    await page.goto(path);
+    await expect(strip.locator('li').first()).toBeVisible();
+    expect((await rows(900)).tiles).toEqual(two);
+    expect((await rows(1240)).tiles).toEqual(one);
+    for (let width = 900; width <= 1920; width += 17) {
+      const { room, tiles } = await rows(width);
+      expect(tiles, `${width}px`).toEqual(room >= 880 ? one : two);
     }
   }
 });
