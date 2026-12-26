@@ -28,13 +28,20 @@ describe('detailSentence', () => {
 
 describe('listSentence', () => {
   it('sums up a list', () => {
-    expect(sentenceText(listSentence('artists', 95, 'Daft Punk'))).toBe('95 artists in this range. Most played: Daft Punk.');
-    expect(sentenceText(listSentence('albums', 1, 'Discovery'))).toBe('1 album in this range. Most played: Discovery.');
-    expect(sentenceText(listSentence('tracks', 0, null))).toBe('Nothing played in this range.');
+    expect(sentenceText(listSentence('artists', 95, 'Daft Punk', 'listens')))
+      .toBe('95 artists in this range. Most played: Daft Punk.');
+    expect(sentenceText(listSentence('albums', 1, 'Discovery', 'listens')))
+      .toBe('1 album in this range. Most played: Discovery.');
+    expect(sentenceText(listSentence('tracks', 0, null, 'listens'))).toBe('Nothing played in this range.');
+  });
+
+  it('names what took the most time', () => {
+    expect(sentenceText(listSentence('artists', 95, 'Daft Punk', 'time')))
+      .toBe('95 artists in this range. Most time: Daft Punk.');
   });
 
   it('counts without a name for the top', () => {
-    expect(sentenceText(listSentence('albums', 3, null))).toBe('3 albums in this range.');
+    expect(sentenceText(listSentence('albums', 3, null, 'time'))).toBe('3 albums in this range.');
   });
 });
 

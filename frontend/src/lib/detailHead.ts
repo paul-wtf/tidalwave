@@ -1,3 +1,4 @@
+import type { SortBy } from '#lib/api/client.ts';
 import { formatCount, formatDuration, formatLongDate } from '#lib/format.ts';
 import type { SentencePart } from '#lib/overview.ts';
 
@@ -21,13 +22,14 @@ export function detailSentence({ listens, seconds, rank, artists }: {
 const NOUNS = { artists: 'artist', tracks: 'track', albums: 'album' };
 
 export function listSentence(
-  kind: 'artists' | 'tracks' | 'albums', count: number, top: string | null
-): SentencePart[] {
+  kind: 'artists' | 'tracks' | 'albums', count: number, top: string | null, sort: SortBy
+):SentencePart[] {
   if (count === 0) return [{ text: 'Nothing played in this range.' }];
   const parts: SentencePart[] = [
     { text: counted(count, NOUNS[kind]), strong: true }, { text: ' in this range.' }
   ];
-  if (top) parts.push({ text: ' Most played: ' }, { text: top, strong: true }, { text: '.' });
+  const most = sort === 'time' ? 'time' : 'played';
+  if (top) parts.push({ text: ` Most ${most}: ` }, { text: top, strong: true }, { text: '.' });
   return parts;
 }
 

@@ -7,7 +7,7 @@
   import { prefersReducedMotion } from '#lib/motion.ts';
   import { RACE_SIZE, standings, stepMs } from '#lib/race.ts';
   import { rangeQuery } from '#lib/stores/range.ts';
-  import { sharedQuery } from '#lib/stores/sharedRange.ts';
+  import { sharedQuery, type PageQuery } from '#lib/stores/sharedRange.ts';
   import Cover from './Cover.svelte';
   import SectionHead from './SectionHead.svelte';
 
@@ -17,14 +17,15 @@
   const q = $derived(token == null ? $rangeQuery : $sharedQuery);
   const still = prefersReducedMotion();
 
-  let race = $state<ArtistRace | null>(null);
-  let shownSort = $state<SortBy>('listens');
+  let shown = $state.raw<{ query: PageQuery; sort: SortBy; race: ArtistRace } | null>(null);
   let error = $state(false);
   let frame = $state(0);
   let playing = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  const last = $derived(race ? race.periods.length - 1 : 0);
+  const race = $derived(shown?.race);
+  const loading = $derived(!error && (shown?.query !== q || shown.sort !== sort));
+  const last = $derived(race? race.periods.length - 1 : 0);
   const table = $derived(race ? standings(race.artists, frame, RACE_SIZE) : null);
   const places = $derived(Math.min(RACE_SIZE, race?.artists.length ?? 0));
   const date = $derived(race && race.periods.length ? formatPeriod(race.periods[frame], race.bucket) : '');
@@ -47,7 +48,8 @@
 
   $effect(() => {
     const client = statsApi(token);
-    const { params, bucket } = q;
+    const query = q;
+    const { params, bucket } = query;
     const s = sort;
     const raceParams = s === 'time' ? { ...params, sort: s } : params;
     pause();
@@ -55,8 +57,7 @@
       token != null,
       () => client.artistRace(bucket, raceParams),
       (r) => {
-        race = r;
-        shownSort = s;
+        shown = { query, sort: s, race: r };
         frame = Math.max(0, r.periods.length - 1);
       },
       (st) => (error = st !== 'ok')
@@ -66,56 +67,52 @@
   onDestroy(pause);
 </script>
 
-<section>
+<section class="reloads" class:loading={race && loading} aria-busy={loading}>
   <SectionHead title="Race">
     {#if date}<span class="date">{date}</span>{/if}
   </SectionHead>
   {#if error}
     <p class="empty">Could not load the race. Please try again.</p>
-  {:else if race && table}
-    {#if race.periods.length === 0}
-      <p class="empty">No data yet.</p>
-    {:else}
-      <ol class:durations={shownSort === 'time'} style="--places: {places}">
-        {#each race.artists as a, i (a.artist)}
-          {@const s = table.rows[i]}
-          <li
-            class:out={!s.shown}
-            data-rank={s.rank}
-            style="--place: {Math.min(s.rank, places)}"
-            aria-hidden={!s.shown}
-          >
-            <span class="who">
-              <Cover src={a.image_url} alt="" size={24} />
-              <a class="name" href={artistHref(base, a.artist)} tabindex={s.shown ? 0 : -1}>{a.artist}</a>
-            </span>
-            <span class="track"><span class="fill" style="width: {(s.total / table.max) * 100}%"></span></span>
-            <span class="count">{shownSort === 'time' ? formatDuration(s.total) : formatCount(s.total)}</span>
-          </li>
-        {/each}
-      </ol>
-      {#if last > 0}
-        <div class="controls">
-          {#if !still}
-            <button type="button" onclick={() => (playing ? pause() : play())}>
-              {playing ? 'Pause' : 'Play'}
-            </button>
-          {/if}
-          <input
-            type="range"
-            min="0"
-            max={last}
-            step="1"
-            value={frame}
-            aria-label="Position in the race"
-            aria-valuetext={date}
-            oninput={(e) => {
-              pause();
-              frame = Number(e.currentTarget.value);
-            }}
-          />
-        </div>
-      {/if}
+  {:else if race?.periods.length && table}
+    <ol class:durations={shown?.sort === 'time'} style="--places: {places}">
+      {#each race.artists as a, i (a.artist)}
+        {@const s = table.rows[i]}
+        <li
+          class:out={!s.shown}
+          data-rank={s.rank}
+          style="--place: {Math.min(s.rank, places)}"
+          aria-hidden={!s.shown}
+        >
+          <span class="who">
+            <Cover src={a.image_url} alt="" size={24} />
+            <a class="name" href={artistHref(base, a.artist)} tabindex={s.shown ? 0 : -1}>{a.artist}</a>
+          </span>
+          <span class="track"><span class="fill" style="width: {(s.total / table.max) * 100}%"></span></span>
+          <span class="count">{shown?.sort === 'time' ? formatDuration(s.total) : formatCount(s.total)}</span>
+        </li>
+      {/each}
+    </ol>
+    {#if last > 0}
+      <div class="controls">
+        {#if !still}
+          <button type="button" onclick={() => (playing ? pause() : play())}>
+            {playing ? 'Pause' : 'Play'}
+          </button>
+        {/if}
+        <input
+          type="range"
+          min="0"
+          max={last}
+          step="1"
+          value={frame}
+          aria-label="Position in the race"
+          aria-valuetext={date}
+          oninput={(e) => {
+            pause();
+            frame = Number(e.currentTarget.value);
+          }}
+        />
+      </div>
     {/if}
   {/if}
 </section>

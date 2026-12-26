@@ -434,6 +434,32 @@ for (const kind of ['artists', 'tracks', 'albums']) for (const width of [320, 39
   });
 }
 
+test('list and race are dimmed while a new sort loads, and the head is not', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signedIn(page);
+  let release = () => {};
+  await page.route(/sort=time/, async (route) => {
+    await new Promise<void>((resolve) => {
+      const before = release;
+      release = () => { before(); resolve(); };
+    });
+    await route.fallback();
+  });
+  await page.goto('/artists');
+  const busy = page.locator('.page-body [aria-busy]');
+  for (const mode of ['List', 'Race']) {
+    await page.getByRole('button', { name: mode, exact: true }).click();
+    await page.getByRole('button', { name: 'Listens' }).click();
+    await expect(busy).toHaveCSS('opacity', '1');
+    await expect(busy.locator('li').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Time', exact: true }).click();
+    await expect(busy).toHaveCSS('opacity', '0.45');
+    await expect(page.locator('.page-head .ridge')).toHaveCSS('opacity', '1');
+    release();
+    await expect(busy).toHaveCSS('opacity', '1');
+  }
+});
+
 for (const theme of ['mocha', 'latte']) {
   test(`the tools of the lists look like those of Overview and are readable in ${theme}`, async ({ page }) => {
     await signedIn(page, { theme });

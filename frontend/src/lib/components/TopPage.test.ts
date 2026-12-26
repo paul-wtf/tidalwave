@@ -125,7 +125,19 @@ describe('the head of a list page', () => {
     expect(one('.sentence')).toHaveTextContent(/^No album names in this range\.$/);
   });
 
-  it('stands there before the first answer, and no list says that it is empty', async () => {
+  it('names what took the most time once the rows are sorted by it', async () => {
+    const { release } = stubDeferredFetch((u) => BODIES[last(u)], (u) => u.searchParams.has('sort'));
+    const { container } = render(TopPage, { props: { kind: 'artists' } });
+    const sentence = () => container.querySelector('.sentence');
+    await screen.findByRole('link', { name: 'Kavinsky' });
+    await press('Time');
+    await settle();
+    expect(sentence()).toHaveTextContent(/Most played: Daft Punk\.$/);
+    release();
+    await waitFor(() => expect(sentence()).toHaveTextContent(/Most time: Daft Punk\.$/));
+  });
+
+  it('stands there before the first answer, and nothing says that the range is empty', async () => {
     const { release } = stubDeferredFetch((u) => ({ ...BODIES, ...EMPTY })[last(u)], () => true);
     render(TopPage, { props: { kind: 'artists' } });
     await settle();
@@ -134,7 +146,7 @@ describe('the head of a list page', () => {
     expect(screen.queryByText('No data yet.')).toBeNull();
     expect(screen.queryByText('Nothing played in this range.')).toBeNull();
     release();
-    expect(await screen.findByText('No data yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing played in this range.')).toBeInTheDocument();
   });
 
   it.each(KINDS)('keeps its controls in the head: %s', async (kind) => {
@@ -171,10 +183,31 @@ describe('the head of a list page', () => {
 });
 
 describe('the list', () => {
-  it.each(KINDS)('says so when nothing was played: %s', async (kind) => {
-    const { one } = await show(kind, EMPTY);
-    expect(one('.sentence')).toHaveTextContent(/^Nothing played in this range\.$/);
-    expect(screen.getByText('No data yet.')).toBeInTheDocument();
+  it.each(KINDS)('says so when nothing was played, only in the head: %s', async (kind) => {
+    const { one } = setup(kind, EMPTY);
+    await waitFor(() => expect(one('.sentence')).toHaveTextContent(/^Nothing played in this range\.$/));
+    expect(one('.page-body')).toBeNull();
+    expect(screen.queryByText('No data yet.')).toBeNull();
+  });
+
+  it('is busy while a new sort or range loads, and a new sort leaves the head alone', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => BODIES[last(u)],
+      (u) => u.searchParams.has('sort') || u.searchParams.get('start') === '2026-10-01'
+    );
+    const { container } = render(TopPage, { props: { kind: 'artists' } });
+    await screen.findByRole('link', { name: 'Kavinsky' });
+    const busy = () => ['.page-body [aria-busy]', 'header']
+      .map((part) => container.querySelector(part)!.getAttribute('aria-busy'));
+    expect(busy()).toEqual(['false', 'false']);
+    await press('Time');
+    expect(busy()).toEqual(['true', 'false']);
+    release();
+    await waitFor(() => expect(busy()).toEqual(['false', 'false']));
+    range.set(OCTOBER);
+    await waitFor(() => expect(busy()).toEqual(['true', 'true']));
+    release();
+    await waitFor(() => expect(busy()).toEqual(['false', 'false']));
   });
 
   it('shows every item, with platform links and large covers', async () => {
@@ -450,16 +483,29 @@ describe('the collage', () => {
     expect(calls.every((c) => c.startsWith('/shared/TOK/'))).toBe(true);
   });
 
-  it.each([
-    ['the range has no albums', []],
-    ['no album has a name', [{ album: null, artist: 'Justice', count: 20, image_url: null }]]
-  ])('is disabled while %s', async (_, albums) => {
-    await show('albums', { 'top-albums': albums });
+  it('is disabled while the range has no albums', async () => {
+    setup('albums', EMPTY);
+    await screen.findByText('Nothing played in this range.');
+    expect(button('Collage')).toBeDisabled();
+  });
+
+  it('is disabled while no album has a name', async () => {
+    await show('albums', { 'top-albums': [{ album: null, artist: 'Justice', count: 20, image_url: null }] });
     expect(button('Collage')).toBeDisabled();
   });
 });
 
 describe('the race', () => {
+  it('is not there when nothing was played', async () => {
+    const { one } = setup('artists', { ...EMPTY, 'artist-race': { bucket: 'day', periods: [], artists: [] } });
+    await screen.findByText('Nothing played in this range.');
+    await press('Race');
+    await settle();
+    expect(button('Race')).toHaveAttribute('aria-pressed', 'true');
+    expect(one('.page-body')).toBeNull();
+    expect(screen.queryByText('No data yet.')).toBeNull();
+  });
+
   it('stands in place of the list', async () => {
     const { calls, one } = await show('artists');
     expect(button('List')).toHaveAttribute('aria-pressed', 'true');

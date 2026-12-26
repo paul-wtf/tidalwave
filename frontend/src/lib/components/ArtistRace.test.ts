@@ -165,10 +165,33 @@ describe('ArtistRace', () => {
     await waitFor(() => expect(row('Late').querySelector('.count')).toHaveTextContent('1h 30m'));
   });
 
-  it('has an empty and an error state', async () => {
+  it('is busy while another sort or range loads', async () => {
+    const { release } = stubDeferredFetch(
+      () => race, (u) => u.searchParams.has('sort') || u.searchParams.get('start') === '2026-10-01'
+    );
+    const { container, rerender } = render(ArtistRace, { sort: 'listens' });
+    const busy = () => container.querySelector('section')!.getAttribute('aria-busy');
+    await screen.findByText('Late');
+    expect(busy()).toBe('false');
+    await rerender({ sort: 'time' });
+    expect(busy()).toBe('true');
+    release();
+    await waitFor(() => expect(busy()).toBe('false'));
+    await rerender({ sort: 'listens' });
+    await waitFor(() => expect(busy()).toBe('false'));
+    range.set({ kind: 'custom', from: '2026-10-01', to: '2026-10-31' });
+    await waitFor(() => expect(busy()).toBe('true'));
+    expect(screen.getByText('Late')).toBeInTheDocument();
+    release();
+    await waitFor(() => expect(busy()).toBe('false'));
+  });
+
+  it('shows no rows for an empty range, and has an error state', async () => {
     mockApi({ '/stats/artist-race': { bucket: 'day', periods: [], artists: [] } });
-    const { unmount } = render(ArtistRace);
-    await waitFor(() => expect(screen.getByText('No data yet.')).toBeInTheDocument());
+    const { container, unmount } = render(ArtistRace);
+    await waitFor(() => expect(container.querySelector('section')).toHaveAttribute('aria-busy', 'false'));
+    expect(container.querySelector('li')).toBeNull();
+    expect(screen.queryByText('No data yet.')).toBeNull();
     unmount();
     mockApi({});
     render(ArtistRace);

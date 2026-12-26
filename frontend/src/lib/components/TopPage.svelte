@@ -40,7 +40,9 @@
   const loaded = $derived(arrived?.token === token ? arrived : null);
   const loading = $derived(loaded?.query !== view.query);
   const shown = $derived(loaded && list.shown);
-  const racing = $derived(kind === 'artists' && mode === 'race');
+  const listLoading = $derived(loading || shown?.position !== list.wanted);
+  const nothingPlayed = $derived(loaded?.summary.total_listens === 0);
+  const racing =$derived(kind === 'artists' && mode === 'race');
 
   $effect(() => {
     const client = statsApi(token);
@@ -85,7 +87,7 @@
     const count = loaded.summary[COUNTS[kind]];
     if (count === 0 && items.length) return [{ text: 'No album names in this range.' }];
     const top = kind === 'albums' ? items[albums.findIndex(isNamed)] : items[0];
-    return listSentence(kind, count, top?.label ?? null);
+    return listSentence(kind, count, top?.label ?? null, shown.position);
   });
 
   // Without a series the head would keep the ridge of the share before this one.
@@ -131,19 +133,23 @@
     {tools}
   />
 
-  <div class="page-body">
-    {#if racing}
-      {#key token}<ArtistRace {token} sort={list.wanted} />{/key}
-    {:else if shown}
-      <RankList
-        title="Top {kind}"
-        items={shown.data.items}
-        cover={44}
-        formatValue={shown.position === 'time' ? formatDuration : undefined}
-        platforms
-      />
-    {/if}
-  </div>
+  {#if !nothingPlayed}
+    <div class="page-body">
+      {#if racing}
+        {#key token}<ArtistRace {token} sort={list.wanted} />{/key}
+      {:else if shown}
+        <div class="reloads" class:loading={listLoading} aria-busy={listLoading}>
+          <RankList
+            title="Top {kind}"
+            items={shown.data.items}
+            cover={44}
+            formatValue={shown.position === 'time' ? formatDuration : undefined}
+            platforms
+          />
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   {#if collageOpen && shown}
     <CollageDialog albums={shown.data.albums} onclose={() => (collageOpen = false)} />

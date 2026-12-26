@@ -333,6 +333,13 @@ h1, h2, h3 {
     padding: 22px 18px 40px;
   }
 }
+/* Old numbers while new ones load; the ridge of a PageHead looks the same then. */
+.reloads {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.reloads.loading {
+  opacity: 0.45;
+}
 .page-message {
   max-width: 1180px;
   margin: 0 auto;
