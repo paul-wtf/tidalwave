@@ -2,6 +2,25 @@ apiVersion: v1
 entries:
   tidalwave:
   - apiVersion: v2
+    appVersion: 0.11.0
+    created: "2026-12-26T14:53:06.732693691Z"
+    description: Self-hosted multi-user Tidal listening tracker
+    digest: c304f6c70fcf0aa97e007b068dc8cc287f4f200dd475c58ef1d2e71fa4cc8f2d
+    home: https://github.com/paul-wtf/tidalwave
+    keywords:
+    - tidal
+    - listenbrainz
+    - scrobbling
+    - listening-tracker
+    - self-hosted
+    name: tidalwave
+    sources:
+    - https://github.com/paul-wtf/tidalwave
+    type: application
+    urls:
+    - https://github.com/paul-wtf/tidalwave/releases/download/tidalwave-0.11.0/tidalwave-0.11.0.tgz
+    version: 0.11.0
+  - apiVersion: v2
     appVersion: 0.10.0
     created: "2026-12-26T00:56:26.150054067Z"
     description: Self-hosted multi-user Tidal listening tracker
@@ -549,4 +568,4 @@ entries:
     urls:
     - https://github.com/SpotifyNutzeer/tidalwave/releases/download/tidalwave-0.1.0/tidalwave-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-26T00:56:26.15027085Z"
+generated: "2026-12-26T14:53:06.732877584Z"
