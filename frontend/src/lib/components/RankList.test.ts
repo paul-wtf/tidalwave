@@ -175,6 +175,29 @@ describe('the platform links of RankList', () => {
       expect(spotify()[0]).toHaveAccessibleName('Open “The Midnight Sunset” on Spotify');
     });
 
+    describe('in a column of', () => {
+      const inColumn = (width: number) => {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+        return render(RankList, { title: 'Top tracks', items: songs, platforms: true });
+      };
+      afterEach(() => vi.restoreAllMocks());
+
+      it('500 px are always there, and the pointer changes nothing', async () => {
+        const { container } = inColumn(500);
+        expect(spotify()).toHaveLength(2);
+        const before = container.innerHTML;
+        await fireEvent.pointerEnter(row('Sunset'));
+        expect(container.innerHTML).toBe(before);
+      });
+
+      it('501 px wait for the pointer', async () => {
+        inColumn(501);
+        expect(spotify()).toHaveLength(0);
+        await fireEvent.pointerEnter(row('Sunset'));
+        expect(spotify()).toHaveLength(1);
+      });
+    });
+
     it('stay on a row without a link, which has nothing else to focus', () => {
       render(RankList, { title: 'Top tracks', items: [{ label: 'Loose', count: 1, query: 'Loose' }], platforms: true });
       expect(spotify()).toHaveLength(1);

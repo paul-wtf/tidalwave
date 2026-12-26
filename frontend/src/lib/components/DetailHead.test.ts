@@ -1,5 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
-import { createRawSnippet, type ComponentProps } from 'svelte';
+import { createRawSnippet, tick, type ComponentProps } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coverAccent, extractCoverColor } from '#lib/coverColor.ts';
 import { config } from '#lib/stores/config.ts';
@@ -140,7 +140,8 @@ describe('the tint of DetailHead', () => {
   it('keeps mauve when the cover has no usable colour', async () => {
     const { head } = draw();
     await waitFor(() => expect(extract).toHaveBeenCalled());
-    await Promise.resolve();
+    await extract.mock.results[0].value;
+    await tick();
     expect(accent(head)).toBe('');
   });
 
@@ -164,8 +165,8 @@ describe('the tint of DetailHead', () => {
     const { head, rerender } = draw();
     await rerender({ image: 'https://img.test/b.jpg' });
     finishFirst(COLOR);
-    await Promise.resolve();
-    await Promise.resolve();
+    await extract.mock.results[0].value;
+    await tick();
     expect(accent(head)).toBe('');
   });
 });

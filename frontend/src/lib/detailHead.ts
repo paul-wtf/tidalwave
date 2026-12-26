@@ -12,7 +12,7 @@ export function detailSentence({ listens, seconds, rank, artists }: {
     { text: seconds > 0 ? `, ${formatDuration(seconds)} listened.` : '.' }
   ];
   if (rank != null) {
-    parts.push({ text: ' ' }, { text: `Number ${formatCount(rank)}`, strong: true }, { text: ' in this range.' });
+    parts.push({ text: ' ' }, { text: `Number\u00a0${formatCount(rank)}`, strong: true }, { text: ' in this range.' });
   }
   if (artists !== undefined) parts.push({ text: ` ${counted(artists, 'artist')}.` });
   return parts;

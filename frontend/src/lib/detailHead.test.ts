@@ -5,8 +5,8 @@ import { sentenceText } from '#lib/overview.ts';
 describe('detailSentence', () => {
   it('tells plays, time and rank', () => {
     const parts = detailSentence({ listens: 409, seconds: 93600, rank: 1 });
-    expect(sentenceText(parts)).toMatch(/^409 plays, .+ listened\. Number 1 in this range\.$/);
-    expect(parts.filter((p) => p.strong).map((p) => p.text)).toEqual(['409 plays', 'Number 1']);
+    expect(sentenceText(parts)).toMatch(/^409 plays, .+ listened\. Number\u00a01 in this range\.$/);
+    expect(parts.filter((p) => p.strong).map((p) => p.text)).toEqual(['409 plays', 'Number\u00a01']);
   });
 
   it('leaves out what it does not know', () => {

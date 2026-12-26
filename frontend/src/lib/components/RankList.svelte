@@ -26,6 +26,11 @@
   let opened = $state.raw<ListItem[]>();
   const expanded = $derived(opened === items);
 
+  /** Up to here a name beside six links would keep less than about 150 px. */
+  const NARROW = 500;
+  let width = $state(0);
+  const narrow = $derived(width > 0 && width <= NARROW);
+
   const hoverable = window.matchMedia?.('(hover: hover)').matches;
   let hovered = $state<number | null>(null);
   let focused = $state<number | null>(null);
@@ -35,18 +40,17 @@
   }
 </script>
 
-<section class:platforms>
+<section bind:clientWidth={width}>
   <SectionHead {title} {href} />
   {#if items.length === 0}
     <p class="empty">No data yet.</p>
   {:else}
     <ol>
       {#each expanded ? items : items.slice(0, limit) as item, i}
-        {@const always = !hoverable || !item.href}
+        {@const always = narrow || !hoverable || !item.href}
         {@const linked = platforms && item.query && (always || hovered === i || focused === i)}
         <li
-          class:staying={linked && always}
-          class:passing={linked && !always}
+          class:two-lines={linked && narrow}
           onpointerenter={() => (hovered = i)}
           onpointerleave={() => hovered === i && (hovered = null)}
           onfocusin={() => (focused = i)}
@@ -78,9 +82,6 @@
 <style>
   section {
     min-width: 0;
-  }
-  .platforms {
-    container-type: inline-size;
   }
   ol {
     display: grid;
@@ -130,39 +131,29 @@
       opacity: 0;
     }
   }
-  /* Too narrow for name and links in one column. Links that stay get a line of their own; those
-     that come with the pointer cover the bar instead, because the row must not get taller then. */
-  @container (max-width: 430px) {
-    .bar {
-      grid-area: 1 / 4;
-    }
-    .count {
-      grid-area: 1 / 5;
-    }
-    .passing .what {
-      grid-area: 1 / 3 / auto / 5;
-    }
-    .passing .bar {
-      visibility: hidden;
-    }
-    .staying {
-      row-gap: 3px;
-    }
-    .staying .what {
-      display: contents;
-    }
-    .staying .name {
-      grid-area: 1 / 3;
-    }
-    .staying .links {
-      grid-area: 2 / 3 / auto / -1;
-    }
-    .staying .rank {
-      grid-area: 1 / 1 / span 2;
-    }
-    .staying > :global(:is(img, .placeholder)) {
-      grid-area: 1 / 2 / span 2;
-    }
+  .two-lines {
+    row-gap: 3px;
+  }
+  .two-lines .what {
+    display: contents;
+  }
+  .two-lines .name {
+    grid-area: 1 / 3;
+  }
+  .two-lines .bar {
+    grid-area: 1 / 4;
+  }
+  .two-lines .count {
+    grid-area: 1 / 5;
+  }
+  .two-lines .links {
+    grid-area: 2 / 3 / auto / -1;
+  }
+  .two-lines .rank {
+    grid-area: 1 / 1 / span 2;
+  }
+  .two-lines > :global(:is(img, .placeholder)) {
+    grid-area: 1 / 2 / span 2;
   }
   .bar {
     height: 4px;
