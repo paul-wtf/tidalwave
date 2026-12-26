@@ -9,7 +9,7 @@
   let {
     title, items, href, cover = 30, formatValue = formatCount, limit = Infinity, max, platforms = false
   }: {
-    title: string;
+    title?: string;
     items: ListItem[];
     href?: string;
     cover?: number;
@@ -26,7 +26,7 @@
   let opened = $state.raw<ListItem[]>();
   const expanded = $derived(opened === items);
 
-  /** Up to here a name beside six links would keep less than about 150 px. */
+  /** Up to here a name beside six links would keep less than about 175 px. */
   const NARROW = 500;
   let width = $state(0);
   const narrow = $derived(width > 0 && width <= NARROW);
@@ -41,7 +41,7 @@
 </script>
 
 <section bind:clientWidth={width}>
-  <SectionHead {title} {href} />
+  {#if title}<SectionHead {title} {href} />{/if}
   {#if items.length === 0}
     <p class="empty">No data yet.</p>
   {:else}

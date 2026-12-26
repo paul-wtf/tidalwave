@@ -240,7 +240,7 @@
   </PageHead>
 
   {#if loaded && played}
-    <div class="body">
+    <div class="page-body">
       <div class="tops">
         <section>
           <SectionHead title="Top albums" href="{base}/albums" />
@@ -302,15 +302,6 @@
     color: var(--text-muted);
   }
 
-  .body {
-    container-type: inline-size;
-    display: flex;
-    flex-direction: column;
-    gap: 44px;
-    max-width: 1240px;
-    margin: 0 auto;
-    padding: 30px 44px 56px;
-  }
   .tops {
     display: grid;
     gap: 44px;
@@ -332,11 +323,6 @@
   @container (min-width: 1100px) {
     .tops {
       grid-template-columns: 738px minmax(0, 1fr);
-    }
-  }
-  @media (max-width: 899px) {
-    .body {
-      padding: 22px 18px 40px;
     }
   }
 

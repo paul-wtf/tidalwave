@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { contrast, signedIn, withInsights } from './fixtures';
+import { contrast, LONG, signedIn, withArtist, withInsights } from './fixtures';
 
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
@@ -273,6 +273,25 @@ for (const width of [320, 390, 1280]) {
     }
   });
 }
+
+test('an artist page with a very long name does not scroll sideways at 320 and 390 px', async ({ page }) => {
+  await signedIn(page);
+  await withArtist(page, LONG);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/artist?artist=${LONG}`);
+    await expect(page.getByRole('heading', { level: 1, name: LONG })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Recent' })).toBeVisible();
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
+    const outside = await page.locator('.page-head :is(h1, p, a), .page-body :is(h2, .tile, .count)').evaluateAll(
+      (all) => all.filter((el) => el.getBoundingClientRect().right > innerWidth).map((el) => el.textContent)
+    );
+    expect(outside).toEqual([]);
+  }
+});
 
 test('Overview does not scroll sideways at 320 and 390 px', async ({ page }) => {
   await signedIn(page);

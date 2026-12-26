@@ -62,6 +62,12 @@ describe('RankList', () => {
     expect(screen.queryByRole('link', { name: 'View all →' })).toBeNull();
   });
 
+  it('has no heading without a title', () => {
+    render(RankList, { items });
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(5);
+  });
+
   it('says so when there is nothing to rank', () => {
     render(RankList, { title: 'Top artists', items: [] });
     expect(screen.getByText('No data yet.')).toBeInTheDocument();

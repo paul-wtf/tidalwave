@@ -318,6 +318,22 @@ h1, h2, h3 {
   }
 }
 
+/* The blocks below a PageHead, in line with its text. */
+.page-body {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 30px 44px 56px;
+}
+@media (max-width: 899px) {
+  .page-body {
+    padding: 22px 18px 40px;
+  }
+}
+
 /* Dashboard layout, for every page without a layout of its own (Overview, Insights, Year).
    A vertical stack of full-width blocks; the .row blocks lay their cards out
    horizontally so the charts sit side by side instead of stacking into one

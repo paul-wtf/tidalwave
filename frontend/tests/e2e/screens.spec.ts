@@ -1,12 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { signedIn, withInsights } from './fixtures';
+import { signedIn, withArtist, withInsights } from './fixtures';
 
 test.skip(!process.env.SCREENS, 'set SCREENS to save screenshots');
 
 const PAGES = [
   { name: 'overview', path: '/', shows: 'Big Jet Plane' },
   { name: 'insights', path: '/insights', shows: 'Nightcall' },
-  { name: 'artists', path: '/artists', shows: 'Kavinsky' }
+  { name: 'artists', path: '/artists', shows: 'Kavinsky' },
+  { name: 'artist', path: '/artist?artist=Daft+Punk', shows: 'Homework' }
 ];
 const SIZES = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
 
@@ -16,6 +17,7 @@ for (const { name, path, shows } of PAGES) for (const size of SIZES) for (const 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signedIn(page, { theme });
     await withInsights(page);
+    if (name === 'artist') await withArtist(page, 'Daft Punk');
     await page.goto(path);
     await expect(page.getByRole('slider', { name: 'Selected range' })).toBeVisible();
     await expect(page.getByText(shows).first()).toBeVisible();

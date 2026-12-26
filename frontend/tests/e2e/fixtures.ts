@@ -139,7 +139,8 @@ function metricsOverTime(query: URLSearchParams) {
 const limited = (rows: unknown[]) => (query: URLSearchParams) =>
   rows.slice(0, Number(query.get('limit') ?? rows.length));
 
-const LONG = 'Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamteng';
+/** 70 characters without a space. */
+export const LONG = 'Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamteng';
 const TOP = [
   ['Daft Punk', 'Discovery', 'Aerodynamic'],
   ['Kavinsky', 'OutRun', 'Nightcall'],
@@ -235,6 +236,27 @@ export const contrast = (text: Locator) => text.evaluate((el) => {
   const [dark, light] = (pair as number[]).sort((a, b) => a - b);
   return (light + 0.05) / (dark + 0.05);
 });
+
+export const artist = (name: string): Record<string, unknown> => ({
+  artist: {
+    artist: name, listens: 409, seconds: 94_888, unknown_duration_listens: 0, rank: 1, image_url: null,
+    first_listen: '2024-03-03T12:00:00Z', last_listen: ago(0),
+    tags: ['electronic', 'french house', 'disco'], hours: clock, weekdays: overview.weekday
+  },
+  'top-tracks': limited(TOP.map(([, , track], i) => ({
+    track, artist: name, count: 60 - i * 4, image_url: null
+  }))),
+  'top-albums': limited(['Discovery', 'Random Access Memories', 'Homework'].map((album, i) => ({
+    album, artist: name, count: [297, 88, 27][i], image_url: null
+  }))),
+  recent: limited(Array.from({ length: 12 }, (_, i) => ({
+    id: i + 1, track: TOP[i][2], artist: name, album: 'Discovery', played_at: ago(i / 3), image_url: null
+  })))
+});
+
+export async function withArtist(page: Page, name: string, over: Record<string, unknown> = {}) {
+  await answer(page, 'stats', { ...artist(name), ...over });
+}
 
 export async function withInsights(page: Page, over: Record<string, unknown> = {}) {
   await answer(page, 'stats', { ...insights, ...over });
