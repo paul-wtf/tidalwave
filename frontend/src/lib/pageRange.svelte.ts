@@ -40,7 +40,10 @@ export function pageRange(token: () => string | undefined) {
     /** For formatting: null in a share, whose times come as the wall clock of its owner. */
     get tz() { return shared ? null : zone; },
     get today() { return today; },
-    /** Reads the clock, the selection and the scope: an effect that loads wraps it in `untrack`. */
+    /**
+     * `ask` and `limits` read the clock, the selection, the scope and the history: an effect that
+     * loads wraps both in `untrack`.
+     */
     ask: (): Asked => ({
       token: token(),
       query,
