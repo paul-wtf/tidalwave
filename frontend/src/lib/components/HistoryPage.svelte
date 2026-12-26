@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Readable } from 'svelte/store';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { statsApi, type ListenSource, type RecentItem, type StatsParams } from '#lib/api/client.ts';
   import { loadDetail } from '#lib/detailLoader.ts';
@@ -56,14 +57,17 @@
       ? raw
       : '';
   });
-  const urlArtist = $derived(page.url.searchParams.get('artist') || undefined);
-  const urlAlbum = $derived(page.url.searchParams.get('album') || undefined);
-  const urlTrack = $derived(page.url.searchParams.get('track') || undefined);
+  const urlArtist = $derived(page.url.searchParams.get('artist') ?? '');
+  const urlAlbum = $derived(page.url.searchParams.get('album') ?? '');
+  const urlTrack = $derived(page.url.searchParams.get('track') ?? '');
 
   let dateFilter = $state('');
   let queryInput = $state('');
   let queryFilter = $state('');
   let sourceFilter = $state<'' | ListenSource>('');
+  let artistFilter = $state('');
+  let albumFilter = $state('');
+  let trackFilter = $state('');
   let targetSession = $state<string | null>(null);
   let items = $state<RecentItem[]>([]);
   let hasMore = $state(false);
@@ -76,6 +80,9 @@
     queryInput = urlQuery;
     queryFilter = urlQuery;
     sourceFilter = urlSource;
+    artistFilter = urlArtist;
+    albumFilter = urlAlbum;
+    trackFilter = urlTrack;
     targetSession = urlSession;
   });
 
@@ -104,9 +111,9 @@
       : (rangeParams ?? {});
     return {
       ...baseRange,
-      artist: urlArtist,
-      album: urlAlbum,
-      track: urlTrack,
+      artist: artistFilter || undefined,
+      album: albumFilter || undefined,
+      track: trackFilter || undefined,
       source: sourceFilter || undefined,
       q: queryFilter.trim() || undefined,
       ...extra
@@ -176,7 +183,12 @@
   }
 
   const sessions = $derived(groupSessions(items));
-  const hasFilters = $derived(Boolean(dateFilter || queryFilter.trim() || sourceFilter));
+  const named = $derived(
+    [['Artist', artistFilter], ['Album', albumFilter], ['Track', trackFilter]].filter(([, value]) => value)
+  );
+  const hasFilters = $derived(
+    Boolean(dateFilter || queryFilter.trim() || sourceFilter || named.length)
+  );
 
   function clearFilters() {
     clearTimeout(debounceTimer);
@@ -184,7 +196,11 @@
     queryInput = '';
     queryFilter = '';
     sourceFilter = '';
+    artistFilter = '';
+    albumFilter = '';
+    trackFilter = '';
     targetSession = null;
+    if (page.url.search) void goto(page.url.pathname, { replace: true, reset: false });
   }
 </script>
 
@@ -195,6 +211,12 @@
   <div class="dashboard">
     <section class="glass filters" aria-label="History filters">
       <form class="controls" onsubmit={onSearchSubmit}>
+        {#each named as [label, value] (label)}
+          <p class="field">
+            <span class="label">{label}</span>
+            <span class="value">{value}</span>
+          </p>
+        {/each}
         <label class="field">
           <span class="label">Date</span>
           <input
@@ -319,6 +341,14 @@
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
+    margin: 0;
+  }
+  .value {
+    padding: 0.45rem 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: normal;
+    overflow-wrap: anywhere;
   }
   .field.grow {
     flex: 1 1 14rem;

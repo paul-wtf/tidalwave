@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import {
-  album, comparison, contrast, genre, LONG, signedIn, titlePages, track, withArtist, withDetail, withInsights,
-  withTitlePage
+  album, comparison, contrast, genre, listens, LONG, shared, signedIn, titlePages, track, withArtist, withDetail,
+  withInsights, withTitlePage
 } from './fixtures';
 
 for (const width of [320, 390]) {
@@ -661,6 +661,35 @@ for (const title of titlePages) {
       expect(first!.x, `${width}px`).toBeCloseTo(head!.x, 0);
       expect(first!.y).toBeGreaterThanOrEqual(head!.y + head!.height);
     }
+  });
+}
+
+for (const base of ['', '/s/TOK']) {
+  test(`History shows and clears the artist of ${base}/history at 320 px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    if (base) await shared(page, 'TOK', { recent: listens });
+    else {
+      await signedIn(page);
+      await withDetail(page, { recent: listens });
+    }
+    const asked: (string | null)[] = [];
+    page.on('request', (r) => {
+      if (/\/recent\?/.test(r.url())) asked.push(new URL(r.url()).searchParams.get('artist'));
+    });
+    await page.goto(`${base}/history?artist=${LONG}`);
+    const filters = page.getByRole('region', { name: 'History filters' });
+    await expect(filters.getByText(LONG)).toBeVisible();
+    await expect(page.locator('.session li')).toHaveCount(1);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
+
+    await filters.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page).toHaveURL(new RegExp(`${base}/history$`));
+    await expect(filters.getByText(LONG)).toHaveCount(0);
+    await expect(page.locator('.session li')).toHaveCount(12);
+    expect(asked).toEqual([LONG, null]);
   });
 }
 
