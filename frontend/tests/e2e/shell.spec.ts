@@ -109,6 +109,21 @@ test.describe('at 1280px', () => {
     expect((await look()).fills).toBe(false);
   });
 
+  for (const width of [1440, 390]) {
+    test(`the strip stays in place without the history row, ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await signedIn(page);
+      await withHistory(page, 1000);
+      await page.goto('/');
+      await page.getByRole('button', { name: '30d', exact: true }).click();
+      await expect(page.locator('.track .history')).toHaveCount(1);
+      const strip = await page.locator('.strip').boundingBox();
+      await page.getByRole('button', { name: 'all', exact: true }).click();
+      await expect(page.locator('.track .history')).toHaveCount(0);
+      expect(await page.locator('.strip').boundingBox()).toEqual(strip);
+    });
+  }
+
   test('a shared view has the strip and a rail without account', async ({ page }) => {
     await shared(page, 'tok');
     await page.goto('/s/tok');
