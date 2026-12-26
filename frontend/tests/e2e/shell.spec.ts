@@ -274,7 +274,7 @@ test.describe('chapters of Insights', () => {
     await expect(taste.getByText('7h 0m')).toBeVisible();
     expect(await position()).toBe(before);
     await yearly.click();
-    await expect(yearly).toHaveClass(/active/);
+    await expect(yearly).toHaveAttribute('aria-pressed', 'true');
     await expect(taste.getByText('2025', { exact: true })).toBeAttached();
     expect(await position()).toBe(before);
   });

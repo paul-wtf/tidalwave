@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedIn, withInsights } from './fixtures';
+import { contrast, signedIn, withInsights } from './fixtures';
 
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
@@ -130,6 +130,48 @@ for (const width of [390, 1440]) {
     expect(area.width).toBeCloseTo(box.width, 0);
     // The one area ends at the peak, 12px from either edge.
     expect(area.height).toBeCloseTo(200 - 24, 0);
+  });
+}
+
+for (const width of [320, 1440]) {
+  test(`the middle label of the taste chart stands under its period at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const series = [{ name: 'post-rock', values: [40, 80, 60, 20] }];
+    const periods = ['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'];
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series } }
+    });
+    await page.goto('/insights');
+    const image = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const chart = (await image.boundingBox())!;
+    const axis = image.locator('+ .axis');
+    const label = async (text: string) => (await axis.getByText(text).boundingBox())!;
+    const [first, third, last] = [await label('2026-07'), await label('2026-09'), await label('2026-10')];
+    expect(Math.abs(third.x + third.width / 2 - (chart.x + (chart.width * 2) / 3))).toBeLessThan(1);
+    expect(third.x - (first.x + first.width)).toBeGreaterThan(8);
+    expect(last.x - (third.x + third.width)).toBeGreaterThan(8);
+    expect(Math.abs(third.y - last.y)).toBeLessThan(1);
+  });
+}
+
+for (const theme of ['mocha', 'latte']) {
+  test(`the active buttons of the taste chapter are readable and look alike in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await withInsights(page);
+    await page.goto('/insights');
+    const pressed = page.locator('#taste').getByRole('button', { pressed: true });
+    await expect(pressed).toHaveText(['Listens', 'Genres', 'Monthly']);
+    const looks = [];
+    for (const button of await pressed.all()) {
+      expect(await contrast(button)).toBeGreaterThan(4.5);
+      looks.push(await button.evaluate((el) => {
+        const { color, backgroundColor, fontSize, fontWeight, height } = getComputedStyle(el);
+        return { color, backgroundColor, fontSize, fontWeight, height };
+      }));
+    }
+    expect(looks[1]).toEqual(looks[0]);
+    expect(looks[2]).toEqual(looks[0]);
   });
 }
 

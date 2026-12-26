@@ -474,7 +474,7 @@ describe('InsightsPage, switches', () => {
   it('the switch on taste over time asks only for that chart', async () => {
     const { page, calls } = await show();
     await userEvent.click(button('Yearly'));
-    await waitFor(() => expect(button('Yearly')).toHaveClass('active'));
+    await waitFor(() => expect(button('Yearly')).toHaveAttribute('aria-pressed', 'true'));
     expect(page()).toHaveLength(12);
     expect(calls('taste-evolution').map((u) => u.searchParams.get('bucket'))).toEqual(['month', 'year']);
   });
@@ -483,7 +483,7 @@ describe('InsightsPage, switches', () => {
     const { page, calls } = await show();
     await userEvent.click(button('Time'));
     await userEvent.click(button('Yearly'));
-    await waitFor(() => expect(button('Yearly')).toHaveClass('active'));
+    await waitFor(() => expect(button('Yearly')).toHaveAttribute('aria-pressed', 'true'));
     range.set(OCTOBER);
     await waitFor(() => expect(page()).toHaveLength(11 + 2 + 11));
     await settle();

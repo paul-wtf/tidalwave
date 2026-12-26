@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { addDays, diffDays, localDate } from '../../src/lib/days.ts';
 
 const DAY = 86_400_000;
@@ -215,6 +215,26 @@ export async function shared(page: Page, token: string, over: Record<string, unk
     history: dailyHistory(HISTORY_DAYS)
   });
 }
+
+/** The contrast of a text on the nearest background behind it, which has to be opaque. */
+export const contrast = (text: Locator) => text.evaluate((el) => {
+  const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const luminance = (color: string) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
+    if (a < 255) return null;
+    const [x, y, z] = [r, g, b].map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+  };
+  let behind: Element | null = el;
+  while (behind && /, 0\)$/.test(getComputedStyle(behind).backgroundColor)) behind = behind.parentElement;
+  const pair = [getComputedStyle(el).color, getComputedStyle(behind!).backgroundColor].map(luminance);
+  if (pair.includes(null)) throw new Error('not opaque');
+  const [dark, light] = (pair as number[]).sort((a, b) => a - b);
+  return (light + 0.05) / (dark + 0.05);
+});
 
 export async function withInsights(page: Page, over: Record<string, unknown> = {}) {
   await answer(page, 'stats', { ...insights, ...over });
