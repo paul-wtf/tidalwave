@@ -560,6 +560,62 @@ describe('InsightsPage, switches', () => {
   });
 });
 
+describe('InsightsPage, switches under failing and replaced loads', () => {
+  const button = (name: string) => screen.getByRole('button', { name });
+  const byTime = (u: URL) => u.searchParams.has('sort');
+  const genre = (name: string) => (
+    { genres: [{ genre: name, listens: 4, seconds: 60, artists: 1 }], artists: 1, tagged_artists: 1 }
+  );
+
+  it('drops the answer of a switch that was pressed back', async () => {
+    const { release, calls } = serve({
+      genres: (u: URL) => genre(byTime(u) ? 'by time' : 'by listens')
+    }, byTime);
+    render(InsightsPage);
+    await screen.findByRole('link', { name: 'by listens' });
+    await userEvent.click(button('Time'));
+    await userEvent.click(button('Listens'));
+    await release();
+    await settle();
+    expect(button('Listens')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: 'by listens' })).toBeInTheDocument();
+    expect(calls('genres')).toHaveLength(2);
+  });
+
+  it('asks the next range with a position chosen during a load that failed', async () => {
+    const { release, calls } = serve({
+      records: (u: URL) => (start(u) === OCTOBER.from ? undefined : RECORDS)
+    }, (u) => start(u) === OCTOBER.from && pathOf(u) === 'records');
+    render(InsightsPage);
+    await screen.findByRole('region', { name: 'Taste' });
+    range.set(OCTOBER);
+    await settle();
+    await userEvent.click(button('Time'));
+    await release();
+    await screen.findByText(/^Could not load/);
+    range.set(NOVEMBER);
+    await waitFor(() => expect(button('Time')).toHaveAttribute('aria-pressed', 'true'));
+    expect(calls('genres').map((u) => [start(u), u.searchParams.get('sort')])).toEqual([
+      ['2026-11-26', null], [OCTOBER.from, null], [NOVEMBER.from, 'time']
+    ]);
+  });
+
+  it('drops the answer to a switch of the share before', async () => {
+    const { release, calls } = serve({
+      genres: (u: URL) => genre(u.pathname.includes('/one/') ? 'of one' : 'of two')
+    }, (u) => byTime(u) && u.pathname.includes('/one/'));
+    const { rerender } = render(InsightsPage, { props: { token: 'one' } });
+    await screen.findByRole('link', { name: 'of one' });
+    await userEvent.click(button('Time'));
+    await rerender({ token: 'two' });
+    await screen.findByRole('link', { name: 'of two' });
+    await release();
+    await settle();
+    expect(screen.getByRole('link', { name: 'of two' })).toBeInTheDocument();
+    expect(calls('genres')).toHaveLength(3);
+  });
+});
+
 describe('InsightsPage, expired sign-in', () => {
   /** From now on `path` and the check of the sign-in are refused. */
   function expire(path: string) {
