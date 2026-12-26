@@ -566,6 +566,31 @@ describe('Dashboard', () => {
     expect(calls('summary')).toHaveLength(1);
   });
 
+  it.each([
+    ['before the data', true],
+    ['after the data', false]
+  ])('asks only for the ridge again when a short history arrives %s', async (_, early) => {
+    range.set({ kind: 'rolling', key: 'all' });
+    const api = serve({
+      sources: { imported: 0, imported_before_live: 0, first_live: null, sources: [] }
+    });
+    const { container } = render(Dashboard);
+    const idle = () => waitFor(() =>
+      expect(container.querySelector('.page-head')).toHaveAttribute('aria-busy', 'false'));
+    if (!early) {
+      await idle();
+      await waitFor(() => expect(api.calls('sources')).toHaveLength(1));
+    }
+    await history({ from: '2026-01-01', to: TODAY });
+    await settle();
+    await idle();
+    expect(api.calls('metrics-over-time').map((u) => u.searchParams.get('bucket'))).toEqual(['month', 'week']);
+    const others = [
+      'summary', 'top-artists', 'top-tracks', 'top-albums', 'clock', 'weekday', 'recent', 'sources'
+    ];
+    for (const path of others) expect(api.calls(path), path).toHaveLength(1);
+  });
+
   it('keeps the headline on its side when the metric or the history changes', async () => {
     const { one } = await show({
       'metrics-over-time': [day('2026-11-30', 9, { seconds: 60 }), day('2026-12-20', 3, { seconds: 3600 })]

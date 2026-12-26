@@ -4,6 +4,7 @@ import { statsApi, type MetricPoint, type StatsApi, type StatsParams } from '#li
 import { loadDetail, type DetailState } from '#lib/detailLoader.ts';
 import { pageRange } from '#lib/pageRange.svelte.ts';
 import { listensRidge, type Asked } from '#lib/pageRange.ts';
+import { sameAnswer } from '#lib/sameAnswer.ts';
 
 type Key = 'artist' | 'album' | 'track' | 'genre';
 type Answer = { detail: { listens: number; hours?: number[] } };
@@ -30,6 +31,7 @@ export function detailPage<K extends Key, T extends Answer>(
   /** Old numbers stay while new ones load, but never those of another share. */
   const loaded = $derived(arrived?.token === token() ? arrived : null);
   const loading = $derived(loaded?.query !== view.query || loaded.id !== id);
+  const answerOf = sameAnswer<T>();
 
   $effect(() => {
     const client = statsApi(token());
@@ -39,7 +41,10 @@ export function detailPage<K extends Key, T extends Answer>(
     const filter = { ...params, ...item };
     return loadDetail(
       asked.token != null,
-      () => Promise.all([load(client, filter), client.metricsOverTime(bucket, filter)]),
+      () => Promise.all([
+        answerOf([asked.token, params, id], () => load(client, filter)),
+        client.metricsOverTime(bucket, filter)
+      ]),
       ([answer, points]) => (arrived = { ...asked, ...answer, points }),
       (state) => (outcome = { token: asked.token, title: item[keys[keys.length - 1]], state })
     );

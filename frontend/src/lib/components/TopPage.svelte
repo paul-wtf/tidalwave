@@ -10,6 +10,7 @@
   import { eyebrow, type SentencePart } from '#lib/overview.ts';
   import { pageRange } from '#lib/pageRange.svelte.ts';
   import { listensRidge, type Asked } from '#lib/pageRange.ts';
+  import { sameAnswer } from '#lib/sameAnswer.ts';
   import { SwitchedBlock } from '#lib/switchedBlock.svelte.ts';
   import ArtistRace from './ArtistRace.svelte';
   import CollageDialog from './CollageDialog.svelte';
@@ -44,6 +45,8 @@
   const nothingPlayed = $derived(loaded?.summary.total_listens === 0);
   const racing = $derived(kind === 'artists' && mode === 'race');
 
+  const numbersOf = sameAnswer<[List, Summary, number[]]>();
+
   $effect(() => {
     const client = statsApi(token);
     const shared = token != null;
@@ -67,9 +70,12 @@
     return loadDetail(
       shared,
       () => Promise.all([
-        askList(sort), client.summary(params), client.metricsOverTime(bucket, params), client.clock(params)
+        client.metricsOverTime(bucket, params),
+        numbersOf([token, params, of, sort], () => Promise.all([
+          askList(sort), client.summary(params), client.clock(params)
+        ]))
       ]),
-      ([rows, summary, points, hours]) => {
+      ([points, [rows, summary, hours]]) => {
         arrived = { ...asked, summary, points, hours };
         list.take(sort, rows, shared, askList, fail);
       },
