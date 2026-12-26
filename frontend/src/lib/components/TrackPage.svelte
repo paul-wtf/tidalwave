@@ -30,8 +30,8 @@
 {:else if loaded}
   {@const { detail, recent } = loaded}
   {@const { artist, track, album, albums = [], listens, seconds, hours, weekdays } = detail}
-  <!-- The API counts all time when no play in the range names an album. -->
-  {@const inRange = albums.reduce((sum, a) => sum + a.listens, 0) <= listens}
+  <!-- The API counts all time when no play in the range names an album; a recent play that does rules that out. -->
+  {@const inRange = recent.some((p) => p.album != null)}
 
   {#snippet facts()}
     <a href={artistHref(base, artist)}>{artist}</a>{#if album}{' · '}<a href={albumHref(base, artist, album)}>{album}</a>{/if}{#if detail.duration_sec}{` · ${lengthText(detail.duration_sec)}`}{/if}{#if detail.loved}{' · '}<span class="loved">Loved</span>{/if}

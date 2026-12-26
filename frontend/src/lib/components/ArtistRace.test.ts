@@ -202,6 +202,18 @@ describe('ArtistRace', () => {
     expect(busy()).toBe('false');
   });
 
+  it('drops the date of the race before when the next one fails', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('sort') ? undefined : race), (u) => u.searchParams.has('sort')
+    );
+    const { rerender } = render(ArtistRace, { sort: 'listens' });
+    await screen.findByText('4 Nov 2026');
+    await rerender({ sort: 'time' });
+    release();
+    await screen.findByText('Could not load the race. Please try again.');
+    expect(screen.queryByText('4 Nov 2026')).toBeNull();
+  });
+
   it('shows no rows for an empty range, and has an error state', async () => {
     mockApi({ '/stats/artist-race': { bucket: 'day', periods: [], artists: [] } });
     const { container, unmount } = render(ArtistRace);

@@ -70,7 +70,7 @@
 
 <section class="reloads" class:loading={race && loading} aria-busy={loading}>
   <SectionHead title="Race">
-    {#if date}<span class="date">{date}</span>{/if}
+    {#if date && !error}<span class="date">{date}</span>{/if}
   </SectionHead>
   {#if error}
     <p class="empty">Could not load the race. Please try again.</p>

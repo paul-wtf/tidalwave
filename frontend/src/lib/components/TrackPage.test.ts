@@ -102,13 +102,21 @@ describe('TrackPage', () => {
     expect(alone('.page-body')).toBeNull();
   });
 
-  it('names the albums without counts when these cover more than the plays in the range', async () => {
-    const { unmount } = await show({ listens: 3 });
+  it('names the albums without counts when no play in the range names one', async () => {
+    const bare = { ...play('2026-11-05T10:00:00Z'), album: null };
+    await show(
+      { listens: 5, albums: [{ ...TWO_ALBUMS[0], listens: 2 }, { ...TWO_ALBUMS[1], listens: 1 }] },
+      { recent: Array.from({ length: 5 }, () => bare) }
+    );
     expect(block('Appears on').getAllByRole('listitem').map((row) => row.textContent!.trim()))
       .toEqual(['Discovery', 'Alive 2007']);
-    unmount();
-    await show({ listens: 1240 });
-    expect(block('Appears on').getByText('1,200')).toBeInTheDocument();
+  });
+
+  it('counts the albums when one of the recent plays names one', async () => {
+    const named = play('2026-11-05T10:00:00Z');
+    await show({}, { recent: [{ ...named, album: null }, named] });
+    expect(block('Appears on').getAllByRole('listitem').map((row) => row.textContent!.trim().replace(/\s+/g, ' ')))
+      .toEqual(['Discovery 1,200', 'Alive 2007 34']);
   });
 
   it("leaves out the year that it is in the owner's timezone", async () => {
