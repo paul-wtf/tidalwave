@@ -119,9 +119,7 @@
   --base-legacy: var(--canvas);
   --mauve: #cba6f7;
   --blue: var(--accent-cyan);
-  --green: var(--success);
   --peach: #fab387;
-  --red: var(--error);
   --subtext: var(--text-muted);
   --surface: var(--surface0);
 }
@@ -194,9 +192,7 @@
   --base-legacy: var(--canvas);
   --mauve: #8839ef;
   --blue: var(--accent-cyan);
-  --green: var(--success);
   --peach: #fe640b;
-  --red: var(--error);
   --subtext: var(--text-muted);
   --surface: var(--surface0);
 }
@@ -405,12 +401,6 @@ h1, h2, h3 {
   display: grid;
   gap: 1.1rem;
 }
-.dashboard .charts {
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-.dashboard .stats {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
 
 .eyebrow {
   font-family: var(--font-mono);
@@ -420,8 +410,7 @@ h1, h2, h3 {
   color: var(--text-dim);
 }
 
-/* Pure-CSS / pure-SVG charts (over-time area, hour-of-day, weekday) — no chart
-   lib, full control.
+/* Pure-CSS bar charts (weekday, release decade) — no chart lib, full control.
    .plot lays a numeric y-axis beside the bars; .plot-main stacks the bars and
    their x-labels so both align under the same column. */
 .plot {

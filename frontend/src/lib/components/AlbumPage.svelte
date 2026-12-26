@@ -52,7 +52,7 @@
       {#if hours?.some(Boolean) && weekdays?.some(Boolean)}
         <Rhythm {hours} days={weekdays} tz={page.tz} />
       {/if}
-      {#if runs.total > 0}<AlbumRuns {runs} {base} tz={page.tz} single card={false} />{/if}
+      {#if runs.total > 0}<AlbumRuns {runs} {base} tz={page.tz} single />{/if}
       <RankList title="Tracks" items={trackTitleItems(tracks, base)} platforms />
     </div>
   {/if}

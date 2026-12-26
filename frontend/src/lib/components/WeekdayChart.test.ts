@@ -11,16 +11,6 @@ describe('WeekdayChart', () => {
     expect(screen.getByText(/11 listens/i)).toBeInTheDocument(); // 3+1+5+2 = 11
   });
 
-  it('is a card with a large caption unless bare', () => {
-    const days = [3, 0, 1, 0, 5, 0, 2];
-    const card = render(WeekdayChart, { props: { days } });
-    expect(card.container.querySelector('figure')).toHaveClass('glass');
-    card.unmount();
-    const bare = render(WeekdayChart, { props: { days, bare: true } });
-    expect(bare.container.querySelector('figure')).not.toHaveClass('glass');
-    expect(bare.container.querySelector('figcaption')).not.toHaveClass('eyebrow');
-  });
-
   it('keeps the caption and the summary outside the image, where screen readers reach them', () => {
     render(WeekdayChart, { props: { days: [3, 0, 1, 0, 5, 0, 2] } });
     expect(screen.getByText('By weekday').closest('[role="img"]')).toBeNull();

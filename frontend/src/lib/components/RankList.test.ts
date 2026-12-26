@@ -85,6 +85,11 @@ describe('RankList', () => {
     expect(widths(container)).toEqual(['100%', '50%']);
   });
 
+  it('shows rows that share a name, as two artists may share a track title', () => {
+    render(RankList, { items: [{ label: 'Paradise', count: 12 }, { label: 'Paradise', count: 7 }] });
+    expect(screen.getAllByText('Paradise')).toHaveLength(2);
+  });
+
   it('keeps the rank and the scale of a longer list', () => {
     const { container } = render(RankList, {
       title: 'Top albums', max: 40, items: [{ label: 'B', count: 20, rank: 2 }, { label: 'C', count: 10, rank: 3 }]
@@ -98,34 +103,6 @@ describe('RankList', () => {
       title: 'Top albums', items: [{ label: 'B', count: 10 }, { label: 'A', count: 40 }]
     });
     expect(widths(container)).toEqual(['25%', '100%']);
-  });
-
-  describe('with a limit', () => {
-    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Name ${i}`, count: 100 - i }));
-    const rows = () => screen.getAllByRole('listitem');
-
-    it('shows the rest behind show all', async () => {
-      render(RankList, { title: 'Top tracks', items: many(25), limit: 10 });
-      expect(rows()).toHaveLength(10);
-      await fireEvent.click(screen.getByRole('button', { name: 'show all (25)', expanded: false }));
-      expect(rows()).toHaveLength(25);
-      await fireEvent.click(screen.getByRole('button', { name: 'show less', expanded: true }));
-      expect(rows()).toHaveLength(10);
-    });
-
-    it('needs no button when all rows fit', () => {
-      render(RankList, { title: 'Top tracks', items: many(10), limit: 10 });
-      expect(rows()).toHaveLength(10);
-      expect(screen.queryByRole('button')).toBeNull();
-    });
-
-    it('starts short again with a new list', async () => {
-      const { rerender } = render(RankList, { title: 'Top tracks', items: many(25), limit: 10 });
-      await fireEvent.click(screen.getByRole('button', { name: 'show all (25)' }));
-      await rerender({ items: many(30) });
-      expect(rows()).toHaveLength(10);
-      expect(screen.getByRole('button', { name: 'show all (30)' })).toBeInTheDocument();
-    });
   });
 });
 

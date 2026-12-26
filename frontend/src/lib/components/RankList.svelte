@@ -4,27 +4,19 @@
   import Cover from './Cover.svelte';
   import PlatformLinks from './PlatformLinks.svelte';
   import SectionHead from './SectionHead.svelte';
-  import ShowAll from './ShowAll.svelte';
 
-  let {
-    title, items, href, cover = 30, formatValue = formatCount, limit = Infinity, max, platforms = false
-  }: {
+  let { title, items, href, cover = 30, formatValue = formatCount, max, platforms = false }: {
     title?: string;
     items: ListItem[];
     href?: string;
     cover?: number;
     formatValue?: (n: number) => string;
-    limit?: number;
     max?: number;
     platforms?: boolean;
   } = $props();
 
   const top = $derived(max ?? Math.max(0, ...items.map((item) => item.count)));
   const share = (count: number) => (top > 0 ? Math.min(count / top, 1) * 100 : 0);
-
-  // Holds the list that was opened, so that new data starts short again.
-  let opened = $state.raw<ListItem[]>();
-  const expanded = $derived(opened === items);
 
   /** Up to here a name beside six links would keep less than about 175 px. */
   const NARROW = 500;
@@ -48,7 +40,7 @@
     <p class="empty">No data yet.</p>
   {:else}
     <ol class:narrow={platforms && narrow} class:wide={width > WIDE}>
-      {#each expanded ? items : items.slice(0, limit) as item, i}
+      {#each items as item, i}
         {@const always = narrow || !hoverable || !item.href}
         {@const linked = platforms && item.query && (always || hovered === i || focused === i)}
         <li
@@ -75,9 +67,6 @@
         </li>
       {/each}
     </ol>
-    {#if items.length > limit}
-      <ShowAll total={items.length} {expanded} onclick={() => (opened = expanded ? undefined : items)} />
-    {/if}
   {/if}
 </section>
 

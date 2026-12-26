@@ -5,10 +5,12 @@
   import Cover from './Cover.svelte';
   import SectionHead from './SectionHead.svelte';
 
-  // `single`: the runs of one album, for its own page. The heading carries the
-  // count and the rows drop the names.
+  // `single`: the runs of one album, for its own page. No card, the heading
+  // carries the count and the rows drop the names.
   let { runs, base = '', tz = 'UTC', single = false, card = true }:
     { runs: AlbumRuns; base?: string; tz?: string | null; single?: boolean; card?: boolean } = $props();
+
+  const carded = $derived(card && !single);
 
   const heading = $derived(
     !single ? 'Albums played through'
@@ -23,8 +25,8 @@
   }
 </script>
 
-<section class:glass={card}>
-  {#if card}<h2>{heading}</h2>{:else}<SectionHead title={heading} level={single ? 2 : 3} />{/if}
+<section class:glass={carded}>
+  {#if carded}<h2>{heading}</h2>{:else}<SectionHead title={heading} level={single ? 2 : 3} />{/if}
   {#if runs.runs.length === 0}
     <p class="empty">No album played through in this range.</p>
   {:else}

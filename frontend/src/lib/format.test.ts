@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  weekdayName, formatRelative, formatLocalDate, formatLongDate, formatLongDateTime, formatPeriod, formatDateTime,
-  durationStat, formatDuration
+  weekdayName, formatRelative, formatLocalDate, formatLongDate, formatLongDateTime, formatPeriod
 } from './format';
 
 describe('weekdayName', () => {
@@ -54,31 +53,6 @@ describe('owner wall time', () => {
   it('formats a human date in the given timezone', () => {
     expect(formatLongDate('2024-11-07T23:30:00Z', 'UTC')).toBe('7 Nov 2024');
     expect(formatLongDate('2024-11-07T23:30:00Z', 'Europe/Berlin')).toBe('8 Nov 2024');
-  });
-  it('formats date and time in the given timezone, or from the wall time', () => {
-    expect(formatDateTime('2024-11-07T23:30:00Z', 'Europe/Berlin')).toMatch(/8 Nov.*00:30|Nov 8.*(12:30 AM|00:30)/);
-    expect(formatDateTime('2024-11-07T23:30:00Z', 'UTC')).toMatch(/7 Nov.*23:30|Nov 7.*(11:30 PM|23:30)/);
-    expect(formatDateTime(berlin, null)).toMatch(/8 Nov.*00:30|Nov 8.*(12:30 AM|00:30)/);
-  });
-});
-
-describe('durationStat', () => {
-  it('hands the seconds over as a number with the duration format', () => {
-    expect(durationStat(3, 7200)).toEqual({ value: 7200, format: formatDuration });
-    expect(durationStat(0, 0)).toEqual({ value: 0, format: formatDuration });
-  });
-
-  it('shows a dash while durations are still being resolved', () => {
-    expect(durationStat(3, 0)).toEqual({ value: '–', sub: 'resolving durations…' });
-    expect(durationStat(3, 0, 3)).toEqual({ value: '–', sub: 'resolving durations…' });
-  });
-
-  it('says how many listens have no known length', () => {
-    expect(durationStat(3, 7200, 1)).toEqual({
-      value: 7200, format: formatDuration, sub: '1 without a known length'
-    });
-    expect(durationStat(5000, 7200, 2104).sub).toBe(`${(2104).toLocaleString()} without a known length`);
-    expect(durationStat(3, 7200, 0)).toEqual({ value: 7200, format: formatDuration });
   });
 });
 

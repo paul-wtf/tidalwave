@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { coverAccent, dominantColor, extractCoverColor, rgbToOklab } from './coverColor';
+import { coverAccent, dominantColor, extractCoverColor, oklchToRgb, rgbToOklab } from './coverColor';
 
 type Rgb = [number, number, number];
 
@@ -57,9 +57,17 @@ describe('coverAccent', () => {
   const hues = Array.from({ length: 72 }, (_, i) => i * 5);
   const chromas = [0, 0.03, 0.1, 0.2, 0.4];
 
+  // PageHead writes text in the accent itself, in Latte darkened to a lightness of at most 0.48.
+  const asText = (accent: string, theme: 'mocha' | 'latte') => {
+    if (theme === 'mocha') return accent;
+    const [lightness, a, b] = rgbToOklab(...rgbOf(accent));
+    const rgb = oklchToRgb(Math.min(lightness, 0.48), Math.hypot(a, b), (Math.atan2(b, a) * 180) / Math.PI);
+    return '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
+  };
+
   it.each(['mocha', 'latte'] as const)('keeps text at 4.5:1 or better on every %s surface', (theme) => {
     for (const hue of hues) for (const chroma of chromas) {
-      const { text } = coverAccent({ hue, chroma }, theme);
+      const text = asText(coverAccent({ hue, chroma }, theme), theme);
       for (const surface of SURFACES[theme]) {
         expect(contrast(text, surface), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
       }
@@ -68,7 +76,7 @@ describe('coverAccent', () => {
 
   it.each(['mocha', 'latte'] as const)('keeps the chart colour at 3:1 or better in %s', (theme) => {
     for (const hue of hues) for (const chroma of chromas) {
-      const { accent } = coverAccent({ hue, chroma }, theme);
+      const accent = coverAccent({ hue, chroma }, theme);
       for (const surface of SURFACES[theme]) {
         expect(contrast(accent, surface), `${accent} on ${surface}`).toBeGreaterThanOrEqual(3);
       }
@@ -78,24 +86,19 @@ describe('coverAccent', () => {
   it('fixes lightness whatever the cover colour is', () => {
     const lightness = (hex: string) => rgbToOklab(...rgbOf(hex))[0];
     for (const hue of hues) {
-      expect(lightness(coverAccent({ hue, chroma: 0.3 }, 'mocha').accent)).toBeCloseTo(0.8, 1);
-      expect(lightness(coverAccent({ hue, chroma: 0.3 }, 'latte').accent)).toBeCloseTo(0.56, 1);
+      expect(lightness(coverAccent({ hue, chroma: 0.3 }, 'mocha'))).toBeCloseTo(0.8, 1);
+      expect(lightness(coverAccent({ hue, chroma: 0.3 }, 'latte'))).toBeCloseTo(0.56, 1);
     }
   });
 
   it('clamps saturation at both ends and keeps the hue', () => {
     const chroma = (hex: string) => Math.hypot(...rgbToOklab(...rgbOf(hex)).slice(1));
-    const vivid = coverAccent({ hue: 30, chroma: 0.4 }, 'mocha').accent;
-    const dull = coverAccent({ hue: 30, chroma: 0.01 }, 'mocha').accent;
+    const vivid = coverAccent({ hue: 30, chroma: 0.4 }, 'mocha');
+    const dull = coverAccent({ hue: 30, chroma: 0.01 }, 'mocha');
     expect(chroma(vivid)).toBeLessThanOrEqual(0.135);
     expect(chroma(dull)).toBeGreaterThanOrEqual(0.06);
     expect(hueGap(hueOf(rgbOf(vivid)), 30)).toBeLessThan(6);
     expect(hueGap(hueOf(rgbOf(dull)), 30)).toBeLessThan(6);
-  });
-
-  it('derives the soft tint from the accent', () => {
-    const { accent, soft } = coverAccent({ hue: 200, chroma: 0.1 }, 'mocha');
-    expect(soft).toBe(`rgba(${rgbOf(accent).join(', ')}, 0.25)`);
   });
 });
 

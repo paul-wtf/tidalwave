@@ -15,8 +15,8 @@
 <section>
   <SectionHead title="Rhythm" />
   <div class="rhythm">
-    <ListeningClock {hours} {tz} bare />
-    <WeekdayChart {days} bare />
+    <ListeningClock {hours} {tz} />
+    <WeekdayChart {days} />
     {#if peakHour !== null}
       <div class="facts">
         <span>Peak hour <b class="accent">{hourText(peakHour)}</b></span>

@@ -60,7 +60,7 @@
   eyebrow={eyebrow(kind, span, today)}
   title={name}
   titleSize={titleSize(name)}
-  accent={color ? coverAccent(color, $theme).accent : undefined}
+  accent={color ? coverAccent(color, $theme) : undefined}
   image={image ? cover : undefined}
   {sentence}
   {series}

@@ -131,10 +131,10 @@ describe('the tint of DetailHead', () => {
   it('takes the accent from the cover and follows the theme', async () => {
     extract.mockResolvedValue(COLOR);
     const { head } = draw();
-    await waitFor(() => expect(accent(head)).toBe(coverAccent(COLOR, 'mocha').accent));
+    await waitFor(() => expect(accent(head)).toBe(coverAccent(COLOR, 'mocha')));
     expect(extract).toHaveBeenCalledWith(COVER);
     theme.set('latte');
-    await waitFor(() => expect(accent(head)).toBe(coverAccent(COLOR, 'latte').accent));
+    await waitFor(() => expect(accent(head)).toBe(coverAccent(COLOR, 'latte')));
   });
 
   it('keeps mauve when the cover has no usable colour', async () => {

@@ -6,12 +6,6 @@ export interface CoverColor {
   chroma: number;
 }
 
-export interface CoverAccent {
-  accent: string;
-  text: string;
-  soft: string;
-}
-
 type Triple = [number, number, number];
 
 const toLinear = (channel: number) => {
@@ -99,23 +93,18 @@ export function dominantColor(pixels: ArrayLike<number>): CoverColor | null {
 }
 
 // Lightness is fixed per theme and chroma clamped, so every hue stays as
-// readable as the stock mauve: at least 4.5:1 on crust, mantle and base.
-const TONES: Record<Theme, { accent: number; text: number; chroma: [number, number]; soft: number }> = {
-  mocha: { accent: 0.8, text: 0.8, chroma: [0.07, 0.13], soft: 0.25 },
-  latte: { accent: 0.56, text: 0.48, chroma: [0.1, 0.2], soft: 0.18 }
+// readable as the stock mauve on crust, mantle and base.
+const TONES: Record<Theme, { lightness: number; chroma: [number, number] }> = {
+  mocha: { lightness: 0.8, chroma: [0.07, 0.13] },
+  latte: { lightness: 0.56, chroma: [0.1, 0.2] }
 };
 
 const hex = (rgb: Triple) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
 
-export function coverAccent(color: CoverColor, theme: Theme): CoverAccent {
+export function coverAccent(color: CoverColor, theme: Theme): string {
   const tone = TONES[theme];
   const chroma = Math.min(tone.chroma[1], Math.max(tone.chroma[0], color.chroma));
-  const accent = oklchToRgb(tone.accent, chroma, color.hue);
-  return {
-    accent: hex(accent),
-    text: hex(oklchToRgb(tone.text, chroma, color.hue)),
-    soft: `rgba(${accent.join(', ')}, ${tone.soft})`
-  };
+  return hex(oklchToRgb(tone.lightness, chroma, color.hue));
 }
 
 const SAMPLE = 32;

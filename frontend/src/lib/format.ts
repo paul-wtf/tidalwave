@@ -6,25 +6,11 @@ export function weekdayName(index: number): string {
 
 const wallClock = (iso: string) => new Date(`${iso.slice(0, 19)}Z`);
 
-export function formatDateTime(iso: string, timeZone: string | null): string {
-  const instant = timeZone === null ? wallClock(iso) : new Date(iso);
-  return instant.toLocaleString(undefined, {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-    timeZone: timeZone ?? 'UTC'
-  });
-}
-
 export function formatTime(iso: string, timeZone: string | null): string {
   const instant = timeZone === null ? wallClock(iso) : new Date(iso);
   return new Intl.DateTimeFormat('en-GB', {
     hour: '2-digit', minute: '2-digit', timeZone: timeZone ?? 'UTC'
   }).format(instant);
-}
-
-export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric'
-  });
 }
 
 export function formatCount(n: number): string {
@@ -79,13 +65,4 @@ export function formatPeriod(period: string, bucket: 'day' | 'week' | 'month'): 
   if (bucket !== 'month') return formatLongDate(period, null);
   return new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
     .format(wallClock(period));
-}
-
-export function durationStat(
-  listens: number, seconds: number, unknown = 0
-): { value: string | number; format?: (n: number) => string; sub?: string } {
-  if (seconds === 0 && listens > 0) return { value: '–', sub: 'resolving durations…' };
-  return unknown > 0
-    ? { value: seconds, format: formatDuration, sub: `${formatCount(unknown)} without a known length` }
-    : { value: seconds, format: formatDuration };
 }

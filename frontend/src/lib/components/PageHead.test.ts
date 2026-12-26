@@ -437,7 +437,7 @@ describe('the colours of parts that rise or fall', () => {
   });
 
   it('stay the same in Mocha', () => {
-    expect(hex(blocks.mocha, '--success-text')).toBe(hex(blocks.mocha, '--green'));
-    expect(hex(blocks.mocha, '--error-text')).toBe(hex(blocks.mocha, '--red'));
+    expect(hex(blocks.mocha, '--success-text')).toBe(hex(blocks.mocha, '--success'));
+    expect(hex(blocks.mocha, '--error-text')).toBe(hex(blocks.mocha, '--error'));
   });
 });
