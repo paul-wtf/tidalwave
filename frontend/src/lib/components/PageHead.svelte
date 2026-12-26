@@ -9,7 +9,7 @@
   import { smooth } from '#lib/strip.ts';
 
   let {
-    size = 'title', height, eyebrow, title, statement, unit, sentence = [], meta = [],
+    size = 'title', height, eyebrow, title, titleSize, statement, unit, sentence = [], meta = [],
     series = null, behind = [], behindLabel, max, marker = null, tip, flip = 'left', accent,
     loading = false, image, side, tools, children
   }: {
@@ -17,6 +17,8 @@
     height?: number;
     eyebrow: string;
     title?: string;
+    /** The most px the title may have; the fit in two lines can make it smaller. */
+    titleSize?: number;
     statement?: string;
     unit?: string;
     sentence?: SentencePart[];
@@ -204,14 +206,33 @@
       : nearestIndex(e.clientX - box.left, width, front.length);
   }
 
-  /** The shortest line that still holds the title in two lines. */
-  function twoLines(text: string): number {
-    const words = text.trim().split(/\s+/);
-    const breaks = words.map((_, i) =>
-      Math.max(words.slice(0, i + 1).join(' ').length, words.slice(i + 1).join(' ').length)
-    );
-    return Math.max(1, Math.min(...breaks));
+  /** Lines the browser makes of `text` when `room` characters fit in one. */
+  function lineCount(text: string, room: number): number {
+    let lines = 1;
+    let used = 0;
+    for (const piece of text.split(/(?<=[\s-])/)) {
+      const length = piece.trimEnd().length;
+      if (used > 0 && used + length > room) {
+        lines += 1;
+        used = 0;
+      }
+      const more = Math.max(0, Math.ceil(length / room) - 1);
+      lines += more;
+      used += piece.length - more * room;
+    }
+    return lines;
   }
+
+  /** Characters per line that hold the title in two lines: with whole words, and with one broken. */
+  function twoLines(text: string): { whole: number; broken: number } {
+    const line = text.trim().replace(/\s+/g, ' ');
+    let broken = Math.max(1, Math.ceil(line.length / 2));
+    while (lineCount(line, broken) > 2) broken += 1;
+    const longest = Math.max(...line.split(/(?<=[\s-])/).map((piece) => piece.trimEnd().length));
+    return { whole: Math.max(broken, longest), broken };
+  }
+
+  const fit = $derived(twoLines(title ?? ''));
 
   const accentText = $derived(
     accent && ($theme === 'latte' ? `oklch(from ${accent} min(l, 0.48) c h)` : accent)
@@ -251,7 +272,13 @@
           <span class="number">{statement}</span>{#if unit}<span class="unit">{` ${unit}`}</span>{/if}
         </h1>
       {:else}
-        <h1 class="name" style:--glyphs={twoLines(title ?? '')}>{title}</h1>
+        <h1
+          class="name"
+          title={size === 'small' ? title : undefined}
+          style:--glyphs={fit.whole}
+          style:--broken-glyphs={fit.broken}
+          style:--title-size={titleSize && `${titleSize}px`}
+        >{title}</h1>
       {/if}
       {#if sentence.length}<p class="sentence">{@render parts(sentence)}</p>{/if}
       {#if meta.length}
@@ -363,6 +390,9 @@
   [data-size='small'] .column {
     padding-bottom: 102px;
   }
+  [data-size='small'] .column:has(.more) {
+    padding-bottom: 108px;
+  }
   .image {
     grid-area: image;
     margin-right: 24px;
@@ -437,11 +467,34 @@
   }
   .name {
     --largest: clamp(56px, var(--content) * 0.0687, 84px);
-    /* A glyph is 0.545 em here; the rest is for browsers that round it to whole pixels. */
-    font-size: max(20px, min(var(--largest), 100cqw / (var(--glyphs) * 0.575)));
-    line-height: 1;
+    /* A glyph is 0.545 em here; the rest is for browsers that round it to whole pixels.
+       Below 24 px a long word is rather broken than made smaller. */
+    font-size: max(
+      14px,
+      min(
+        var(--largest),
+        var(--title-size, var(--largest)),
+        100cqw / (var(--broken-glyphs) * 0.575),
+        max(24px, 100cqw / (var(--glyphs) * 0.575))
+      )
+    );
+    /* Only a title of 14 px can be cut, and there the accents of the hidden third line would show. */
+    line-height: max(1em, 20px);
     letter-spacing: -0.055em;
     overflow-wrap: anywhere;
+  }
+  [data-size='small'] .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    /* Accents and descenders reach out of a line of height 1, and overflow cuts at the padding.
+       None below at 14 px: a cut title would show the accents of its third line there. */
+    --below: min(0.12em, max(0px, 1em - 14px));
+    margin-top: calc(2px - 0.2em);
+    margin-bottom: calc(-1 * var(--below));
+    padding: 0.2em 0.06em var(--below) 0;
   }
 
   .sentence {

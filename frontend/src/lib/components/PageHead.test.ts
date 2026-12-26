@@ -59,6 +59,41 @@ describe('PageHead', () => {
     expect(one('path.front')?.getAttribute('d')).toMatch(/^M0,/);
   });
 
+  it('applies the title size', () => {
+    const name = () => screen.getByRole('heading', { level: 1 }).style;
+    const { unmount } = draw({ size: 'small', title: 'Daft Punk', titleSize: 62 });
+    expect(name().getPropertyValue('--title-size')).toBe('62px');
+    unmount();
+    draw({ size: 'small', title: 'Daft Punk' });
+    expect(name().getPropertyValue('--title-size')).toBe('');
+  });
+
+  it('a small head keeps the full title at hand, because it cuts a long one', async () => {
+    const { rerender } = draw({ size: 'small', title: 'Daft Punk' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('title', 'Daft Punk');
+    await rerender({ size: 'title' });
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveAttribute('title');
+  });
+
+  it.each([
+    ['History', 7, 4],
+    ['Daft Punk', 5, 5],
+    ['Listening history', 9, 9],
+    ['x'.repeat(70), 70, 35],
+    ['x'.repeat(71), 71, 36],
+    [`${'x'.repeat(35)} y`, 35, 19],
+    [`a ${'x'.repeat(70)}`, 70, 70],
+    [`${'x'.repeat(70)} a`, 70, 36],
+    ['aaaa-bbbb', 5, 5],
+    [`aaaa-${'x'.repeat(65)}`, 65, 65],
+    ['', 1, 1]
+  ])('holds %j in two lines of %i characters, or %i with a break inside a word', (title, whole, broken) => {
+    draw({ title });
+    const { style } = screen.getByRole('heading', { level: 1 });
+    expect(style.getPropertyValue('--glyphs')).toBe(`${whole}`);
+    expect(style.getPropertyValue('--broken-glyphs')).toBe(`${broken}`);
+  });
+
   it('fewer than three values draw no ridge, no moon and no hover', async () => {
     const { head, one } = draw({
       ...HERO, series: [4, 9], marker: { ...PEAK, index: 1 }, tip: () => ({ label: 'a', value: 'b' })

@@ -7,7 +7,12 @@ export type ListItem = {
   query?: string;
   href?: string;
   image?: string | null;
+  rank?: number;
 };
+
+export type NamedAlbum = AlbumCount & { album: string };
+
+export const isNamed = (a: AlbumCount): a is NamedAlbum => a.album !== null;
 
 export const artistItems = (rows: ArtistCount[], base: string, sort: SortBy = 'listens'): ListItem[] =>
   rows.map((r) => ({
