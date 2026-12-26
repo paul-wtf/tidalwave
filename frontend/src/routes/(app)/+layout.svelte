@@ -38,6 +38,11 @@
     </header>
     {#if $auth.loading}
       <p class="centered">Loading…</p>
+    {:else if $auth.failed}
+      <div class="centered">
+        <p>Could not reach tidalwave.</p>
+        <button type="button" class="chip" onclick={loadMe}>Try again</button>
+      </div>
     {:else}
       {#if invited}
         <p class="invited">

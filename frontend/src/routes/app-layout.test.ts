@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { get } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,6 +72,19 @@ describe('app layout', () => {
     answer(Response.json(PAUL));
     await vi.waitFor(() => expect(rail()).toBeInTheDocument());
     expect(screen.queryByText('Loading…')).toBeNull();
+  });
+
+  it('offers another try when the sign-in cannot be checked', async () => {
+    auth.set({ user: null, loading: true });
+    setup().answer(new Response(null, { status: 503 }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.queryByText('Loading…')).toBeNull();
+    expect(screen.queryByRole('link', { name: /sign in with tidal/i })).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async (input: string) =>
+      input === '/auth/me' ? Response.json(PAUL) : new Response(null, { status: 404 })));
+    await userEvent.click(again);
+    await vi.waitFor(() => expect(rail()).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
   it('goes to a remembered invite once, and only after the check', async () => {
