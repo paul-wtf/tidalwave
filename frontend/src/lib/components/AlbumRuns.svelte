@@ -126,13 +126,13 @@
     }
   }
   /* Beside another block the column is as narrow as a phone. */
-  section:not(.glass) li {
+  section:not(.glass) li:not(.single) {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);
     gap: 0 0.75rem;
     align-items: start;
   }
-  section:not(.glass) :is(.who, li .meta) {
+  section:not(.glass) li:not(.single) :is(.who, .meta) {
     grid-column: 2;
     margin: 0;
     padding: 0;
@@ -141,7 +141,7 @@
     display: grid;
     gap: 0;
   }
-  section:not(.glass) :is(.name, .artist) {
+  section:not(.glass) li:not(.single) :is(.name, .artist) {
     overflow-wrap: anywhere;
     white-space: normal;
   }

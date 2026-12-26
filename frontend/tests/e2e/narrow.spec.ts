@@ -175,6 +175,38 @@ for (const theme of ['mocha', 'latte']) {
   });
 }
 
+for (const width of [320, 1280]) {
+  test(`the runs of one album look the same without the card at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    await withInsights(page, {
+      album: {
+        artist: 'Daft Punk', album: 'Discovery', listens: 12, seconds: 7200, image_url: null,
+        first_listen: '2026-03-01T12:00:00Z', last_listen: '2026-10-06T12:00:00Z'
+      }
+    });
+    await page.goto('/album?artist=Daft+Punk&album=Discovery');
+    const block = page.locator('section', { has: page.getByRole('heading', { name: 'Played through 3 times' }) });
+    const rows = () => block.locator('li').evaluateAll((items) => items.map((li) => {
+      const row = li.getBoundingClientRect();
+      return [li, ...li.children].map((el) => {
+        const box = el.getBoundingClientRect();
+        return [box.x - row.x, box.y - row.y, box.width, box.height].map(Math.round);
+      });
+    }));
+    await expect(block.locator('li')).toHaveCount(3);
+    await page.evaluate(() => document.fonts.ready);
+    const carded = await rows();
+    // No page shows them without the card yet, so take it away here and keep the width.
+    await block.evaluate((section) => {
+      const list = section.querySelector('ul')!;
+      list.style.width = `${list.getBoundingClientRect().width}px`;
+      section.classList.remove('glass');
+    });
+    expect(await rows()).toEqual(carded);
+  });
+}
+
 for (const theme of ['mocha', 'latte']) {
   test(`on this day in the head stays readable under pointer and focus in ${theme}`, async ({ page }) => {
     await signedIn(page, { theme });
