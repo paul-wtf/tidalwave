@@ -104,6 +104,19 @@ test('the heatmap shows the selected days first where the year does not fit', as
   expect(last.x).toBeGreaterThan(box.x + box.width / 2);
 });
 
+test('no date in the Insights head breaks across two lines', async ({ page }) => {
+  await signedIn(page);
+  await withInsights(page);
+  await page.goto('/insights');
+  const dates = page.locator('.page-head :is(.sentence, .meta) a');
+  await expect(dates).toHaveText([/^Aug\s14/, /^Aug\s14/]);
+  for (let width = 320; width <= 1200; width += 20) {
+    await page.setViewportSize({ width, height: 844 });
+    const lines = await dates.evaluateAll((els) => els.map((el) => el.getClientRects().length));
+    expect(lines, `${width}px`).toEqual([1, 1]);
+  }
+});
+
 for (const width of [390, 1440]) {
   test(`the taste chart fills its column at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

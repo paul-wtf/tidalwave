@@ -4,7 +4,7 @@ import {
   heatmapBounds, heatmapSelection, insightsMeta, latestOnThisDay, recordsSentence, streakStatement
 } from '#lib/insightsHead.ts';
 import { historyHref } from '#lib/links.ts';
-import { sentenceText } from '#lib/overview.ts';
+import { sentenceText as rawText, type SentencePart } from '#lib/overview.ts';
 
 const today = '2026-12-25';
 const records: Records = {
@@ -17,8 +17,28 @@ const none: Records = {
   longest_streak: null, current_streak: null, busiest_day: null, longest_session: null
 };
 const next = { total: 1237, reached: [], next: { count: 2500, remaining: 1263 } };
-const strong = (parts: { text: string; strong?: boolean }[]) =>
-  parts.filter((p) => p.strong).map((p) => p.text);
+const plain = (text: string) => text.replaceAll('\u00a0', ' ');
+const sentenceText = (parts: SentencePart[]) => plain(rawText(parts));
+const strong = (parts: SentencePart[]) => parts.filter((p) => p.strong).map((p) => plain(p.text));
+
+describe('dates in the head', () => {
+  const never = { ...records, current_streak: null };
+
+  it('stay on one line, and a span breaks only after its dash', () => {
+    expect(rawText(recordsSentence(records, '', today))).toBe(
+      'Longest streak 41 days, Mar\u00a02\u00a0– Apr\u00a011. Busiest day Aug\u00a014 with 143 listens.'
+    );
+    expect(insightsMeta(records, null, '', null, today).map(rawText)).toEqual([
+      'longest session Aug\u00a014, 3h 43m, 61 listens', 'streak since Dec\u00a014'
+    ]);
+    expect(rawText(insightsMeta(never, null, '', null, today)[1])).toBe('streak Mar\u00a02\u00a0– Apr\u00a011');
+  });
+
+  it('keep the year with the day', () => {
+    expect(rawText(insightsMeta(never, null, '', null, '2027-01-02')[1]))
+      .toBe('streak Mar\u00a02,\u00a02026\u00a0– Apr\u00a011,\u00a02026');
+  });
+});
 
 describe('streakStatement', () => {
   it('states the current streak, else the longest', () => {
@@ -42,7 +62,7 @@ describe('recordsSentence', () => {
     );
     expect(strong(parts)).toEqual(['41 days', '143 listens']);
     expect(parts.find((p) => p.href))
-      .toEqual({ text: 'Aug 14', href: historyHref('', { date: '2026-08-14' }) });
+      .toEqual({ text: 'Aug\u00a014', href: historyHref('', { date: '2026-08-14' }) });
   });
 
   it('gives the year of dates outside this one', () => {
@@ -138,7 +158,7 @@ describe('insightsMeta', () => {
 
   it('links the longest session to its day and start in History', () => {
     expect(session('Europe/Berlin').find((p) => p.href)).toEqual({
-      text: 'Aug 14',
+      text: 'Aug\u00a014',
       href: historyHref('', { date: '2026-08-14', session: '2026-08-14T18:02:00+02:00' })
     });
   });

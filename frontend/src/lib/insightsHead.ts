@@ -9,7 +9,9 @@ const HEATMAP_DAYS = 365;
 
 const plural = (n: number, noun: string) => (n === 1 ? noun : `${noun}s`);
 const counted = (n: number, noun: string) => `${formatCount(n)} ${plural(n, noun)}`;
-const dayText = (day: string, today: string) => spanText({ from: day, to: day }, today);
+/** A line may break after the dash of a span, but never inside a date. */
+const datesText = (span: Span, today: string) => spanText(span, today).replace(/(?<!–) /g, '\u00a0');
+const dayText = (day: string, today: string) => datesText({ from: day, to: day }, today);
 
 export function streakStatement(records: Records): { statement: string; unit: string } | null {
   const { current_streak: current, longest_streak: longest } = records;
@@ -28,7 +30,7 @@ export function recordsSentence(records: Records, base: string, today: string): 
         // The API counts the current streak beyond the start of the range, the longest only inside it.
         { text: current.days > longest.days ? 'Longest streak in this range ' : 'Longest streak ' },
         { text: counted(longest.days, 'day'), strong: true },
-        { text: `, ${spanText({ from: longest.start, to: longest.end }, today)}. ` }
+        { text: `, ${datesText({ from: longest.start, to: longest.end }, today)}. ` }
       ]
     : [];
   return [
@@ -78,7 +80,7 @@ function streakDates(records: Records, today: string): SentencePart[] | null {
   }
   if (!longest) return null;
   const span = { from: longest.start, to: longest.end };
-  return [{ text: 'streak ' }, { text: spanText(span, today), strong: true }];
+  return [{ text: 'streak ' }, { text: datesText(span, today), strong: true }];
 }
 
 export function latestOnThisDay(years: OnThisDayYear[]): OnThisDayYear | null {
