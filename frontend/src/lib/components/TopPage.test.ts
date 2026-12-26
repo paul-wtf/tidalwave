@@ -452,6 +452,19 @@ describe('loading', () => {
     expect(metrics(calls)).toEqual([expect.stringContaining('bucket=month')]);
   });
 
+  it('asks only for the ridge again when a short history arrives', async () => {
+    range.set({ kind: 'rolling', key: 'all' });
+    const { calls, one } = await show('albums');
+    await act(() => loadHistoryOf('2026-01-01'));
+    await settle();
+    const asked = (path: string) => calls.filter((c) => c.startsWith(`/stats/${path}`));
+    expect(asked('metrics-over-time')).toEqual([
+      expect.stringContaining('bucket=month'), expect.stringContaining('bucket=week')
+    ]);
+    for (const path of ['summary', 'clock', 'top-albums']) expect(asked(path), path).toHaveLength(1);
+    expect(one('.page-head')).toHaveAttribute('aria-busy', 'false');
+  });
+
   it('replaces the page with the message of the page when it cannot be loaded, and recovers', async () => {
     mockApi({});
     render(TopPage, { props: { kind: 'albums', errorMessage: 'Not here.' } });

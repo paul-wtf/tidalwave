@@ -254,6 +254,10 @@ body::before {
   color: var(--accent-contrast);
 }
 
+button, input, select, textarea {
+  font-family: inherit;
+}
+
 h1, h2, h3 {
   font-family: var(--font-display);
   font-weight: 700;
@@ -299,7 +303,6 @@ h1, h2, h3 {
   outline: none;
 }
 .side-panel :is(button, input, select) {
-  font-family: inherit;
   accent-color: var(--accent);
 }
 @media (max-width: 899px) {

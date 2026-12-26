@@ -19,6 +19,7 @@
   import { ridgeBuckets, ridgeDays, type Asked } from '#lib/pageRange.ts';
   import { fillBuckets, previousBounds, previousLabel, ridgeSource } from '#lib/periods.ts';
   import { peakIndex } from '#lib/ridge.ts';
+  import { sameAnswer } from '#lib/sameAnswer.ts';
   import AlbumWall from './AlbumWall.svelte';
   import MetricSwitch from './MetricSwitch.svelte';
   import NowPlaying from './NowPlaying.svelte';
@@ -74,6 +75,11 @@
     })));
   }
 
+  const numbersOf = sameAnswer<
+    [Summary, ArtistCount[], TrackCount[], AlbumCount[], number[], number[], RecentItem[]]
+  >();
+  const sourcesOf = sameAnswer<Sources>();
+
   $effect(() => {
     const client = statsApi(token);
     const { params, bucket, compare } = view.query;
@@ -83,19 +89,22 @@
     const stop = loadDetail(
       token != null,
       () => Promise.all([
-        client.summary(params, compare), client.metricsOverTime(bucket, params), previousPeriods,
-        client.topArtists(5, params), client.topTracks(5, params),
-        // Twice as many as the wall shows, because it leaves out albums without a name.
-        client.topAlbums(20, params),
-        client.clock(params), client.weekday(params), client.recent(12, params)
+        client.metricsOverTime(bucket, params), previousPeriods,
+        numbersOf([token, params], () => Promise.all([
+          client.summary(params, compare),
+          client.topArtists(5, params), client.topTracks(5, params),
+          // Twice as many as the wall shows, because it leaves out albums without a name.
+          client.topAlbums(20, params),
+          client.clock(params), client.weekday(params), client.recent(12, params)
+        ]))
       ]),
-      ([summary, points, previous, artists, tracks, albums, hours, days, recent]) => {
+      ([points, previous, [summary, artists, tracks, albums, hours, days, recent]]) => {
         const data: Loaded = {
           ...asked, summary, points, previous, artists, tracks, albums, hours, days, recent,
           arrivedAs: metric
         };
         arrived = data;
-        void client.sources(params).catch(() => null).then((found) => {
+        void sourcesOf([token, params], () => client.sources(params)).catch(() => null).then((found) => {
           if (!stale) sources = { of: data, found };
         });
       },

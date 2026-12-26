@@ -255,6 +255,46 @@
   .tokens button {
     margin-left: auto;
   }
+  input {
+    background: var(--surface0);
+    color: var(--text);
+    border: 0;
+    border-radius: var(--r-sm);
+    padding: 0.4rem 0.6rem;
+    font-size: 0.85rem;
+    width: 14rem;
+    max-width: 100%;
+  }
+  button {
+    background: var(--surface0);
+    color: var(--text);
+    border: 0;
+    border-radius: var(--r-sm);
+    padding: 0.4rem 0.85rem;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out);
+  }
+  button:hover:not(:disabled) {
+    background: var(--surface1);
+  }
+  input:focus-visible,
+  button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-text);
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .primary,
+  .primary:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-contrast);
+  }
+  .ghost {
+    color: var(--text-muted);
+  }
   .empty {
     margin: 0;
     color: var(--text-dim);

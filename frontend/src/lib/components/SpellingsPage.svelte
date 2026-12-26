@@ -33,25 +33,25 @@
   const scopedIncluded = (s: ScopedSpellingSuggestion, name: string) =>
     !(left[scopedId(s)] ?? []).includes(name);
 
-  async function load(active: Tab = tab) {
+  $effect(() => {
+    const active = tab;
+    let stale = false;
     status = 'loading';
     error = null;
-    try {
-      if (active === 'artists') {
-        data = await api.spellings();
-      } else if (active === 'albums') {
-        scopedData = await api.albumMerges();
-      } else {
-        scopedData = await api.trackMerges();
+    (async () => {
+      try {
+        const answer = active === 'artists' ? await api.spellings()
+          : active === 'albums' ? await api.albumMerges()
+          : await api.trackMerges();
+        if (stale) return;
+        if (active === 'artists') data = answer as Spellings;
+        else scopedData = answer as ScopedSpellings;
+        status = 'ok';
+      } catch {
+        if (!stale) status = 'error';
       }
-      status = 'ok';
-    } catch {
-      status = 'error';
-    }
-  }
-
-  $effect(() => {
-    void load(tab);
+    })();
+    return () => { stale = true; };
   });
 
   async function apply(call: () => Promise<Spellings>, failure: string) {
@@ -67,10 +67,12 @@
   }
 
   async function applyScoped(call: () => Promise<ScopedSpellings>, failure: string) {
+    const asked = tab;
     busy = true;
     error = null;
     try {
-      scopedData = await call();
+      const answer = await call();
+      if (tab === asked) scopedData = answer;
     } catch {
       error = failure;
     } finally {
@@ -136,24 +138,26 @@
   }
 </script>
 
+<PageHead eyebrow="your data" title="Spellings">
+  {#snippet tools()}
+    <div class="segments" role="tablist" aria-label="Merge kind">
+      {#each [['artists', 'Artists'], ['albums', 'Albums'], ['tracks', 'Tracks']] as const as [value, label] (value)}
+        <button type="button" role="tab" aria-selected={tab === value} onclick={() => (tab = value)}>{label}</button>
+      {/each}
+    </div>
+  {/snippet}
+  <p>
+    Scrobblers sometimes hand one artist over in several spellings, or split remaster and deluxe
+    editions of albums and tracks. Merging them counts their listens under one name everywhere,
+    including new scrobbles and imports. The original spelling stays stored, so every merge can
+    be undone.
+  </p>
+</PageHead>
 {#if status === 'error'}
   <p class="msg">Could not load this page. Please try again.</p>
-{:else if status === 'ok' && ((tab === 'artists' && data) || (tab !== 'artists' && scopedData))}
-  <PageHead eyebrow="your data" title="Spellings">
-    {#snippet tools()}
-      <div class="segments" role="tablist" aria-label="Merge kind">
-        {#each [['artists', 'Artists'], ['albums', 'Albums'], ['tracks', 'Tracks']] as const as [value, label] (value)}
-          <button type="button" role="tab" aria-selected={tab === value} onclick={() => (tab = value)}>{label}</button>
-        {/each}
-      </div>
-    {/snippet}
-    <p>
-      Scrobblers sometimes hand one artist over in several spellings, or split remaster and deluxe
-      editions of albums and tracks. Merging them counts their listens under one name everywhere,
-      including new scrobbles and imports. The original spelling stays stored, so every merge can
-      be undone.
-    </p>
-  </PageHead>
+{:else if status === 'loading'}
+  <p class="msg">Loading…</p>
+{:else}
   <div class="dashboard">
     {#if error}
       <p class="error" role="alert">{error}</p>

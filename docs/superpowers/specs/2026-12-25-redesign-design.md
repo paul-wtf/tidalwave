@@ -595,7 +595,8 @@ afterwards and are not visible in the mockups:
   previous period, as today.
 - For "all time" the bucket follows the length of the history, so a new
   account with two months of listens gets a ridge of days and not of two
-  months.
+  months. The pages do not wait for the history: if it changes the bucket,
+  they ask for the ridge again and keep the other answers.
 - List pages use a head of 350 px, like Insights.
 - The strip's date labels: the 1st and 15th read "Nov 1" and "Nov 15", months
   read "Nov", and January 1 reads as the year in every tier. Where that year

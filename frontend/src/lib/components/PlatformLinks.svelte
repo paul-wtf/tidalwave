@@ -67,6 +67,5 @@
   .platform:focus-visible {
     color: var(--brand);
     transform: translateY(-1px);
-    outline: none;
   }
 </style>

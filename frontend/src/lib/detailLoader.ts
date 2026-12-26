@@ -21,7 +21,7 @@ export function loadDetail<T>(
       if (stale) return;
       if (e instanceof ApiError && e.status === 404) setState('notFound');
       else if (!shared && e instanceof ApiError && e.status === 401) {
-        await loadMe().catch(() => {});
+        await loadMe();
         // Signed out, the layout takes over; otherwise the page would keep the old numbers.
         if (!stale && get(auth).user) setState('error');
       } else setState('error');

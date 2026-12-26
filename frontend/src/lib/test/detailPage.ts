@@ -222,17 +222,19 @@ export function detailPageKit({ Page, kind, name, bodies }: {
       });
 
       it.each([
-        ['loads all time once more, by day, when a short history arrives', '2026-12-01', ['month', 'day']],
+        ['asks for the ridge of all time once more, by day, when a short history arrives', '2026-12-01', ['month', 'day']],
+        ['asks for the ridge of all time once more, by week, when a longer one arrives', '2026-01-01', ['month', 'week']],
         ['does not load all time again when a long history arrives', '2019-01-01', ['month']]
       ])('%s', async (_, from, buckets) => {
         range.set({ kind: 'rolling', key: 'all' });
-        const { calls } = await show();
+        const { calls, one } = await show();
         await act(() => loadHistoryOf(from));
         await settle();
         const asked = calls.filter((c) => c.startsWith('/stats/metrics-over-time?'))
           .map((c) => new URL(c, 'http://localhost').searchParams.get('bucket'));
         expect(asked).toEqual(buckets);
-        expect(calls).toHaveLength(requests * buckets.length);
+        expect(calls).toHaveLength(requests - 1 + buckets.length);
+        expect(one('.page-head')).toHaveAttribute('aria-busy', 'false');
       });
     });
   }

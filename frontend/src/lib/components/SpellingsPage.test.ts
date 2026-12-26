@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import SpellingsPage from './SpellingsPage.svelte';
 import type { Spellings } from '#lib/api/client.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
 import { titleHeads } from '#lib/test/titleHeads.ts';
 
@@ -54,6 +55,75 @@ describe('SpellingsPage', () => {
       expect(part.closest('header.page-head')).not.toBeNull();
     }
     expect(within(tabs).getByRole('tab', { selected: true })).toHaveTextContent('Artists');
+  });
+
+  const scoped = (artist: string, name: string) => ({
+    suggestions: [{ artist, names: [{ name, listens: 5 }, { name: `${name} (Deluxe)`, listens: 2 }], listens: 7 }],
+    merges: []
+  });
+
+  it('keeps the tabs after a failed load, and another tab still loads', async () => {
+    stub((_, url) => {
+      if (url === '/merges') return new Response(null, { status: 500 });
+      if (url === '/merges/albums') return Response.json(scoped('Air', 'Moon Safari'));
+    });
+    render(SpellingsPage);
+    expect(await screen.findByText('Could not load this page. Please try again.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Albums' }));
+    expect(await screen.findByRole('group', { name: 'Air — Moon Safari' })).toBeInTheDocument();
+    expect(screen.queryByText('Could not load this page. Please try again.')).toBeNull();
+  });
+
+  it('keeps the tabs while another tab loads, and drops the late answer of a tab it has left', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => ({
+        '/merges': overview,
+        '/merges/albums': scoped('Air', 'Moon Safari'),
+        '/merges/tracks': scoped('Air', 'La femme')
+      })[u.pathname],
+      (u) => u.pathname === '/merges/albums'
+    );
+    render(SpellingsPage);
+    await screen.findByRole('group', { name: 'The National' });
+    await userEvent.click(screen.getByRole('tab', { name: 'Albums' }));
+    expect(screen.getByRole('tab', { name: 'Albums', selected: true })).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Tracks' }));
+    await screen.findByRole('group', { name: 'Air — La femme' });
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('group', { name: 'Air — La femme' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Air — Moon Safari' })).toBeNull();
+  });
+
+  it('does not show the answer to a merge under a tab chosen after it', async () => {
+    const merged = {
+      suggestions: [],
+      merges: [{ artist: 'Air', canonical: 'Moon Safari', listens: 7, variants: [{ name: 'Moon Safari (Deluxe)', listens: 2 }] }]
+    };
+    let merging = false;
+    const { release } = stubDeferredFetch(
+      (u) => {
+        if (u.pathname === '/merges/tracks') return scoped('Air', 'La femme');
+        if (u.pathname === '/merges/albums') return merging ? merged : scoped('Air', 'Moon Safari');
+        return overview;
+      },
+      () => merging
+    );
+    render(SpellingsPage);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Albums' }));
+    const button = await screen.findByRole('button', { name: 'Merge into Moon Safari' });
+    merging = true;
+    await userEvent.click(button);
+    merging = false;
+    await userEvent.click(screen.getByRole('tab', { name: 'Tracks' }));
+    await screen.findByRole('group', { name: 'Air — La femme' });
+    merging = true;
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('group', { name: 'Air — La femme' })).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Air — Moon Safari' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Merge into La femme' })).toBeEnabled();
   });
 
   it('shows a suggestion with the listens of every spelling', async () => {

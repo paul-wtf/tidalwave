@@ -21,6 +21,25 @@ describe('auth store', () => {
     vi.spyOn(api, 'me').mockResolvedValue(null);
     await loadMe();
     expect(get(auth).user).toBeNull();
+    expect(get(auth).failed).toBeFalsy();
+  });
+
+  it('loadMe stops loading and says so when the sign-in cannot be checked, until it can', async () => {
+    const me = vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
+    await loadMe();
+    expect(get(auth)).toEqual({ user: null, loading: false, failed: true });
+    me.mockResolvedValue({ ...ME, timezone: 'UTC' });
+    const again = loadMe();
+    expect(get(auth)).toMatchObject({ loading: true, failed: false });
+    await again;
+    expect(get(auth)).toEqual({ user: { ...ME, timezone: 'UTC' }, loading: false });
+  });
+
+  it('loadMe keeps the user it knows when the sign-in cannot be checked', async () => {
+    auth.set({ user: ME, loading: false });
+    vi.spyOn(api, 'me').mockRejectedValue(new TypeError('Failed to fetch'));
+    await loadMe();
+    expect(get(auth)).toMatchObject({ user: ME, loading: false });
   });
 });
 
