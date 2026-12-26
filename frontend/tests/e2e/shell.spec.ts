@@ -232,10 +232,12 @@ test.describe('chapters of Insights', () => {
     const requests: string[] = [];
     page.on('request', (r) => requests.push(r.url()));
 
-    await sub(page, 'Marks').click();
-    await expectChapterInView(page, 'Marks', DESKTOP);
-    await sub(page, 'Taste').click();
-    await expectChapterInView(page, 'Taste', DESKTOP);
+    for (const name of ['Marks', 'Taste']) {
+      await sub(page, name).click();
+      await expectChapterInView(page, name, DESKTOP);
+      // SvelteKit notes the entry only on hashchange, after the scroll; Back before that does nothing.
+      await page.waitForFunction(() => history.state !== null);
+    }
     await expect(page).toHaveURL('/insights#taste');
     await page.goBack();
     await expect(page).toHaveURL('/insights#marks');
