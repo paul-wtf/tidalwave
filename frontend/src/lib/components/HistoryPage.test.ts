@@ -13,6 +13,7 @@ import { range } from '#lib/stores/range.ts';
 import { moveScope, sharedRange, sharedScope } from '#lib/stores/sharedRange.ts';
 import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 const row = (id: number, played_at: string, overrides: Record<string, unknown> = {}) => ({
   id,
@@ -43,6 +44,12 @@ describe('HistoryPage', () => {
     range.set({ kind: 'rolling', key: '30d' });
     sharedRange.set(null);
     sharedScope.set(null);
+  });
+
+  it('opens with a title head', () => {
+    stubFetch((_, url) => (url.startsWith('/stats/recent') ? Response.json([]) : undefined));
+    const { container } = render(HistoryPage);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'history', title: 'Listening history' }]);
   });
 
   it('groups listens into sessions and highlights a targeted session from URL params', async () => {

@@ -2,6 +2,7 @@
   import { api, ApiError, type AdminUser, type Allowlist } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { formatCount, formatLongDate } from '#lib/format.ts';
+  import PageHead from './PageHead.svelte';
 
   let users = $state<AdminUser[]>([]);
   let allowlist = $state<Allowlist | null>(null);
@@ -91,6 +92,7 @@
 {:else if status === 'error'}
   <p class="msg">Could not load this page. Please try again.</p>
 {:else if status === 'ok' && allowlist}
+  <PageHead eyebrow="admin" title="Admin" />
   <div class="dashboard">
     {#if error}
       <p class="error" role="alert">{error}</p>

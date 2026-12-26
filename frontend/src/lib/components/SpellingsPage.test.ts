@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import SpellingsPage from './SpellingsPage.svelte';
 import type { Spellings } from '#lib/api/client.ts';
 import { stubFetch, type Handler } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 const overview: Spellings = {
   suggestions: [
@@ -44,6 +45,17 @@ function stub(handler: Handler = () => undefined) {
 }
 
 describe('SpellingsPage', () => {
+  it('opens with a title head that holds the tabs', async () => {
+    stub();
+    const { container } = render(SpellingsPage);
+    const tabs = await screen.findByRole('tablist', { name: 'Merge kind' });
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'your data', title: 'Spellings' }]);
+    for (const part of [tabs, screen.getByText(/^Scrobblers sometimes hand/)]) {
+      expect(part.closest('header.page-head')).not.toBeNull();
+    }
+    expect(within(tabs).getByRole('tab', { selected: true })).toHaveTextContent('Artists');
+  });
+
   it('shows a suggestion with the listens of every spelling', async () => {
     stub();
     render(SpellingsPage);

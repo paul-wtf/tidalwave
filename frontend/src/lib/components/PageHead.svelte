@@ -541,6 +541,17 @@
   .main .more > :global(*) {
     max-width: var(--text-room);
   }
+  [data-size='title'] .more > :global(p) {
+    max-width: min(640px, 100%);
+    margin: 0 0 8px;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  [data-size='title'] .more > :global(p:last-child) {
+    margin-bottom: 0;
+  }
 
   .sr-only {
     position: absolute;

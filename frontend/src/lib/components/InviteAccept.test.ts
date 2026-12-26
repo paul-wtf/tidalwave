@@ -7,8 +7,29 @@ vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 
 import InviteAccept from './InviteAccept.svelte';
 import { stubFetch } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 
 describe('InviteAccept', () => {
+  it.each([
+    ['open', () => Response.json({ inviter: 'bob', own: false }),
+      'bob wants to compare listening with you', /^If you accept/],
+    ['own', () => Response.json({ inviter: 'alice', own: true }), 'Your invite', /^This is your own invite link/],
+    ['gone', () => new Response('{}', { status: 404 }), 'Invite not found', /^This invite link is no longer valid/],
+    ['failed', () => new Response('{}', { status: 500 }), 'Invite', /^Could not load this invite/]
+  ])('opens with a title head when the invite is %s', async (_, answer, title, text) => {
+    stubFetch(answer);
+    const { container } = render(InviteAccept, { token: 'T' });
+    const line = await screen.findByText(text);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'compare', title }]);
+    expect(line.closest('header.page-head')).not.toBeNull();
+  });
+
+  it('shows nothing while the invite loads', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    const { container } = render(InviteAccept, { token: 'T' });
+    expect(container.querySelector('*:not(div)')).toBeNull();
+  });
+
   it('names the inviter and what both will see', async () => {
     stubFetch((m, url) => (url === '/comparisons/invites/T' ? Response.json({ inviter: 'bob', own: false }) : undefined));
     render(InviteAccept, { token: 'T' });

@@ -8,6 +8,7 @@
   import Genres from './Genres.svelte';
   import Decades from './Decades.svelte';
   import AlbumRuns from './AlbumRuns.svelte';
+  import PageHead from './PageHead.svelte';
   import StatCardDialog from './StatCardDialog.svelte';
 
   let { year, token }: { year: number; token?: string } = $props();
@@ -114,7 +115,8 @@
 {:else if status === 'error'}
   <p class="msg">Could not load this year. Please try again.</p>
 {:else if status === 'ok' && data}
-  <div class="review">
+  <PageHead eyebrow="year in review" title={String(year)} />
+  <div class="dashboard review">
     {#if years.length > 1}
       <nav class="years" aria-label="Years">
         {#each years as y (y.year)}
@@ -123,10 +125,8 @@
       </nav>
     {/if}
 
-    <section class="glass hero" aria-label={String(year)} use:reveal>
-      <span class="eyebrow">{token ? 'a year in music' : 'your year in music'}</span>
-      <h1>{year}</h1>
-      {#if total > 0}
+    {#if total > 0}
+      <section class="glass hero" aria-label={String(year)} use:reveal>
         <p class="big"><strong>{formatCount(total)}</strong> songs</p>
         <ul class="facts">
           {#if hours > 0}<li><strong>{formatCount(hours)}h</strong> of listening</li>{/if}
@@ -136,8 +136,8 @@
           {#if change}<li><strong>{change}</strong> on {year - 1}</li>{/if}
         </ul>
         <button type="button" class="card-trigger" onclick={() => (cardOpen = true)}>Share stat card</button>
-      {/if}
-    </section>
+      </section>
+    {/if}
 
     {#if cardOpen}
       <StatCardDialog
@@ -337,14 +337,6 @@
 {/if}
 
 <style>
-  .review {
-    max-width: 980px;
-    margin: 0 auto;
-    padding: clamp(1.25rem, 4vw, 2rem) clamp(1rem, 4vw, 2rem) 4rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.1rem;
-  }
   section {
     padding: 1.4rem 1.5rem;
     display: flex;
@@ -398,7 +390,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.3rem;
-    justify-content: center;
   }
   .years a {
     font-family: var(--font-mono);
@@ -420,12 +411,6 @@
     text-align: center;
     padding: 2.6rem 1.5rem 2.2rem;
     gap: 0.6rem;
-  }
-  .hero h1 {
-    font-size: clamp(4rem, 16vw, 8.5rem);
-    line-height: 0.95;
-    color: var(--accent-text);
-    letter-spacing: -0.06em;
   }
   .big {
     margin: 0;

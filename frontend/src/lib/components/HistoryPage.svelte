@@ -10,6 +10,7 @@
   import { albumHref, artistHref, trackHref } from '#lib/links.ts';
   import { groupSessions, matchesSession } from '#lib/sessions.ts';
   import Cover from './Cover.svelte';
+  import PageHead from './PageHead.svelte';
 
   let { token, errorMessage = 'Could not load your listening history. Please try again.' }:
     { token?: string; errorMessage?: string } = $props();
@@ -190,14 +191,9 @@
 {#if error}
   <p class="msg">{errorMessage}</p>
 {:else}
+  <PageHead eyebrow="history" title="Listening history" />
   <div class="dashboard">
     <section class="glass filters" aria-label="History filters">
-      <div class="head">
-        <h1>Listening history</h1>
-        {#if hasFilters}
-          <button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
-        {/if}
-      </div>
       <form class="controls" onsubmit={onSearchSubmit}>
         <label class="field">
           <span class="label">Date</span>
@@ -233,6 +229,9 @@
             {/each}
           </select>
         </label>
+        {#if hasFilters}
+          <button type="button" class="clear" onclick={clearFilters}>Clear filters</button>
+        {/if}
       </form>
     </section>
 
@@ -298,22 +297,10 @@
   .filters {
     padding: 1.4rem 1.5rem;
   }
-  .head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1rem;
-  }
-  h1 {
-    margin: 0;
-    font-size: 1.5rem;
-    color: var(--text);
-  }
   .clear {
     background: none;
     border: 0;
-    padding: 0;
+    padding: 0.55rem 0;
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-size: 0.78rem;
@@ -404,7 +391,7 @@
   }
   li {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'cover track time' 'cover sub time';
     column-gap: 0.75rem;
     align-items: baseline;
@@ -440,6 +427,7 @@
     align-items: baseline;
     gap: 0.35rem;
     min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--text-muted);
     font-size: 0.84rem;
   }

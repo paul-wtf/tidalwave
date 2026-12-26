@@ -10,7 +10,9 @@ import CompareView from './CompareView.svelte';
 import { auth } from '#lib/stores/auth.ts';
 import { clearHistory, loadHistory } from '#lib/stores/history.ts';
 import { range, rangeQuery } from '#lib/stores/range.ts';
+import { stubDeferredFetch } from '#lib/test/deferredFetch.ts';
 import { stubFetch } from '#lib/test/stubFetch.ts';
+import { titleHeads } from '#lib/test/titleHeads.ts';
 import type { Comparison } from '#lib/api/client.ts';
 
 const data: Comparison = {
@@ -25,6 +27,28 @@ describe('CompareView', () => {
   beforeEach(() => {
     auth.set({ user: { username: 'alice', timezone: 'UTC' } as never, loading: false });
     range.set({ kind: 'calendar', key: 'last_month' });
+  });
+
+  it('opens with a title head that names the range and the counts', async () => {
+    stubFetch(() => Response.json(data));
+    const { container } = render(CompareView, { id: 3 });
+    const counts = await screen.findByText(/^You: 1,234 listens · bob: 980 listens/);
+    expect(titleHeads(container)).toEqual([{ eyebrow: 'compare · last month', title: 'You and bob' }]);
+    expect(counts.closest('header.page-head')).not.toBeNull();
+  });
+
+  it('names the range of the numbers it shows while another one loads', async () => {
+    const { release } = stubDeferredFetch(
+      (u) => (u.searchParams.has('start') ? data : { ...data, overlap: 0.9 }),
+      (u) => !u.searchParams.has('start')
+    );
+    const { container } = render(CompareView, { id: 3 });
+    await screen.findByText('42%');
+    await act(() => range.set({ kind: 'rolling', key: 'all' }));
+    expect(titleHeads(container)[0].eyebrow).toBe('compare · last month');
+    release();
+    await screen.findByText('90%');
+    expect(titleHeads(container)[0].eyebrow).toBe('compare · all time');
   });
 
   it('asks for the pair with the selected range', async () => {

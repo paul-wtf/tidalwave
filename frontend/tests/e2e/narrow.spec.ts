@@ -1,5 +1,8 @@
-import { test, expect } from '@playwright/test';
-import { album, contrast, genre, LONG, signedIn, track, withArtist, withDetail, withInsights } from './fixtures';
+import { test, expect, type Page } from '@playwright/test';
+import {
+  album, comparison, contrast, genre, LONG, signedIn, titlePages, track, withArtist, withDetail, withInsights,
+  withTitlePage
+} from './fixtures';
 
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
@@ -598,20 +601,6 @@ test('the headline of Overview keeps clear of the moon and dims the line behind 
   }
 });
 
-const PARTNER = 'abcdefghijklmno';
-const comparison = {
-  id: 1, partner: PARTNER, created_at: '2026-10-01T00:00:00Z', overlap: 0.63,
-  listens: { you: 1688, partner: 602 }, shared_artists: 4,
-  shared: [
-    { artist: 'Daft Punk', you: 200, partner: 97 },
-    { artist: 'Angus & Julia Stone', you: 253, partner: 69 },
-    { artist: 'Godspeed You! Black Emperor', you: 50, partner: 94 },
-    { artist: 'Kavinsky', you: 1114, partner: 1106 }
-  ],
-  only_you: [{ artist: 'Billy Joel', count: 12 }],
-  only_partner: [{ artist: 'Sigur Rós', count: 7 }]
-};
-
 for (const { pointer, hasTouch, least } of [
   { pointer: 'fine', hasTouch: false, least: 24 },
   { pointer: 'coarse', hasTouch: true, least: 32 }
@@ -631,6 +620,47 @@ for (const { pointer, hasTouch, least } of [
       const box = (await page.getByText('earlier milestones').boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(least);
     });
+  });
+}
+
+for (const title of titlePages) {
+  const open = async (page: Page, shown: { bodies: Record<string, unknown>; shows: string }) => {
+    await signedIn(page, { admin: true });
+    await withTitlePage(page, shown);
+    await page.goto(title.path);
+    await expect(page.getByText(shown.shows, { exact: true }).first()).toBeVisible();
+  };
+
+  for (const [state, shown] of [['data', title], ['nothing', title.empty]] as const) {
+    if (!shown) continue;
+    test(`the ${title.name} page with ${state} does not scroll sideways at 320 and 390 px`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 844 });
+      await open(page, shown);
+      for (const width of [320, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const sideways = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        );
+        expect(sideways).toBe(0);
+        const outside = await page.locator('main :is(h1, h2, p, a, button, input, select, li)').evaluateAll(
+          (all) => all.filter((el) => el.getBoundingClientRect().right > innerWidth - 18).map((el) => el.outerHTML)
+        );
+        expect(outside).toEqual([]);
+      }
+    });
+  }
+
+  test(`the ${title.name} page has its title above the left edge of its first block`, async ({ page }) => {
+    await open(page, title);
+    await expect(page.locator('header.page-head .eyebrow')).toHaveText(title.eyebrow);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title.title);
+    const block = page.locator(title.name === 'year index' ? '.page-head .more > *' : '.dashboard > *').first();
+    for (const width of [320, 899, 900, 1600]) {
+      await page.setViewportSize({ width, height: 844 });
+      const [head, first] = [await page.locator('h1').boundingBox(), await block.boundingBox()];
+      expect(first!.x, `${width}px`).toBeCloseTo(head!.x, 0);
+      expect(first!.y).toBeGreaterThanOrEqual(head!.y + head!.height);
+    }
   });
 }
 

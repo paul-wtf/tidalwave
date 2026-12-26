@@ -2,6 +2,7 @@
   import { api, type NewScrobbleToken, type ScrobbleToken } from '#lib/api/client.ts';
   import { auth } from '#lib/stores/auth.ts';
   import { formatLongDate, formatLongDateTime } from '#lib/format.ts';
+  import PageHead from './PageHead.svelte';
 
   let tokens = $state<ScrobbleToken[]>([]);
   let status = $state<'loading' | 'ok' | 'error'>('loading');
@@ -80,13 +81,14 @@
   }
 </script>
 
+<PageHead eyebrow="your data" title="Scrobbling">
+  <p>
+    Scrobblers send your plays straight to tidalwave. Pick one below and point it at the server
+    address with your token.
+  </p>
+</PageHead>
 <div class="dashboard">
-  <section class="glass intro">
-    <h1>Scrobbling</h1>
-    <p>
-      Scrobblers send your plays straight to tidalwave. Pick one below and point it at the server
-      address with your token.
-    </p>
+  <section class="glass">
     <ul class="servers">
       {#each servers as server (server.client)}
         <li>
@@ -163,15 +165,10 @@
     flex-direction: column;
     gap: 0.9rem;
   }
-  h1 {
-    font-size: 1.6rem;
-    margin: 0;
-  }
   h2 {
     font-size: 1.35rem;
     margin: 0;
   }
-  .intro p,
   .hint,
   .secret p {
     margin: 0;
