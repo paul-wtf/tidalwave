@@ -17,7 +17,8 @@ describe('Genres', () => {
     expect(rows[0]).toHaveTextContent('120');
     const bars = Array.from(container.querySelectorAll<HTMLElement>('.fill'));
     expect(bars[0].style.width).toBe('100%');
-    expect(bars[5].style.width).toBe('58.333333333333336%');
+    // jsdom 31 rounds the value to four decimals.
+    expect(parseFloat(bars[5].style.width)).toBeCloseTo(58.3333, 3);
     expect(screen.queryByRole('status')).toBeNull();
   });
 

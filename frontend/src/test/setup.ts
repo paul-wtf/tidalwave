@@ -16,8 +16,9 @@ if (typeof globalThis.localStorage === 'undefined') {
 }
 
 // LayerChart (via @layerstack/svelte-stores) calls window.matchMedia at module
-// load time.  jsdom doesn't implement it, so we stub it so imports don't crash.
-if (typeof window !== 'undefined' && !window.matchMedia) {
+// load time, and jsdom only has it since 31. The stub replaces that one too,
+// because it reports no reduced motion.
+if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
     // Tests prefer reduced motion, so no component waits on animation frames
