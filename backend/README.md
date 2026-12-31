@@ -11,7 +11,7 @@ tidalwave is a self-hosted, multi-user listening tracker for Tidal. Tidal does n
 The easiest way to get Postgres is via Docker Compose:
 
 ```bash
-docker-compose up -d        # starts postgres:16 on localhost:5432
+docker-compose up -d        # starts postgres:18 on localhost:5432
 ```
 
 Then run migrations and start the server:
