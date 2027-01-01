@@ -14,6 +14,42 @@ for (const theme of ['mocha', 'latte']) {
     expect(await contrast(month, '--mantle')).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The labels lie on the strip or on the area, and the bracket, which comes later, tints both.
+  test(`the years of the history row are readable on all they lie on in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.goto('/');
+    await expect(page.locator('.history .bracket')).toBeVisible();
+    const ratios = await page.locator('.history span').first().evaluate((label) => {
+      const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+      const ground = style('.tide').backgroundColor;
+      const area = style('.history svg').fill;
+      const tint = style('.history .bracket').backgroundColor;
+      const luminance = (layers: string[]) => {
+        for (const layer of layers) {
+          paint.fillStyle = layer;
+          paint.fillRect(0, 0, 1, 1);
+        }
+        const [x, y, z] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+      };
+      const { color } = getComputedStyle(label);
+      return Object.fromEntries([
+        ['ground', [ground], []], ['area', [ground, area], []],
+        ['ground under the bracket', [ground], [tint]], ['area under the bracket', [ground, area], [tint]]
+      ].map(([name, under, over]) => {
+        const [dark, light] = [
+          luminance([...under, ...over] as string[]), luminance([...under as string[], color, ...over as string[]])
+        ].sort((a, b) => a - b);
+        return [name as string, (light + 0.05) / (dark + 0.05)];
+      }));
+    });
+    for (const [name, ratio] of Object.entries(ratios)) {
+      expect.soft(ratio, name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   test(`the search key and the selected result are readable in ${theme}`, async ({ page }) => {
     await signedIn(page, { theme });
     await page.route(/\/stats\/search\?/, (r) => r.fulfill({

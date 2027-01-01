@@ -46,7 +46,7 @@ export const PLATFORMS: Platform[] = [
   }
 ];
 
-/** The hover tint of the linkhop link. A fixed grey would vanish in one of the themes. */
+/** A fixed grey would vanish in one of the themes. */
 export const LINKHOP_BRAND = 'var(--text)';
 
 /** A linkhop search for `query`: one page that leads to the item on every service. */

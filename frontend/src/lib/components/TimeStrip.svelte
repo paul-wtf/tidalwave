@@ -407,7 +407,7 @@
     box-shadow: inset 1px 0 0 var(--surface1);
     font-size: 9.5px;
     line-height: 18px;
-    color: var(--overlay2);
+    color: var(--text);
   }
   .track .before {
     transform: translateX(-100%);
