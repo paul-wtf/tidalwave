@@ -51,6 +51,26 @@ test.describe('on a touch screen', () => {
   });
 });
 
+test('a pressed button keeps its mark in forced colors', async ({ page }) => {
+  await signedIn(page);
+  await withInsights(page);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/insights');
+  const series = page.getByRole('group', { name: 'Series' }).getByRole('button', { name: 'post-rock' });
+  await expect(series).toHaveCSS('outline-style', 'none');
+  await series.click();
+  for (const pressed of [
+    series,
+    page.getByRole('group', { name: 'Dimension' }).getByRole('button', { name: 'Genres' }),
+    page.getByRole('group', { name: 'Granularity' }).getByRole('button', { pressed: true })
+  ]) {
+    await expect(pressed).toHaveCSS('outline-style', 'solid');
+    await expect(pressed).toHaveCSS('outline-width', '2px');
+  }
+  await expect(page.getByRole('group', { name: 'Dimension' }).getByRole('button', { name: 'Decades' }))
+    .toHaveCSS('outline-style', 'none');
+});
+
 for (const theme of ['mocha', 'latte']) {
   test(`links show hover without relying on color in ${theme}`, async ({ page }) => {
     await signedIn(page, { theme });

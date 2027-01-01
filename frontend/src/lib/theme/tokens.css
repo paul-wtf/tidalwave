@@ -225,6 +225,13 @@ body::before {
   border-radius: var(--r-xs);
 }
 
+/* After :focus-visible, so that toggling the focused button still shows. */
+@media (forced-colors: active) {
+  [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}
+
 ::placeholder {
   color: var(--subtext1);
   opacity: 1;
