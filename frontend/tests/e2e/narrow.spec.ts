@@ -60,7 +60,8 @@ test('long names and many months do not widen Insights at 320 px', async ({ page
   expect(sideways).toBe(0);
 
   // The body hides what sticks out, so the width of the page alone proves little.
-  const out = await page.locator('.page-head a, .legend li, #marks li a').evaluateAll((els) =>
+  await expect(page.getByRole('group', { name: 'Series' }).getByRole('button', { name: long })).toBeVisible();
+  const out = await page.locator('.page-head a, [aria-label="Series"] button, #marks li a').evaluateAll((els) =>
     els.filter((el) => el.getBoundingClientRect().right > innerWidth - 6 - 18 + 0.5).map((el) => el.className));
   expect(out).toEqual([]);
   const aside = (await page.getByRole('link', { name: /on this day/ }).boundingBox())!;
@@ -155,6 +156,40 @@ for (const width of [320, 1440]) {
     expect(third.x - (first.x + first.width)).toBeGreaterThan(8);
     expect(last.x - (third.x + third.width)).toBeGreaterThan(8);
     expect(Math.abs(third.y - last.y)).toBeLessThan(1);
+  });
+
+  test(`the names of the taste chart stand on their areas at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const series = [
+      { name: 'post-rock', values: [40, 80, 60, 20] },
+      { name: 'folk', values: [1, 2, 1, 1] },
+      { name: 'synthwave', values: [30, 40, 50, 60] }
+    ];
+    const periods = ['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'];
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series } }
+    });
+    await page.goto('/insights');
+    const image = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const names = page.locator('.names span');
+    await expect(names).toHaveText(['post-rock', 'synthwave']);
+    await expect(page.getByRole('group', { name: 'Series' }).getByRole('button'))
+      .toHaveText(['post-rock', 'folk', 'synthwave']);
+
+    const chart = (await image.boundingBox())!;
+    const [low, high] = [(await names.nth(0).boundingBox())!, (await names.nth(1).boundingBox())!];
+    for (const name of [low, high]) {
+      expect(name.x).toBeGreaterThanOrEqual(chart.x - 0.5);
+      expect(name.x + name.width).toBeLessThanOrEqual(chart.x + chart.width + 0.5);
+      expect(name.y).toBeGreaterThanOrEqual(chart.y);
+      expect(name.y + name.height).toBeLessThanOrEqual(chart.y + chart.height);
+    }
+    expect(high.y + high.height).toBeLessThanOrEqual(low.y);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
   });
 }
 
