@@ -25,7 +25,7 @@ jobs:
       # pnpm/action-setup@v6 inspects the repo root, not the frontend subdir.
       - uses: pnpm/action-setup@v6
         with:
-          version: 10.34.11
+          version: 12.31.0
           run_install: false
 
       - uses: actions/setup-node@v7
@@ -65,7 +65,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10.34.11
+          version: 12.31.0
           run_install: false
 
       - uses: actions/setup-node@v7
@@ -185,7 +185,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10.34.11
+          version: 12.31.0
           run_install: false
 
       - uses: actions/setup-node@v7
