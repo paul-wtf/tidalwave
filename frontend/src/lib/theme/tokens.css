@@ -225,6 +225,11 @@ body::before {
   border-radius: var(--r-xs);
 }
 
+::placeholder {
+  color: var(--subtext1);
+  opacity: 1;
+}
+
 ::selection {
   background: var(--accent-text);
   color: var(--accent-contrast);

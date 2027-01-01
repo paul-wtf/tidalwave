@@ -240,7 +240,7 @@
     color: var(--accent-contrast);
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
   .destroy,
   .destroy:hover:not(:disabled) {

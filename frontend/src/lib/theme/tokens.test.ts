@@ -21,6 +21,7 @@ const TEXT: Array<[text: string, surfaces: string[]]> = [
   ['--text-muted', EVERY_SURFACE],
   ['--accent-text', EVERY_SURFACE],
   ['--overlay2', ['--mantle', '--base', '--ground']],
+  ['--subtext1', ['--surface1']],
   ['--success-text', ['--hero-top', '--hero-bottom']],
   ['--error-text', ['--base', '--surface0', '--ground', '--hero-top', '--hero-bottom']],
   ['--accent-contrast', ['--accent', '--accent-text', '--error', '--glow']],

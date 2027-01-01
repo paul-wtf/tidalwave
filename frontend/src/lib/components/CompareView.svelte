@@ -449,7 +449,7 @@
     box-shadow: 0 0 0 2px var(--accent-text);
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
   .destroy,
   .destroy:hover {

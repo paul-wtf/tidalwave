@@ -386,19 +386,17 @@
     cursor: pointer;
     transition: box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
   }
-  button:hover:not(:disabled) {
-    background: var(--surface1);
-  }
   button:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-text);
   }
   .panel button {
     background: var(--surface1);
   }
-  .panel button:hover {
-    background: var(--surface2, var(--surface1));
+  /* The panel is surface0 and its buttons already rest on surface1, so hover steps down. */
+  .panel button:hover:not(:disabled, .destroy) {
+    background: var(--base);
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
 </style>

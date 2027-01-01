@@ -364,6 +364,9 @@
     font-family: var(--font-mono);
     font-size: 0.74rem;
   }
+  .sort button:hover {
+    color: var(--text);
+  }
   .sort button[aria-pressed='true'] {
     background: var(--surface0);
     color: var(--text);

@@ -276,8 +276,9 @@
   .panel button {
     background: var(--surface1);
   }
-  button:hover:not(:disabled) {
-    background: var(--surface1);
+  /* The panel is surface0 and its buttons already rest on surface1, so hover steps down. */
+  .panel button:hover:not(:disabled) {
+    background: var(--base);
   }
   button:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-text);
@@ -287,6 +288,6 @@
     cursor: default;
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
 </style>
