@@ -275,7 +275,7 @@ h1, h2, h3 {
   padding: 0.85rem;
   background: var(--surface0);
   border-radius: var(--r-sm);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  box-shadow: var(--glass-shadow);
   outline: none;
 }
 .side-panel :is(button, input, select) {

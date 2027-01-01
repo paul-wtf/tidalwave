@@ -46,8 +46,8 @@ export const PLATFORMS: Platform[] = [
   }
 ];
 
-/** linkhop's blue, for the hover tint of its link. */
-export const LINKHOP_BRAND = '#89b4fa';
+/** The hover tint of the linkhop link. A fixed grey would vanish in one of the themes. */
+export const LINKHOP_BRAND = 'var(--text)';
 
 /** A linkhop search for `query`: one page that leads to the item on every service. */
 export const linkhopSearch = (base: string, query: string) =>

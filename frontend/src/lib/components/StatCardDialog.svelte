@@ -57,11 +57,11 @@
       <legend>Theme</legend>
       <label>
         <input type="radio" name="card-flavor" value="mocha" bind:group={flavor} />
-        <span>Mocha</span>
+        <span>Dark</span>
       </label>
       <label>
         <input type="radio" name="card-flavor" value="latte" bind:group={flavor} />
-        <span>Latte</span>
+        <span>Light</span>
       </label>
     </fieldset>
     <canvas bind:this={canvas} data-testid="stat-card-canvas" aria-label="Stat card preview"></canvas>

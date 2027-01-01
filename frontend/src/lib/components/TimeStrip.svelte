@@ -422,13 +422,10 @@
     height: 14px;
     font-size: 10px;
     line-height: 14px;
-    color: var(--overlay0);
+    color: var(--overlay2);
   }
   .labels .year {
     color: var(--subtext0);
-  }
-  :global(:root[data-theme='latte']) .labels span:not(.year) {
-    color: var(--overlay2);
   }
   .bracket {
     position: absolute;

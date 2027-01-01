@@ -38,6 +38,7 @@ describe('PlatformLinks', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link.querySelector('svg path')?.getAttribute('d')).toBeTruthy();
+    expect(link.style.getPropertyValue('--brand')).toBe('var(--text)');
     const links = Array.from(container.querySelectorAll('a.platform'));
     expect(links).toHaveLength(PLATFORMS.length + 1);
     expect(links.at(-1)).toBe(link);

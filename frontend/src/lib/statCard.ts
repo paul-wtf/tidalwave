@@ -18,24 +18,24 @@ export interface CardPalette {
 
 export const CARD_PALETTES: Record<CardFlavor, CardPalette> = {
   mocha: {
-    bg: '#181825',
-    panel: '#1e1e2e',
-    surface: '#313244',
-    text: '#cdd6f4',
-    muted: '#a6adc8',
-    dim: '#6c7086',
-    accent: '#cba6f7',
-    secondary: '#89b4fa'
+    bg: '#000000',
+    panel: '#121212',
+    surface: '#222222',
+    text: '#c1c1c1',
+    muted: '#999999',
+    dim: '#888888',
+    accent: '#e78a53',
+    secondary: '#888888'
   },
   latte: {
-    bg: '#e6e9ef',
-    panel: '#eff1f5',
-    surface: '#ccd0da',
-    text: '#4c4f69',
-    muted: '#6c6f85',
-    dim: '#8c8fa1',
-    accent: '#8839ef',
-    secondary: '#1e66f5'
+    bg: '#d6d6d6',
+    panel: '#ececec',
+    surface: '#c4c4c4',
+    text: '#121212',
+    muted: '#3c3c3c',
+    dim: '#5a5a5a',
+    accent: '#7a340a',
+    secondary: '#6a6a6a'
   }
 };
 

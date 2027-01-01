@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CARD_H, CARD_W, drawStatCard } from './statCard';
+import { CARD_H, CARD_PALETTES, CARD_W, drawStatCard } from './statCard';
+import { contrast } from '#lib/test/contrast.ts';
 
 function mockCtx() {
   const texts: string[] = [];
@@ -64,4 +65,25 @@ describe('drawStatCard', () => {
     expect(texts).toContain('19 shared artists');
     expect(texts).toContain('Daft Punk');
   });
+});
+
+describe.each(['mocha', 'latte'] as const)('the %s card', (flavor) => {
+  const palette = CARD_PALETTES[flavor];
+  type Name = keyof typeof palette;
+  const check = (fores: Name[], grounds: Name[], least: number) => {
+    for (const fore of fores) {
+      for (const ground of grounds) {
+        const ratio = contrast(palette[fore], palette[ground]);
+        expect.soft(ratio, `${fore} on ${ground}`).toBeGreaterThanOrEqual(least);
+      }
+    }
+  };
+
+  // dim is never drawn on surface
+  it('keeps text at 4.5:1 or better', () => {
+    check(['text', 'muted', 'dim'], ['bg', 'panel'], 4.5);
+    check(['text', 'muted', 'accent'], ['surface'], 4.5);
+  });
+
+  it('keeps the bars at 3:1 or better', () => check(['accent', 'secondary'], ['surface'], 3));
 });

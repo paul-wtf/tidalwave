@@ -209,7 +209,7 @@
     padding: 0.15rem 0.3rem;
     border-radius: 4px;
     background: var(--surface1);
-    color: var(--text-muted);
+    color: var(--text);
     pointer-events: none;
   }
   input:focus + kbd {
@@ -224,7 +224,7 @@
     padding: 0.75rem;
     background: var(--surface0);
     border-radius: var(--r-sm);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    box-shadow: var(--glass-shadow);
   }
   .in-rail .panel {
     position: fixed;
@@ -293,5 +293,8 @@
     font-size: 0.74rem;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
+  }
+  a[aria-selected='true'] :is(.sub, .count) {
+    color: var(--text);
   }
 </style>

@@ -4,6 +4,32 @@ import {
   withInsights, withTitlePage
 } from './fixtures';
 
+for (const theme of ['mocha', 'latte']) {
+  test(`the month names of the time strip are readable in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.goto('/');
+    const month = page.locator('.labels span:not(.year)').first();
+    await expect(month).toBeVisible();
+    // nothing behind the labels is opaque, the strip gets --mantle from the shell
+    expect(await contrast(month, '--mantle')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test(`the search key and the selected result are readable in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.route(/\/stats\/search\?/, (r) => r.fulfill({
+      json: { artists: [], albums: [{ album: 'Discovery', artist: 'Daft Punk', count: 12, image_url: null }], tracks: [] }
+    }));
+    await page.goto('/');
+    expect.soft(await contrast(page.locator('.search kbd').first()), 'kbd').toBeGreaterThanOrEqual(4.5);
+    await page.getByRole('combobox', { name: 'Search' }).fill('disco');
+    const selected = page.getByRole('option', { selected: true });
+    await expect(selected).toBeVisible();
+    for (const part of ['.label', '.sub', '.count']) {
+      expect.soft(await contrast(selected.locator(part)), part).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
