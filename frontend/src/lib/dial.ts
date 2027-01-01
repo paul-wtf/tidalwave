@@ -8,9 +8,15 @@ const at = (hour: number, radius: number) =>
     .map((n) => (Math.round(n * 100) / 100 || 0).toFixed(2))
     .join(',');
 
-export function dialSector(hour: number, inner: number, outer: number, gap = 0.12): string {
-  const from = hour + gap / 2;
-  const to = hour + 1 - gap / 2;
+/** `part` is the share of the hour to draw, of what the gap at both ends leaves. */
+export function dialSector(
+  hour: number,
+  inner: number,
+  outer: number,
+  gap = 0.12,
+  part: [from: number, to: number] = [0, 1]
+): string {
+  const [from, to] = part.map((share) => hour + gap / 2 + share * (1 - gap));
   return (
     `M${at(from, inner)} L${at(from, outer)} A${outer},${outer} 0 0 1 ${at(to, outer)} ` +
     `L${at(to, inner)} A${inner},${inner} 0 0 0 ${at(from, inner)} Z`

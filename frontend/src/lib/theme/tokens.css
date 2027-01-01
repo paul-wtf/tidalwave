@@ -6,8 +6,7 @@
  * gives light, JetBrains Mono everywhere.
  *
  * Themes map onto the existing store: data-theme="mocha" → dark (default),
- * data-theme="latte" → light. Old variable names are kept as aliases so nothing
- * that still references them breaks.
+ * data-theme="latte" → light.
  */
 
 :root {
@@ -91,7 +90,6 @@
   --accent-contrast: var(--crust);
   --accent-soft: rgba(193, 193, 193, 0.16);
   --glow: #e78a53;
-  --accent-cyan: var(--glow);
 
   --success: #5f8787;
   --success-text: var(--success);
@@ -116,14 +114,6 @@
   --ridge-2: #262626;
 
   color-scheme: dark;
-
-  /* Old names — safety net for any unconverted reference. */
-  --base-legacy: var(--canvas);
-  --mauve: var(--accent);
-  --blue: var(--accent-cyan);
-  --peach: var(--glow);
-  --subtext: var(--text-muted);
-  --surface: var(--surface0);
 }
 
 /* ------------------------------------------------------------------ LIGHT */
@@ -159,7 +149,6 @@
   --accent-soft: rgba(18, 18, 18, 0.12);
   /* For areas only on light ground: 3.8:1 on --crust is too little for text. */
   --glow: #a8501c;
-  --accent-cyan: var(--glow);
 
   --success: #2a5555;
   --success-text: var(--success);
@@ -182,13 +171,6 @@
   --ridge-2: #bdbdbd;
 
   color-scheme: light;
-
-  --base-legacy: var(--canvas);
-  --mauve: var(--accent);
-  --blue: var(--accent-cyan);
-  --peach: var(--glow);
-  --subtext: var(--text-muted);
-  --surface: var(--surface0);
 }
 
 /* ----------------------------------------------------------- GLOBAL BASE */

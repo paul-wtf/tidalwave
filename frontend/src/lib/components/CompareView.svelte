@@ -70,14 +70,18 @@
     const maxY = Math.max(0, ...clk.you);
     const maxP = Math.max(0, ...clk.partner);
     if (maxY === 0 && maxP === 0) return null;
+    const bar = (h: number, reach: number, part: [number, number]) =>
+      reach > 0
+        ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(reach * (CLOCK_OUTER - CLOCK_INNER), 2), undefined, part)
+        : '';
     return Array.from({ length: 24 }, (_, h) => {
       const yReach = maxY > 0 ? clk.you[h] / maxY : 0;
       const pReach = maxP > 0 ? clk.partner[h] / maxP : 0;
       return {
         h,
         track: dialSector(h, CLOCK_INNER, CLOCK_OUTER),
-        youBar: yReach > 0 ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(yReach * (CLOCK_OUTER - CLOCK_INNER), 2)) : '',
-        partnerBar: pReach > 0 ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(pReach * (CLOCK_OUTER - CLOCK_INNER), 2)) : '',
+        youBar: bar(h, yReach, [0, 0.5]),
+        partnerBar: bar(h, pReach, [0.5, 1]),
         tip: `${String(h).padStart(2, '0')}:00 — you ${clk.you[h]}, ${partner} ${clk.partner[h]}`
       };
     });
@@ -244,7 +248,7 @@
               <span class="key you"></span> you
               <span class="key them"></span> {partner}
             </p>
-            <svg class="cmp-clock" viewBox="-100 -100 200 200" role="img" aria-label="Overlaid 24-hour listening clock">
+            <svg class="cmp-clock" viewBox="-100 -100 200 200" role="img" aria-label="Side-by-side 24-hour listening clock">
               {#each clockSegments as s (s.h)}
                 <path class="clk-track" d={s.track} />
                 {#if s.partnerBar}<path class="clk-partner" d={s.partnerBar}><title>{s.tip}</title></path>{/if}
@@ -348,7 +352,7 @@
     background: var(--accent);
   }
   .them {
-    background: var(--accent-cyan);
+    background: var(--glow);
   }
   ol {
     list-style: none;
@@ -483,11 +487,9 @@
   }
   .clk-you {
     fill: var(--accent);
-    fill-opacity: 0.65;
   }
   .clk-partner {
-    fill: var(--accent-cyan, #89dceb);
-    fill-opacity: 0.5;
+    fill: var(--glow);
   }
   .clk-mark {
     text-anchor: middle;
