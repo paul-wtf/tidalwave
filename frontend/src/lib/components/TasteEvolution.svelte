@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TasteEvolution } from '#lib/api/client.ts';
-  import { areaName } from '#lib/areaName.ts';
+  import { areaName, textMeasure } from '#lib/areaName.ts';
   import { formatCount } from '#lib/format.ts';
   import SectionHead from './SectionHead.svelte';
 
@@ -16,13 +16,14 @@
   let selected = $state<string | null>(null);
   let hovered = $state<string | null>(null);
   let width = $state(0);
+  let layer = $state<HTMLElement>();
+  let fontsArrived = $state(0);
 
   const active = $derived(mode === 'genres' ? evolution.genres : evolution.decades);
 
   const W = 680;
   const H = 200;
   const PAD_Y = 12;
-  const CHAR_W = 6.6; // JetBrains Mono at 11px
 
   const polygons = $derived.by(() => {
     const periods = active.periods;
@@ -52,16 +53,35 @@
     });
   });
 
-  const names = $derived(
-    polygons.flatMap(({ name, tops, bottoms }) => {
-      const spot = areaName(tops, bottoms, width, name.length * CHAR_W);
+  const names = $derived.by(() => {
+    void fontsArrived;
+    if (!layer || !width) return [];
+    const { fontSize, fontFamily } = getComputedStyle(layer);
+    const measure = textMeasure(`${fontSize} ${fontFamily}`);
+    return polygons.flatMap(({ name, tops, bottoms }) => {
+      const spot = areaName(tops, bottoms, width, measure(name));
       return spot ? [{ name, ...spot }] : [];
-    })
-  );
+    });
+  });
 
-  const shown = $derived(
-    polygons.find((p) => p.name === hovered) ?? polygons.find((p) => p.name === selected)
-  );
+  // Measuring a name can itself start loading a font, so this waits again for new names.
+  $effect(() => {
+    if (!width || polygons.length === 0) return;
+    void document.fonts?.ready.then(() => fontsArrived++);
+  });
+
+  const chosen = $derived(polygons.find((p) => p.name === selected));
+  const shown = $derived(polygons.find((p) => p.name === hovered) ?? chosen);
+
+  // An area that is removed under the mouse sends no pointerleave.
+  $effect(() => {
+    if (!polygons.some((p) => p.name === hovered)) hovered = null;
+  });
+
+  function listens(series: typeof shown): string {
+    if (!series) return '';
+    return `${series.name}: ${formatCount(series.total)} ${series.total === 1 ? 'listen' : 'listens'}`;
+  }
 
   function changeMode(next: typeof mode) {
     if (next === mode) return;
@@ -118,7 +138,7 @@
     <p class="empty">Need at least two periods of tagged listens to draw this chart.</p>
   {:else}
     <div class="chart" bind:clientWidth={width}>
-      <div class={['names', { lit: shown }]} aria-hidden="true">
+      <div class={['names', { lit: shown }]} aria-hidden="true" bind:this={layer}>
         {#each names as { name, x, y } (name)}
           <span class={{ shown: name === shown?.name }} style:left="{x}px" style:top="{y}px">{name}</span>
         {/each}
@@ -155,9 +175,8 @@
         <span>{labelPeriod(active.periods[active.periods.length - 1])}</span>
       </div>
     </div>
-    <p class="count" aria-live="polite">
-      {#if shown}{shown.name}: {formatCount(shown.total)} listens{/if}
-    </p>
+    <p class="count" aria-hidden="true">{listens(shown)}</p>
+    <p class="sr-only" role="status">{listens(chosen)}</p>
     <div class="switch series" role="group" aria-label="Series">
       {#each polygons as poly (poly.name)}
         <button type="button" aria-pressed={selected === poly.name} onclick={() => toggle(poly.name)}>
@@ -212,15 +231,15 @@
     position: absolute;
     z-index: 1;
     inset: 0;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
     pointer-events: none;
   }
   .names span {
     position: absolute;
     transform: translate(-50%, -50%);
     color: var(--area-text);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 16px;
     white-space: nowrap;
     transition: color var(--dur-fast) var(--ease-out);
   }
@@ -272,6 +291,14 @@
     color: var(--text-muted);
     font-size: 0.82rem;
     overflow-wrap: anywhere;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
   .empty {
     color: var(--text-dim);

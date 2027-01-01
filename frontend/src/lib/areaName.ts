@@ -1,5 +1,18 @@
 const MIN_HEIGHT = 16;
 
+/** For text at 11px: JetBrains Mono has Latin, Greek and Cyrillic, the rest comes from wider fonts. */
+export function estimateWidth(text: string): number {
+  return [...text].reduce((sum, char) => sum + (/[\u0000-\u052f\u1e00-\u1fff]/.test(char) ? 6.6 : 11), 0);
+}
+
+/** Measures text in a CSS font, or estimates where there is no canvas. */
+export function textMeasure(font: string): (text: string) => number {
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return estimateWidth;
+  context.font = font;
+  return (text) => context.measureText(text).width;
+}
+
 /** Where a name of `textWidth` fits into an area, or null. Everything in pixels, y down. */
 export function areaName(
   tops: number[], bottoms: number[], width: number, textWidth: number

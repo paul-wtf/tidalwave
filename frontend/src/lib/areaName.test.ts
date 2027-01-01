@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { areaName } from './areaName.ts';
+import { areaName, estimateWidth } from './areaName.ts';
+
+describe('estimateWidth', () => {
+  it.each([
+    ['post-rock 90s', 13 * 6.6],
+    ['Éntekhno', 8 * 6.6],
+    ['λαϊκό', 5 * 6.6],
+    ['русский рок', 11 * 6.6],
+    ['日本の伝統音楽', 7 * 11],
+    ['J-pop 日本', 6 * 6.6 + 2 * 11],
+    ['국악', 2 * 11],
+    ['🎸', 11]
+  ])('of %s', (text, width) => {
+    expect(estimateWidth(text)).toBeCloseTo(width);
+  });
+});
 
 describe('areaName', () => {
   it('puts the name at the tallest period', () => {

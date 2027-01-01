@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import TasteEvolution from './TasteEvolution.svelte';
 
 const periods = ['2026-09-01', '2026-10-01'];
@@ -19,6 +19,8 @@ const names = (buttons: HTMLElement[]) => buttons.map((b) => b.textContent?.trim
 const series = () => names(group('Series').getAllByRole('button'));
 const pressed = () => names(group('Series').queryAllByRole('button', { pressed: true }));
 const button = (name: string) => screen.getByRole('button', { name });
+const line = () => document.querySelector('.count')?.textContent?.trim();
+const announced = () => screen.getByRole('status').textContent?.trim();
 
 describe('TasteEvolution', () => {
   it('is a block without a card', () => {
@@ -47,10 +49,16 @@ describe('TasteEvolution', () => {
     render(TasteEvolution, { evolution });
     await userEvent.click(button('rock'));
     expect(pressed()).toEqual(['rock']);
-    expect(screen.getByText('rock: 100 listens')).toBeInTheDocument();
+    expect(line()).toBe('rock: 100 listens');
     await userEvent.click(button('rock'));
     expect(pressed()).toEqual([]);
-    expect(screen.queryByText('rock: 100 listens')).toBeNull();
+    expect(line()).toBe('');
+  });
+
+  it('counts a single listen in the singular', async () => {
+    render(TasteEvolution, { evolution: genres({ name: 'folk', values: [0, 1] }) });
+    await userEvent.click(button('folk'));
+    expect(line()).toBe('folk: 1 listen');
   });
 
   it('selects a series by its area', async () => {
@@ -70,12 +78,47 @@ describe('TasteEvolution', () => {
     const { container } = render(TasteEvolution, { evolution });
     const area = container.querySelectorAll('polygon')[1];
     await fireEvent.pointerEnter(area, { pointerType: 'touch' });
-    expect(screen.queryByText('jazz: 50 listens')).toBeNull();
+    expect(line()).toBe('');
     await fireEvent.pointerEnter(area, { pointerType: 'mouse' });
-    expect(screen.getByText('jazz: 50 listens')).toBeInTheDocument();
+    expect(line()).toBe('jazz: 50 listens');
     expect(pressed()).toEqual([]);
     await fireEvent.pointerLeave(area, { pointerType: 'mouse' });
-    expect(screen.queryByText('jazz: 50 listens')).toBeNull();
+    expect(line()).toBe('');
+  });
+
+  it('lights the selected area again when the mouse leaves another one', async () => {
+    const { container } = render(TasteEvolution, { evolution });
+    const areas = [...container.querySelectorAll('polygon')];
+    const lit = () => areas.map((area) => area.classList.contains('shown'));
+    await userEvent.click(button('rock'));
+    expect(lit()).toEqual([true, false, false]);
+    await fireEvent.pointerEnter(areas[1], { pointerType: 'mouse' });
+    expect(lit()).toEqual([false, true, false]);
+    expect(pressed()).toEqual(['rock']);
+    await fireEvent.pointerLeave(areas[1], { pointerType: 'mouse' });
+    expect(lit()).toEqual([true, false, false]);
+  });
+
+  it('announces the selected series, but not the one under the mouse', async () => {
+    const { container } = render(TasteEvolution, { evolution });
+    const area = container.querySelectorAll('polygon')[1];
+    await fireEvent.pointerEnter(area, { pointerType: 'mouse' });
+    expect(announced()).toBe('');
+    await userEvent.click(button('rock'));
+    await fireEvent.pointerEnter(area, { pointerType: 'mouse' });
+    expect(line()).toBe('jazz: 50 listens');
+    expect(announced()).toBe('rock: 100 listens');
+    await userEvent.click(button('rock'));
+    expect(announced()).toBe('');
+    expect(container.querySelectorAll('[aria-live]')).toHaveLength(0);
+  });
+
+  it('forgets the mouse when its area disappears', async () => {
+    const { container, rerender } = render(TasteEvolution, { evolution });
+    await fireEvent.pointerEnter(container.querySelectorAll('polygon')[1], { pointerType: 'mouse' });
+    await rerender({ evolution: genres(rock) });
+    await rerender({ evolution });
+    expect(line()).toBe('');
   });
 
   it('forgets the selection when the dimension changes', async () => {
@@ -95,7 +138,7 @@ describe('TasteEvolution', () => {
     const years = { ...genres(jazz, { name: 'rock', values: [400, 800] }), bucket: 'year' as const };
     await rerender({ evolution: years });
     expect(pressed()).toEqual(['rock']);
-    expect(screen.getByText('rock: 1,200 listens')).toBeInTheDocument();
+    expect(line()).toBe('rock: 1,200 listens');
     await rerender({ evolution: genres(jazz) });
     expect(pressed()).toEqual([]);
     expect(screen.queryByText(/rock/)).toBeNull();
@@ -111,13 +154,35 @@ describe('TasteEvolution', () => {
   });
 
   describe('at 680 px', () => {
-    afterEach(() => vi.restoreAllMocks());
+    const getContext = () => vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    const written = (container: HTMLElement) =>
+      [...container.querySelectorAll('[aria-hidden="true"] span')].map((el) => el.textContent);
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(680);
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(document, 'fonts');
+    });
 
     it('writes names on the areas that have room for them', () => {
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(680);
+      getContext().mockReturnValue(null);
       const { container } = render(TasteEvolution, { evolution });
-      const written = [...container.querySelectorAll('[aria-hidden="true"] span')].map((el) => el.textContent);
-      expect(written).toEqual(['rock', 'jazz']);
+      expect(written(container)).toEqual(['rock', 'jazz']);
+    });
+
+    it('measures the names again once the fonts are there', async () => {
+      let wide = 'rock';
+      const measureText = (text: string) => ({ width: text === wide ? 700 : 30 });
+      getContext().mockReturnValue({ measureText } as never);
+      let arrive = () => {};
+      const ready = new Promise<void>((resolve) => (arrive = resolve));
+      Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+      const { container } = render(TasteEvolution, { evolution });
+      expect(written(container)).toEqual(['jazz']);
+      wide = 'jazz';
+      arrive();
+      await waitFor(() => expect(written(container)).toEqual(['rock']));
     });
   });
 });

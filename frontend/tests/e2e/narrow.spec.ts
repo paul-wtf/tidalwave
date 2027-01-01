@@ -217,6 +217,30 @@ for (const width of [320, 1440]) {
     );
     expect(sideways).toBe(0);
   });
+
+  test(`a Japanese name of the taste chart stays inside its area at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const series = [
+      { name: 'post-rock', values: [30, 40, 60, 80] },
+      { name: '日本の伝統音楽', values: [80, 60, 40, 30] }
+    ];
+    const periods = ['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'];
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series } }
+    });
+    await page.goto('/insights');
+    const name = page.locator('.names span', { hasText: '日本の伝統音楽' });
+    await expect(name).toBeVisible();
+    const area = page.getByRole('img', { name: 'Taste evolution stacked area chart' }).locator('polygon').nth(1);
+    const { x, y, width: w, height: h } = (await name.boundingBox())!;
+    const corners = [[x + 0.5, y + 0.5], [x + w - 0.5, y + 0.5], [x + 0.5, y + h - 0.5], [x + w - 0.5, y + h - 0.5]];
+    const inside = await area.evaluate((el: SVGPolygonElement, corners) => {
+      const toChart = el.getScreenCTM()!.inverse();
+      return corners.map(([x, y]) => el.isPointInFill(new DOMPoint(x, y).matrixTransform(toChart)));
+    }, corners);
+    expect(inside).toEqual([true, true, true, true]);
+  });
 }
 
 for (const theme of ['mocha', 'latte']) {
