@@ -315,6 +315,17 @@ describe('PageHead', () => {
       .toBe(`oklch(from #f38ba8 min(l, ${LATTE_TEXT_LIGHTNESS}) c h)`);
   });
 
+  it('lights the moon in the cover color when there is one', () => {
+    const glow = (props: Partial<Props>) => {
+      const { head, unmount } = draw({ ...HERO, ...props });
+      const found = head.style.getPropertyValue('--glow');
+      unmount();
+      return found;
+    };
+    expect(glow({ accent: '#f38ba8' })).toBe('#f38ba8');
+    expect(glow({})).toBe('');
+  });
+
   it('hover shows the nearest bucket and ends when the pointer leaves', async () => {
     const tip = (i: number) => ({ label: `Dec ${i + 1}`, value: `${TEN[i]} songs` });
     const { head, one } = draw({ ...HERO, tip });
@@ -425,6 +436,10 @@ describe('the colours of parts that rise or fall', () => {
         expect(ratio, `${tone} on ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it('does not paint a falling number as an error', () => {
+    expect(source).toMatch(/\.page-head \.down \{\s*color: var\(--accent-text\)/);
   });
 
   it('stay the same in Mocha', () => {

@@ -255,6 +255,7 @@
   style:height={hero ? (stacked ? undefined : `${HERO.height}px`) : size === 'small' && height ? `${height}px` : undefined}
   style:--accent={accent}
   style:--accent-text={accentText}
+  style:--glow={accent}
   bind:clientWidth={measured}
   {onpointermove}
   onpointerleave={() => (hovered = null)}
@@ -501,7 +502,7 @@
   .sentence {
     max-width: min(640px, var(--text-room));
     margin: 6px 0 0;
-    color: var(--text);
+    color: var(--text-muted);
     font-size: 21px;
     font-weight: 650;
     line-height: 1.3;
@@ -533,7 +534,7 @@
     color: var(--success-text);
   }
   .page-head .down {
-    color: var(--error-text);
+    color: var(--accent-text);
   }
   .more {
     margin-top: 12px;
@@ -603,7 +604,7 @@
   }
   .halo,
   .disc {
-    fill: var(--accent);
+    fill: var(--glow);
   }
   .halo {
     opacity: 0.07;
@@ -641,7 +642,7 @@
     transform: translate(-50%, -100%);
     border-radius: var(--r-sm);
     background: var(--surface0);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+    box-shadow: var(--glass-shadow);
     color: var(--text-muted);
     font-size: 12px;
     line-height: 1.45;
