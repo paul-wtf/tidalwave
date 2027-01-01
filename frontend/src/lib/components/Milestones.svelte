@@ -128,6 +128,8 @@
   }
   a:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   details {
     margin-top: 12px;
@@ -140,6 +142,8 @@
   }
   summary:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   @media (pointer: coarse) {
     details {

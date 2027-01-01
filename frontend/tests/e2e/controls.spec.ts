@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { signedIn, titlePages, withTitlePage } from './fixtures';
+import { album, signedIn, titlePages, withDetail, withTitlePage } from './fixtures';
 
 for (const { name, path, bodies, shows } of titlePages) {
   test(`no control on the ${name} page has the look of the browser`, async ({ page }) => {
@@ -26,3 +26,38 @@ test('a platform link shows where the focus is', async ({ page }) => {
   await expect(link).toHaveCSS('outline-style', 'solid');
   await expect(link).toHaveCSS('outline-width', '2px');
 });
+
+test('the underline on a recent card is not clipped away', async ({ page }) => {
+  await signedIn(page);
+  await page.goto('/');
+  const name = page.locator('li a b').first();
+  await name.hover();
+  const hovered = await name.screenshot();
+  await name.evaluate((el) => (el.style.textDecorationLine = 'none'));
+  expect(hovered.equals(await name.screenshot())).toBe(false);
+});
+
+for (const theme of ['mocha', 'latte']) {
+  test(`links show hover without relying on color in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await withDetail(page, album('Discovery'));
+    for (const { path, link } of [
+      { path: '/', link: page.getByRole('link', { name: 'Kavinsky', exact: true }).first() },
+      { path: '/history', link: page.locator('a.artist').first() },
+      { path: '/album?artist=Daft+Punk&album=Discovery', link: page.locator('.facts a') }
+    ]) {
+      await page.goto(path);
+      await expect(link).toHaveCSS('text-decoration-line', 'none');
+      await link.hover();
+      await expect(link).toHaveCSS('text-decoration-line', 'underline');
+    }
+  });
+
+  test(`a segment of the clock changes on hover in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.goto('/');
+    const segment = page.locator('.seg[data-hour="20"]');
+    await segment.hover();
+    await expect(segment).toHaveCSS('filter', theme === 'mocha' ? 'brightness(1.18)' : 'brightness(0.6)');
+  });
+}

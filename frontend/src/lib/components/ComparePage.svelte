@@ -188,6 +188,8 @@
   }
   .name:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .link {
     font-family: var(--font-mono);

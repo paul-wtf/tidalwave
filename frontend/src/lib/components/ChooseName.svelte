@@ -120,10 +120,12 @@
     padding: 0.7rem 1.6rem;
     font-size: 1rem;
     cursor: pointer;
-    transition: filter var(--dur-fast) var(--ease-out);
+    transition: background var(--dur-fast) var(--ease-out);
   }
-  button:hover:not(:disabled) {
-    filter: brightness(1.12);
+  @media (hover: hover) {
+    button:hover:not(:disabled) {
+      background: var(--accent);
+    }
   }
   button:focus-visible {
     outline-offset: 3px;

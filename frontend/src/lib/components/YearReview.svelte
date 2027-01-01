@@ -374,6 +374,8 @@
   }
   .moment .when a:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .review :global(.reveal) {
     opacity: 0;
@@ -460,6 +462,8 @@
   }
   .lead h3 a:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .rank {
     font-family: var(--font-mono);
@@ -498,6 +502,8 @@
   }
   .list a:hover .name {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .name {
     overflow: hidden;
@@ -639,6 +645,8 @@
   }
   .end .name:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .stamp {
     font-family: var(--font-mono);

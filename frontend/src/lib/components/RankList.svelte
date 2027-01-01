@@ -128,6 +128,8 @@
   }
   .name:any-link:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .links {
     display: inline-flex;

@@ -442,7 +442,7 @@ h1, h2, h3 {
   transition: filter var(--dur-fast) var(--ease-out);
 }
 .barchart .col:hover .bar {
-  filter: brightness(1.18);
+  filter: var(--hover-filter);
 }
 .barlabels {
   display: flex;

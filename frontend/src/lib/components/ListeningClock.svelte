@@ -80,7 +80,7 @@
     transition: filter var(--dur-fast) var(--ease-out);
   }
   .seg:hover {
-    filter: brightness(1.18);
+    filter: var(--hover-filter);
   }
   text {
     text-anchor: middle;
