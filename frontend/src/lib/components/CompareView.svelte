@@ -82,6 +82,7 @@
         track: dialSector(h, CLOCK_INNER, CLOCK_OUTER),
         youBar: bar(h, yReach, [0, 0.5]),
         partnerBar: bar(h, pReach, [0.5, 1]),
+        gap: `M${dialPoint(h + 0.5, CLOCK_INNER).join(',')} L${dialPoint(h + 0.5, CLOCK_OUTER).join(',')}`,
         tip: `${String(h).padStart(2, '0')}:00 — you ${clk.you[h]}, ${partner} ${clk.partner[h]}`
       };
     });
@@ -253,6 +254,7 @@
                 <path class="clk-track" d={s.track} />
                 {#if s.partnerBar}<path class="clk-partner" d={s.partnerBar}><title>{s.tip}</title></path>{/if}
                 {#if s.youBar}<path class="clk-you" d={s.youBar}><title>{s.tip}</title></path>{/if}
+                <path class="clk-gap" d={s.gap} />
               {/each}
               {#each CLOCK_MARKS as m (m.label)}
                 <text class="clk-mark" x={m.x} y={m.y}>{m.label}</text>
@@ -492,6 +494,12 @@
   }
   .clk-partner {
     fill: var(--glow);
+  }
+  .clk-gap {
+    stroke: var(--base);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .clk-mark {
     text-anchor: middle;
