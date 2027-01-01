@@ -1,13 +1,13 @@
 /*
  * tidalwave — Zen Token-System
  *
- * Same design language as paul.wtf and the rest of the app family: opaque
- * Catppuccin surfaces, zero decorative borders, mauve as the single accent,
- * JetBrains Mono everywhere, soft shadow only on free-floating cards.
+ * Same design language as paul.wtf and the rest of the app family: Black Metal
+ * (Bathory), opaque surfaces, zero decorative borders, colour only for what
+ * gives light, JetBrains Mono everywhere.
  *
  * Themes map onto the existing store: data-theme="mocha" → dark (default),
- * data-theme="latte" → light. The old Catppuccin variable names are kept as
- * aliases so nothing that still references them breaks.
+ * data-theme="latte" → light. Old variable names are kept as aliases so nothing
+ * that still references them breaks.
  */
 
 :root {
@@ -63,16 +63,15 @@
 /* ------------------------------------------------------------------ DARK */
 :root,
 :root[data-theme='mocha'] {
-  /* Catppuccin Mocha ladder. */
-  --crust: #11111b;
-  --mantle: #181825;
-  --base: #1e1e2e;
-  --surface0: #313244;
-  --surface1: #45475a;
-  --overlay0: #6c7086;
-  --overlay2: #9399b2;
-  --subtext0: #a6adc8;
-  --subtext1: #bac2de;
+  --crust: #000000;
+  --mantle: #000000;
+  --base: #121212;
+  --surface0: #222222;
+  --surface1: #333333;
+  --overlay0: #444444; /* decoration only */
+  --overlay2: #999999;
+  --subtext0: #999999;
+  --subtext1: #aaaaaa;
 
   --canvas: var(--crust);
   --canvas-2: var(--mantle);
@@ -81,61 +80,63 @@
   --glass-bg-strong: var(--surface0);
   --glass-border: var(--surface0);
   --glass-rim: var(--surface1);
-  --glass-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+  --glass-shadow: 0 0 0 1px var(--surface1);
 
-  --text: #cdd6f4;
+  --text: #c1c1c1;
   --text-muted: var(--subtext0);
   --text-dim: var(--overlay2);
-  /* Both reach ≥4.5:1 on crust/mantle/base here — the mocha ladder has
-     enough range to keep a two-step hierarchy safe. */
 
-  --accent: #cba6f7;
-  --accent-text: var(--accent);
+  --accent: #c1c1c1;
+  --accent-text: #e6e6e6;
   --accent-contrast: var(--crust);
-  --accent-soft: rgba(203, 166, 247, 0.25);
-  --accent-cyan: #89dceb;
+  --accent-soft: rgba(193, 193, 193, 0.16);
+  --glow: #e78a53;
+  --accent-cyan: var(--glow);
 
-  --success: #a6e3a1;
+  --success: #5f8787;
   --success-text: var(--success);
-  --warning: #f9e2af;
-  --error: #f38ba8;
+  --warning: #fbcb97;
+  --error: #e78a53;
   --error-text: var(--error);
-  --error-soft: rgba(243, 139, 168, 0.16);
+  --error-soft: rgba(231, 138, 83, 0.16);
+
+  --area: #5f5f5f;
+  --area-text: #e6e6e6;
+  --hover-filter: brightness(1.18);
 
   /* "Wallpaper": firewatch ridgelines, same recipe as paul.wtf — near-tonal
-     hill silhouettes over the crust plus a pale moon in the accent. The
+     hill silhouettes over the crust plus a pale moon in the glow colour. The
      paths are copied character-for-character from homepage tokens.css. */
-  --wallpaper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'><circle cx='1190' cy='300' r='110' fill='%23cba6f7' opacity='0.05'/><circle cx='1190' cy='300' r='72' fill='%23cba6f7' opacity='0.07'/><path d='M0 560 L140 480 L300 545 L470 430 L640 530 L820 455 L990 540 L1160 470 L1330 550 L1470 500 L1600 555 L1600 900 L0 900 Z' fill='%231c2030' opacity='0.55'/><path d='M0 640 L180 560 L340 625 L520 540 L720 630 L900 560 L1090 645 L1280 575 L1440 640 L1600 590 L1600 900 L0 900 Z' fill='%23181d29' opacity='0.8'/><path d='M0 730 L200 655 L380 715 L580 640 L790 725 L1000 660 L1210 730 L1420 670 L1600 720 L1600 900 L0 900 Z' fill='%23131622'/><path d='M0 810 L240 750 L460 800 L700 740 L950 805 L1200 750 L1430 800 L1600 765 L1600 900 L0 900 Z' fill='%230d0d15'/></svg>");
+  --wallpaper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'><circle cx='1190' cy='300' r='110' fill='%23e78a53' opacity='0.05'/><circle cx='1190' cy='300' r='72' fill='%23e78a53' opacity='0.07'/><path d='M0 560 L140 480 L300 545 L470 430 L640 530 L820 455 L990 540 L1160 470 L1330 550 L1470 500 L1600 555 L1600 900 L0 900 Z' fill='%231c1c1c' opacity='0.55'/><path d='M0 640 L180 560 L340 625 L520 540 L720 630 L900 560 L1090 645 L1280 575 L1440 640 L1600 590 L1600 900 L0 900 Z' fill='%23141414' opacity='0.8'/><path d='M0 730 L200 655 L380 715 L580 640 L790 725 L1000 660 L1210 730 L1420 670 L1600 720 L1600 900 L0 900 Z' fill='%230b0b0b'/><path d='M0 810 L240 750 L460 800 L700 740 L950 805 L1200 750 L1430 800 L1600 765 L1600 900 L0 900 Z' fill='%23000000'/></svg>");
 
-  --ground: #0d0d15;
-  --hero-top: #11111b;
-  --hero-bottom: #161626;
-  --ridge-1: #1b2031;
-  --ridge-2: #21263c;
+  --ground: #000000;
+  --hero-top: #000000;
+  --hero-bottom: #0a0a0a;
+  --ridge-1: #1c1c1c;
+  --ridge-2: #262626;
 
   color-scheme: dark;
 
-  /* Legacy Catppuccin aliases — safety net for any unconverted reference. */
+  /* Old names — safety net for any unconverted reference. */
   --base-legacy: var(--canvas);
-  --mauve: #cba6f7;
+  --mauve: var(--accent);
   --blue: var(--accent-cyan);
-  --peach: #fab387;
+  --peach: var(--glow);
   --subtext: var(--text-muted);
   --surface: var(--surface0);
 }
 
 /* ------------------------------------------------------------------ LIGHT */
 :root[data-theme='latte'] {
-  /* Catppuccin Latte ladder. */
-  --crust: #dce0e8;
-  --mantle: #e6e9ef;
-  --base: #eff1f5;
-  --surface0: #ccd0da;
-  --surface1: #bcc0cc;
-  --overlay0: #9ca0b0;
-  --overlay2: #7c7f93;
-  --subtext0: #6c6f85;
-  --subtext1: #5c5f77;
+  --crust: #d6d6d6;
+  --mantle: #d6d6d6;
+  --base: #ececec;
+  --surface0: #c4c4c4;
+  --surface1: #b0b0b0;
+  --overlay0: #8c8c8c; /* decoration only */
+  --overlay2: #5a5a5a;
+  --subtext0: #4a4a4a;
+  --subtext1: #3c3c3c;
 
   --canvas: var(--crust);
   --canvas-2: var(--mantle);
@@ -144,55 +145,48 @@
   --glass-bg-strong: var(--surface0);
   --glass-border: var(--surface0);
   --glass-rim: var(--surface1);
-  --glass-shadow: 0 10px 30px -12px rgba(76, 79, 105, 0.25);
+  --glass-shadow: 0 0 0 1px var(--surface1);
 
-  --text: #4c4f69;
-  /* Latte's overlay2/subtext0 fall short of 4.5:1 on crust/mantle/base at
-     this palette's exact hex values (measured ~3.0–4.4:1) despite reading
-     as the "safe" step in the dark ladder — both content roles collapse to
-     subtext1, the darkest step in the Latte ladder that clears 4.5:1
-     everywhere content actually sits (crust 4.73 / mantle 5.14 / base
-     5.53). overlay2 itself remains defined for decorative/aria-hidden use
-     (chart axis ticks) per the data-viz recipe. */
+  --text: #121212;
   --text-muted: var(--subtext1);
   --text-dim: var(--subtext1);
 
-  --accent: #8839ef;
-  /* Latte Mauve is drawn for surfaces: as text it reaches 4.09:1 on crust
-     and 4.45:1 on mantle. This is the same hue darkened until it clears
-     4.5:1 everywhere content sits (crust 4.63 / mantle 5.04 / base 5.42).
-     Charts, bars and the brand mark keep --accent; anything read, or a
-     fill carrying text, or a focus ring, takes --accent-text. */
-  --accent-text: #7e28ee;
+  --accent: #3c3c3c;
+  /* Charts, bars and the brand mark take --accent; anything read, or a fill
+     carrying text, or a focus ring, takes --accent-text. */
+  --accent-text: #121212;
   --accent-contrast: var(--base);
-  --accent-soft: rgba(136, 57, 239, 0.18);
-  --accent-cyan: #04a5e5;
+  --accent-soft: rgba(18, 18, 18, 0.12);
+  /* For areas only on light ground: 3.8:1 on --crust is too little for text. */
+  --glow: #a8501c;
+  --accent-cyan: var(--glow);
 
-  --success: #40a02b;
-  /* As with --accent-text: the same hue, darkened until text clears 4.5:1. */
-  --success-text: #2d701e;
-  --warning: #df8e1d;
-  --error: #d20f39;
-  --error-text: #c30e35;
-  --error-soft: rgba(210, 15, 57, 0.1);
+  --success: #2a5555;
+  --success-text: var(--success);
+  --warning: #5e4300;
+  --error: #7a340a;
+  --error-text: var(--error);
+  --error-soft: rgba(122, 52, 10, 0.1);
 
-  /* Same ridgeline paths as Mocha, recoloured per the zen style guide
-     Nachtrag: accent moon at low light-mode opacity, hills back-to-front
-     from pale blue-grey to a slightly deeper opaque grey-blue. */
-  --wallpaper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'><circle cx='1190' cy='300' r='110' fill='%238839ef' opacity='0.06'/><circle cx='1190' cy='300' r='72' fill='%238839ef' opacity='0.08'/><path d='M0 560 L140 480 L300 545 L470 430 L640 530 L820 455 L990 540 L1160 470 L1330 550 L1470 500 L1600 555 L1600 900 L0 900 Z' fill='%23d3d8e2' opacity='0.55'/><path d='M0 640 L180 560 L340 625 L520 540 L720 630 L900 560 L1090 645 L1280 575 L1440 640 L1600 590 L1600 900 L0 900 Z' fill='%23c9cfdc' opacity='0.8'/><path d='M0 730 L200 655 L380 715 L580 640 L790 725 L1000 660 L1210 730 L1420 670 L1600 720 L1600 900 L0 900 Z' fill='%23bfc6d4'/><path d='M0 810 L240 750 L460 800 L700 740 L950 805 L1200 750 L1430 800 L1600 765 L1600 900 L0 900 Z' fill='%23b0b7c7'/></svg>");
+  --area: #6a6a6a;
+  --area-text: #ececec;
+  --hover-filter: brightness(0.6);
 
-  --ground: #eff1f5;
-  --hero-top: #dce0e8;
-  --hero-bottom: #e6e9ef;
-  --ridge-1: #d3d8e2;
-  --ridge-2: #c9cfdc;
+  /* Same ridgeline paths as Mocha, in greys. */
+  --wallpaper: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' preserveAspectRatio='xMidYMax slice'><circle cx='1190' cy='300' r='110' fill='%23a8501c' opacity='0.06'/><circle cx='1190' cy='300' r='72' fill='%23a8501c' opacity='0.08'/><path d='M0 560 L140 480 L300 545 L470 430 L640 530 L820 455 L990 540 L1160 470 L1330 550 L1470 500 L1600 555 L1600 900 L0 900 Z' fill='%23c9c9c9' opacity='0.55'/><path d='M0 640 L180 560 L340 625 L520 540 L720 630 L900 560 L1090 645 L1280 575 L1440 640 L1600 590 L1600 900 L0 900 Z' fill='%23bdbdbd' opacity='0.8'/><path d='M0 730 L200 655 L380 715 L580 640 L790 725 L1000 660 L1210 730 L1420 670 L1600 720 L1600 900 L0 900 Z' fill='%23b4b4b4'/><path d='M0 810 L240 750 L460 800 L700 740 L950 805 L1200 750 L1430 800 L1600 765 L1600 900 L0 900 Z' fill='%23a8a8a8'/></svg>");
+
+  --ground: #e6e6e6;
+  --hero-top: #d6d6d6;
+  --hero-bottom: #e0e0e0;
+  --ridge-1: #c9c9c9;
+  --ridge-2: #bdbdbd;
 
   color-scheme: light;
 
   --base-legacy: var(--canvas);
-  --mauve: #8839ef;
+  --mauve: var(--accent);
   --blue: var(--accent-cyan);
-  --peach: #fe640b;
+  --peach: var(--glow);
   --subtext: var(--text-muted);
   --surface: var(--surface0);
 }

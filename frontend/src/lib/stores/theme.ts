@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { browser } from '$app/env';
 
+// The stored names are older than the palette and stay so that saved choices keep working.
 export type Theme = 'mocha' | 'latte';
 const KEY = 'tw-theme';
 
