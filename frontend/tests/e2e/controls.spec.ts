@@ -87,6 +87,30 @@ for (const theme of ['mocha', 'latte']) {
     }
   });
 
+  test(`a selected series stands out in the taste chart in ${theme}`, async ({ page }) => {
+    const { glow, back, lit, plain, line } = theme === 'mocha'
+      ? { glow: 'rgb(231, 138, 83)', back: 'rgb(34, 34, 34)', lit: 'rgb(0, 0, 0)',
+          plain: 'rgb(193, 193, 193)', line: 'rgb(0, 0, 0)' }
+      : { glow: 'rgb(168, 80, 28)', back: 'rgb(196, 196, 196)', lit: 'rgb(236, 236, 236)',
+          plain: 'rgb(18, 18, 18)', line: 'rgb(230, 230, 230)' };
+    const periods = ['2026-09-01', '2026-10-01'];
+    const series = [{ name: 'post-rock', values: [40, 80] }, { name: 'ambient', values: [60, 70] }];
+    await signedIn(page, { theme });
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series: [] } }
+    });
+    await page.goto('/insights');
+    await page.getByRole('group', { name: 'Series' }).getByRole('button', { name: 'ambient' }).click();
+    const chart = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const names = chart.locator('xpath=..').locator('[aria-hidden] span');
+    await expect.soft(chart.locator('polygon').nth(1)).toHaveCSS('fill', glow);
+    await expect.soft(chart.locator('polygon').nth(0)).toHaveCSS('fill', back);
+    await expect.soft(names.filter({ hasText: 'ambient' })).toHaveCSS('color', lit);
+    await expect.soft(names.filter({ hasText: 'post-rock' })).toHaveCSS('color', plain);
+    await expect.soft(chart.locator('polyline')).toHaveCSS('stroke', line);
+    await expect.soft(chart.locator('polyline')).toHaveCSS('stroke-width', '2px');
+  });
+
   test(`a segment of the clock changes on hover in ${theme}`, async ({ page }) => {
     await signedIn(page, { theme });
     await page.goto('/');
