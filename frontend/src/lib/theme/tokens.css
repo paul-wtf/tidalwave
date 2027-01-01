@@ -95,7 +95,6 @@
   --success-text: var(--success);
   --warning: #fbcb97;
   --error: #e78a53;
-  --error-text: var(--error);
   --error-soft: rgba(231, 138, 83, 0.16);
 
   --area: #5f5f5f;
@@ -154,7 +153,6 @@
   --success-text: var(--success);
   --warning: #5e4300;
   --error: #7a340a;
-  --error-text: var(--error);
   --error-soft: rgba(122, 52, 10, 0.1);
 
   --area: #6a6a6a;
@@ -263,8 +261,8 @@ h1, h2, h3 {
   }
 }
 
-/* Window primitive — reused across every card/panel. Opaque, borderless,
-   soft shadow only. No blur, no translucency. */
+/* Window primitive — reused across every card/panel. Opaque on purpose: no
+   blur, no translucency. */
 .glass {
   background: var(--base);
   border-radius: var(--r-lg);

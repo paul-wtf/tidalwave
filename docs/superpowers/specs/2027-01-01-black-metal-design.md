@@ -75,7 +75,7 @@ All in `frontend/src/lib/theme/tokens.css`. Existing names stay. `--glow`,
 | `--glow` | `#e78a53` | `#a8501c` |
 | `--success`, `--success-text` | `#5f8787` | `#2a5555` |
 | `--warning` | `#fbcb97` | `#5e4300` |
-| `--error`, `--error-text` | `#e78a53` | `#7a340a` |
+| `--error` | `#e78a53` | `#7a340a` |
 | `--error-soft` | `rgba(231, 138, 83, 0.16)` | `rgba(122, 52, 10, 0.1)` |
 | `--area` | `#5f5f5f` | `#6a6a6a` |
 | `--area-text` | `#e6e6e6` | `#ececec` |
@@ -103,7 +103,7 @@ which is enough for a shape and too little for text.
   `--accent-text` and stand out because they are brighter.
 - Line and bars follow `--accent`.
 - A rising number keeps `--success-text`. A falling one (`.down`) becomes
-  `--accent-text` instead of `--error-text`. Listening less is not an error, and
+  `--accent-text` instead of `--error`. Listening less is not an error, and
   in orange it would compete with the moon. The minus sign already says it.
 
 ## Taste over time
