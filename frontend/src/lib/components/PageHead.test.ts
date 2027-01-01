@@ -9,6 +9,8 @@ import PageHead from './PageHead.svelte';
 
 type Props = ComponentProps<typeof PageHead>;
 
+const source = readFileSync('src/lib/components/PageHead.svelte', 'utf8');
+
 // jsdom measures no width, so every head is drawn at the fallback of 1224 px.
 const TEN = [2, 3, 4, 5, 9, 5, 4, 3, 2, 1];
 const PEAK = { index: 4, label: 'Sat, Dec 12', text: 'busiest day · 103 songs' };
@@ -315,15 +317,8 @@ describe('PageHead', () => {
       .toBe(`oklch(from #f38ba8 min(l, ${LATTE_TEXT_LIGHTNESS}) c h)`);
   });
 
-  it('lights the moon in the cover color when there is one', () => {
-    const glow = (props: Partial<Props>) => {
-      const { head, unmount } = draw({ ...HERO, ...props });
-      const found = head.style.getPropertyValue('--glow');
-      unmount();
-      return found;
-    };
-    expect(glow({ accent: '#f38ba8' })).toBe('#f38ba8');
-    expect(glow({})).toBe('');
+  it('lights the moon with --glow', () => {
+    expect(source).toMatch(/\.halo,\s*\.disc \{\s*fill: var\(--glow\);/);
   });
 
   it('hover shows the nearest bucket and ends when the pointer leaves', async () => {
@@ -420,7 +415,6 @@ describe('PageHead', () => {
 
 describe('the colours of parts that rise or fall', () => {
   const tokens = readFileSync('src/lib/theme/tokens.css', 'utf8');
-  const source = readFileSync('src/lib/components/PageHead.svelte', 'utf8');
   const latteAt = tokens.indexOf(":root[data-theme='latte'] {");
   const blocks = { mocha: tokens.slice(0, latteAt), latte: tokens.slice(latteAt) };
 

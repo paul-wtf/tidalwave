@@ -97,8 +97,8 @@ which is enough for a shape and too little for text.
 
 ## Page head
 
-- `.halo` and `.disc` take `--glow` on pages without a cover color. On a detail
-  page the moon keeps the cover color, so the color there has one source.
+- `.halo` and `.disc` take `--glow`. A detail page draws no moon, so its cover
+  color never reaches it.
 - The sentence under the number becomes `--text-muted`. Its `strong` parts stay
   `--accent-text` and stand out because they are brighter.
 - Line and bars follow `--accent`.
@@ -194,7 +194,7 @@ and `ChooseName` turn `--accent` on hover, like every `.primary` button.
 - Fewer than two periods: the existing empty text stays.
 - One series only: one area, one name, one button.
 - A cover that is grey or cannot be read: the detail page falls back to
-  `--accent`, and the moon to `--glow`.
+  `--accent`.
 - `var(--teal)`, `var(--pink)`, `var(--yellow)` and `var(--overlay1)` in the
   taste chart were never defined and always used their fallback. They go.
 

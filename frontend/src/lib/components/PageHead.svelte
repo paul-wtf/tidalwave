@@ -255,7 +255,6 @@
   style:height={hero ? (stacked ? undefined : `${HERO.height}px`) : size === 'small' && height ? `${height}px` : undefined}
   style:--accent={accent}
   style:--accent-text={accentText}
-  style:--glow={accent}
   bind:clientWidth={measured}
   {onpointermove}
   onpointerleave={() => (hovered = null)}
