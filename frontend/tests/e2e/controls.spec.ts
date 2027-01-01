@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { album, signedIn, titlePages, withDetail, withTitlePage } from './fixtures';
+import { album, signedIn, titlePages, withDetail, withInsights, withTitlePage } from './fixtures';
 
 for (const { name, path, bodies, shows } of titlePages) {
   test(`no control on the ${name} page has the look of the browser`, async ({ page }) => {
@@ -35,6 +35,20 @@ test('the underline on a recent card is not clipped away', async ({ page }) => {
   const hovered = await name.screenshot();
   await name.evaluate((el) => (el.style.textDecorationLine = 'none'));
   expect(hovered.equals(await name.screenshot())).toBe(false);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('no hover underline stays behind after a tap', async ({ page }) => {
+    await signedIn(page);
+    await withInsights(page);
+    await page.goto('/insights');
+    const summary = page.getByText('earlier milestones');
+    await summary.tap();
+    await expect(page.locator('details[open]', { has: summary })).toBeVisible();
+    await expect(summary).toHaveCSS('text-decoration-line', 'none');
+  });
 });
 
 for (const theme of ['mocha', 'latte']) {
