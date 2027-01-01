@@ -29,7 +29,8 @@ orange turns to mud.
 
 ## Non-goals
 
-- No change to layout, type, spacing, routes, the API or the backend.
+- No change to layout, type, spacing, routes, the API or the backend, except
+  for the color of the weekly Discord report (`#C1C1C1`).
 - No new chart library.
 - The stored theme values stay `mocha` and `latte` (`tw-theme`). Visitors never
   see them, and a rename would touch about ten test files and need a migration.

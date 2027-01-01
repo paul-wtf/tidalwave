@@ -161,6 +161,9 @@ func TestTheEmbedSumsUpTheWeekAgainstTheOneBefore(t *testing.T) {
 	if embed.URL != testBaseURL {
 		t.Fatalf("url = %q", embed.URL)
 	}
+	if embed.Color != 0xC1C1C1 {
+		t.Fatalf("color = %#X", embed.Color)
+	}
 	if embed.Timestamp != "2026-11-08T23:00:00+00:00" {
 		t.Fatalf("timestamp = %q", embed.Timestamp)
 	}

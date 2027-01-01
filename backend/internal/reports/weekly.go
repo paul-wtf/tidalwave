@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	accent           = 0xCBA6F7
+	accent           = 0xC1C1C1
 	namedDiscoveries = 5
 	// Only a first import brings more new artists into one week.
 	discoveryCap = 500
