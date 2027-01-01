@@ -330,10 +330,10 @@ describe('InsightsPage, heatmap', () => {
     expect(calls('heatmap')).toHaveLength(1);
   });
 
-  it('says nothing about bright cells when the selection covers all of them', async () => {
+  it('says nothing about faded cells when the selection covers all of them', async () => {
     sharedScope.set({ span: { from: '2026-11-26', to: TODAY }, tz: 'UTC' });
     await show({ heatmap: { start: '2026-11-26', end: TODAY, days: [] } }, 'tok');
-    expect(screen.queryByText(/bright cells/)).toBeNull();
+    expect(screen.queryByText(/are faded/)).toBeNull();
   });
 });
 

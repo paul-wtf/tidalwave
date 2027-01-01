@@ -104,7 +104,7 @@ describe('Heatmap', () => {
   });
 
   const year = { start: '2025-12-26', end: '2026-12-25', days: [] };
-  const note = 'bright cells lie inside the selected range';
+  const note = 'cells outside the selected range are faded';
 
   it('dims the days outside the selection', () => {
     const selection = { from: '2026-11-26', to: '2026-12-24' };

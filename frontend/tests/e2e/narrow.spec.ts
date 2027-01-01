@@ -435,7 +435,7 @@ for (const width of [320, 390, 1280]) {
     await signedIn(page);
     await withInsights(page);
     await page.goto('/insights');
-    await expect(page.getByText('bright cells lie inside the selected range')).toBeVisible();
+    await expect(page.getByText('cells outside the selected range are faded')).toBeVisible();
     const heatmap = page.getByRole('group', { name: 'Heatmap days' });
     const hours = page.getByRole('img', { name: 'Listens by weekday and hour of day' });
     for (const [grid, cell] of [[heatmap, 'a'], [hours, 'button']] as const) {

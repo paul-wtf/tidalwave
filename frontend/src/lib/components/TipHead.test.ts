@@ -4,9 +4,9 @@ import TipHead from './TipHead.svelte';
 
 describe('TipHead', () => {
   it('shows the heading, the note and the tip', () => {
-    render(TipHead, { title: 'Heatmap', note: 'bright cells', tip: '2026-10-05: 2 listens' });
+    render(TipHead, { title: 'Heatmap', note: 'faded cells', tip: '2026-10-05: 2 listens' });
     expect(screen.getByRole('heading', { level: 3, name: 'Heatmap' })).toBeInTheDocument();
-    expect(screen.getByText('bright cells')).toBeInTheDocument();
+    expect(screen.getByText('faded cells')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('2026-10-05: 2 listens');
   });
 
