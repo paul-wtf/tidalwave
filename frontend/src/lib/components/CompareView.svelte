@@ -70,14 +70,19 @@
     const maxY = Math.max(0, ...clk.you);
     const maxP = Math.max(0, ...clk.partner);
     if (maxY === 0 && maxP === 0) return null;
+    const bar = (h: number, reach: number, part: [number, number]) =>
+      reach > 0
+        ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(reach * (CLOCK_OUTER - CLOCK_INNER), 2), undefined, part)
+        : '';
     return Array.from({ length: 24 }, (_, h) => {
       const yReach = maxY > 0 ? clk.you[h] / maxY : 0;
       const pReach = maxP > 0 ? clk.partner[h] / maxP : 0;
       return {
         h,
         track: dialSector(h, CLOCK_INNER, CLOCK_OUTER),
-        youBar: yReach > 0 ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(yReach * (CLOCK_OUTER - CLOCK_INNER), 2)) : '',
-        partnerBar: pReach > 0 ? dialSector(h, CLOCK_INNER, CLOCK_INNER + Math.max(pReach * (CLOCK_OUTER - CLOCK_INNER), 2)) : '',
+        youBar: bar(h, yReach, [0, 0.5]),
+        partnerBar: bar(h, pReach, [0.5, 1]),
+        gap: `M${dialPoint(h + 0.5, CLOCK_INNER).join(',')} L${dialPoint(h + 0.5, CLOCK_OUTER).join(',')}`,
         tip: `${String(h).padStart(2, '0')}:00 — you ${clk.you[h]}, ${partner} ${clk.partner[h]}`
       };
     });
@@ -244,11 +249,12 @@
               <span class="key you"></span> you
               <span class="key them"></span> {partner}
             </p>
-            <svg class="cmp-clock" viewBox="-100 -100 200 200" role="img" aria-label="Overlaid 24-hour listening clock">
+            <svg class="cmp-clock" viewBox="-100 -100 200 200" role="img" aria-label="Side-by-side 24-hour listening clock">
               {#each clockSegments as s (s.h)}
                 <path class="clk-track" d={s.track} />
                 {#if s.partnerBar}<path class="clk-partner" d={s.partnerBar}><title>{s.tip}</title></path>{/if}
                 {#if s.youBar}<path class="clk-you" d={s.youBar}><title>{s.tip}</title></path>{/if}
+                <path class="clk-gap" d={s.gap} />
               {/each}
               {#each CLOCK_MARKS as m (m.label)}
                 <text class="clk-mark" x={m.x} y={m.y}>{m.label}</text>
@@ -348,7 +354,7 @@
     background: var(--accent);
   }
   .them {
-    background: var(--accent-cyan);
+    background: var(--glow);
   }
   ol {
     list-style: none;
@@ -392,6 +398,8 @@
   }
   a.name:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .nums {
     margin-left: auto;
@@ -441,7 +449,7 @@
     box-shadow: 0 0 0 2px var(--accent-text);
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
   .destroy,
   .destroy:hover {
@@ -483,11 +491,15 @@
   }
   .clk-you {
     fill: var(--accent);
-    fill-opacity: 0.65;
   }
   .clk-partner {
-    fill: var(--accent-cyan, #89dceb);
-    fill-opacity: 0.5;
+    fill: var(--glow);
+  }
+  .clk-gap {
+    stroke: var(--base);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: none;
   }
   .clk-mark {
     text-anchor: middle;

@@ -332,6 +332,8 @@
   }
   .clear:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .controls {
     display: flex;
@@ -450,6 +452,8 @@
   }
   a:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .track {
     grid-area: track;

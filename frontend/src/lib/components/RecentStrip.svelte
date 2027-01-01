@@ -87,6 +87,9 @@
   b {
     display: block;
     overflow: hidden;
+    /* room for the hover underline, which the ellipsis box would clip */
+    margin-bottom: -2px;
+    padding-bottom: 2px;
     color: var(--text);
     font-size: 11px;
     font-weight: 500;
@@ -95,6 +98,8 @@
   }
   li a:hover b {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   time {
     display: block;

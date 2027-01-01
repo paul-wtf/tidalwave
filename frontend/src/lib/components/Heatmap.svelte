@@ -61,7 +61,7 @@
 <section>
   <TipHead
     title="Listening heatmap"
-    note={selection ? 'bright cells lie inside the selected range' : undefined}
+    note={selection ? 'cells outside the selected range are faded' : undefined}
     tip={activeTip}
   />
   <div

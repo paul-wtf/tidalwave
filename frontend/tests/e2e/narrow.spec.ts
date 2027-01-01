@@ -4,6 +4,68 @@ import {
   withInsights, withTitlePage
 } from './fixtures';
 
+for (const theme of ['mocha', 'latte']) {
+  test(`the month names of the time strip are readable in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.goto('/');
+    const month = page.locator('.labels span:not(.year)').first();
+    await expect(month).toBeVisible();
+    // nothing behind the labels is opaque, the strip gets --mantle from the shell
+    expect(await contrast(month, '--mantle')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The labels lie on the strip or on the area, and the bracket, which comes later, tints both.
+  test(`the years of the history row are readable on all they lie on in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.goto('/');
+    await expect(page.locator('.history .bracket')).toBeVisible();
+    const ratios = await page.locator('.history span').first().evaluate((label) => {
+      const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+      const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+      const ground = style('.tide').backgroundColor;
+      const area = style('.history svg').fill;
+      const tint = style('.history .bracket').backgroundColor;
+      const luminance = (layers: string[]) => {
+        for (const layer of layers) {
+          paint.fillStyle = layer;
+          paint.fillRect(0, 0, 1, 1);
+        }
+        const [x, y, z] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3)
+          .map((v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+      };
+      const { color } = getComputedStyle(label);
+      return Object.fromEntries([
+        ['ground', [ground], []], ['area', [ground, area], []],
+        ['ground under the bracket', [ground], [tint]], ['area under the bracket', [ground, area], [tint]]
+      ].map(([name, under, over]) => {
+        const [dark, light] = [
+          luminance([...under, ...over] as string[]), luminance([...under as string[], color, ...over as string[]])
+        ].sort((a, b) => a - b);
+        return [name as string, (light + 0.05) / (dark + 0.05)];
+      }));
+    });
+    for (const [name, ratio] of Object.entries(ratios)) {
+      expect.soft(ratio, name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test(`the search key and the selected result are readable in ${theme}`, async ({ page }) => {
+    await signedIn(page, { theme });
+    await page.route(/\/stats\/search\?/, (r) => r.fulfill({
+      json: { artists: [], albums: [{ album: 'Discovery', artist: 'Daft Punk', count: 12, image_url: null }], tracks: [] }
+    }));
+    await page.goto('/');
+    expect.soft(await contrast(page.locator('.search kbd').first()), 'kbd').toBeGreaterThanOrEqual(4.5);
+    await page.getByRole('combobox', { name: 'Search' }).fill('disco');
+    const selected = page.getByRole('option', { selected: true });
+    await expect(selected).toBeVisible();
+    for (const part of ['.label', '.sub', '.count']) {
+      expect.soft(await contrast(selected.locator(part)), part).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
+
 for (const width of [320, 390]) {
   test(`Insights does not scroll sideways at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -60,7 +122,8 @@ test('long names and many months do not widen Insights at 320 px', async ({ page
   expect(sideways).toBe(0);
 
   // The body hides what sticks out, so the width of the page alone proves little.
-  const out = await page.locator('.page-head a, .legend li, #marks li a').evaluateAll((els) =>
+  await expect(page.getByRole('group', { name: 'Series' }).getByRole('button', { name: long })).toBeVisible();
+  const out = await page.locator('.page-head a, [aria-label="Series"] button, #marks li a').evaluateAll((els) =>
     els.filter((el) => el.getBoundingClientRect().right > innerWidth - 6 - 18 + 0.5).map((el) => el.className));
   expect(out).toEqual([]);
   const aside = (await page.getByRole('link', { name: /on this day/ }).boundingBox())!;
@@ -155,6 +218,64 @@ for (const width of [320, 1440]) {
     expect(third.x - (first.x + first.width)).toBeGreaterThan(8);
     expect(last.x - (third.x + third.width)).toBeGreaterThan(8);
     expect(Math.abs(third.y - last.y)).toBeLessThan(1);
+  });
+
+  test(`the names of the taste chart stand on their areas at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const series = [
+      { name: 'post-rock', values: [40, 80, 60, 20] },
+      { name: 'folk', values: [1, 2, 1, 1] },
+      { name: 'synthwave', values: [30, 40, 50, 60] }
+    ];
+    const periods = ['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'];
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series } }
+    });
+    await page.goto('/insights');
+    const image = page.getByRole('img', { name: 'Taste evolution stacked area chart' });
+    const names = page.locator('.names span');
+    await expect(names).toHaveText(['post-rock', 'synthwave']);
+    await expect(page.getByRole('group', { name: 'Series' }).getByRole('button'))
+      .toHaveText(['post-rock', 'folk', 'synthwave']);
+
+    const chart = (await image.boundingBox())!;
+    const [low, high] = [(await names.nth(0).boundingBox())!, (await names.nth(1).boundingBox())!];
+    for (const name of [low, high]) {
+      expect(name.x).toBeGreaterThanOrEqual(chart.x - 0.5);
+      expect(name.x + name.width).toBeLessThanOrEqual(chart.x + chart.width + 0.5);
+      expect(name.y).toBeGreaterThanOrEqual(chart.y);
+      expect(name.y + name.height).toBeLessThanOrEqual(chart.y + chart.height);
+    }
+    expect(high.y + high.height).toBeLessThanOrEqual(low.y);
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways).toBe(0);
+  });
+
+  test(`a Japanese name of the taste chart stays inside its area at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page);
+    const series = [
+      { name: 'post-rock', values: [30, 40, 60, 80] },
+      { name: '日本の伝統音楽', values: [80, 60, 40, 30] }
+    ];
+    const periods = ['2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'];
+    await withInsights(page, {
+      'taste-evolution': { bucket: 'month', genres: { periods, series }, decades: { periods, series } }
+    });
+    await page.goto('/insights');
+    const name = page.locator('.names span', { hasText: '日本の伝統音楽' });
+    await expect(name).toBeVisible();
+    const area = page.getByRole('img', { name: 'Taste evolution stacked area chart' }).locator('polygon').nth(1);
+    const { x, y, width: w, height: h } = (await name.boundingBox())!;
+    const corners = [[x + 0.5, y + 0.5], [x + w - 0.5, y + 0.5], [x + 0.5, y + h - 0.5], [x + w - 0.5, y + h - 0.5]];
+    const inside = await area.evaluate((el: SVGPolygonElement, corners) => {
+      const toChart = el.getScreenCTM()!.inverse();
+      return corners.map(([x, y]) => el.isPointInFill(new DOMPoint(x, y).matrixTransform(toChart)));
+    }, corners);
+    expect(inside).toEqual([true, true, true, true]);
   });
 }
 
@@ -314,7 +435,7 @@ for (const width of [320, 390, 1280]) {
     await signedIn(page);
     await withInsights(page);
     await page.goto('/insights');
-    await expect(page.getByText('bright cells lie inside the selected range')).toBeVisible();
+    await expect(page.getByText('cells outside the selected range are faded')).toBeVisible();
     const heatmap = page.getByRole('group', { name: 'Heatmap days' });
     const hours = page.getByRole('img', { name: 'Listens by weekday and hour of day' });
     for (const [grid, cell] of [[heatmap, 'a'], [hours, 'button']] as const) {

@@ -91,6 +91,8 @@
   }
   a:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .eq {
     display: flex;

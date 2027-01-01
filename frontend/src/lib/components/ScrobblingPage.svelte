@@ -293,7 +293,7 @@
     color: var(--accent-contrast);
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
   .empty {
     margin: 0;

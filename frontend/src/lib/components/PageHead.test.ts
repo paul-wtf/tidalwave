@@ -4,9 +4,12 @@ import { createRawSnippet, tick, type ComponentProps } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LATTE_TEXT_LIGHTNESS } from '#lib/coverColor.ts';
 import { theme } from '#lib/stores/theme.ts';
+import { contrast } from '#lib/test/contrast.ts';
 import PageHead from './PageHead.svelte';
 
 type Props = ComponentProps<typeof PageHead>;
+
+const source = readFileSync('src/lib/components/PageHead.svelte', 'utf8');
 
 // jsdom measures no width, so every head is drawn at the fallback of 1224 px.
 const TEN = [2, 3, 4, 5, 9, 5, 4, 3, 2, 1];
@@ -314,6 +317,10 @@ describe('PageHead', () => {
       .toBe(`oklch(from #f38ba8 min(l, ${LATTE_TEXT_LIGHTNESS}) c h)`);
   });
 
+  it('lights the moon with --glow', () => {
+    expect(source).toMatch(/\.halo,\s*\.disc \{\s*fill: var\(--glow\);/);
+  });
+
   it('hover shows the nearest bucket and ends when the pointer leaves', async () => {
     const tip = (i: number) => ({ label: `Dec ${i + 1}`, value: `${TEN[i]} songs` });
     const { head, one } = draw({ ...HERO, tip });
@@ -408,7 +415,6 @@ describe('PageHead', () => {
 
 describe('the colours of parts that rise or fall', () => {
   const tokens = readFileSync('src/lib/theme/tokens.css', 'utf8');
-  const source = readFileSync('src/lib/components/PageHead.svelte', 'utf8');
   const latteAt = tokens.indexOf(":root[data-theme='latte'] {");
   const blocks = { mocha: tokens.slice(0, latteAt), latte: tokens.slice(latteAt) };
 
@@ -416,18 +422,6 @@ describe('the colours of parts that rise or fall', () => {
     const value = block.match(new RegExp(`\\s${name}: ([^;]+);`))![1];
     return value.startsWith('var(') ? hex(block, value.slice(4, -1)) : value;
   }
-  function luminance(colour: string): number {
-    const [r, g, b] = [1, 3, 5].map((i) => {
-      const c = parseInt(colour.slice(i, i + 2), 16) / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  }
-  function contrast(a: string, b: string): number {
-    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
-    return (light + 0.05) / (dark + 0.05);
-  }
-
   it.each(['mocha', 'latte'] as const)('are readable on the head in %s', (name) => {
     for (const tone of ['up', 'down']) {
       const token = source.match(new RegExp(`\\.page-head \\.${tone} \\{\\s*color: var\\((--[\\w-]+)\\)`))![1];
@@ -438,8 +432,11 @@ describe('the colours of parts that rise or fall', () => {
     }
   });
 
+  it('does not paint a falling number as an error', () => {
+    expect(source).toMatch(/\.page-head \.down \{\s*color: var\(--accent-text\)/);
+  });
+
   it('stay the same in Mocha', () => {
     expect(hex(blocks.mocha, '--success-text')).toBe(hex(blocks.mocha, '--success'));
-    expect(hex(blocks.mocha, '--error-text')).toBe(hex(blocks.mocha, '--error'));
   });
 });

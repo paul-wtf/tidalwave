@@ -137,7 +137,7 @@ describe('the tint of DetailHead', () => {
     await waitFor(() => expect(accent(head)).toBe(coverAccent(COLOR, 'latte')));
   });
 
-  it('keeps mauve when the cover has no usable colour', async () => {
+  it('keeps the accent of the page when the cover has no usable colour', async () => {
     const { head } = draw();
     await waitFor(() => expect(extract).toHaveBeenCalled());
     await extract.mock.results[0].value;

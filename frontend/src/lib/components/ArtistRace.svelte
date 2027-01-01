@@ -171,6 +171,8 @@
   }
   .name:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .track {
     display: block;

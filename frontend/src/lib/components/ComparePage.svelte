@@ -188,6 +188,8 @@
   }
   .name:hover {
     color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .link {
     font-family: var(--font-mono);
@@ -238,7 +240,7 @@
     color: var(--accent-contrast);
   }
   .ghost {
-    color: var(--text-muted);
+    color: var(--subtext1);
   }
   .destroy,
   .destroy:hover:not(:disabled) {

@@ -20,7 +20,11 @@
     font-size: 0.75rem;
     cursor: pointer;
   }
-  button:hover {
-    color: var(--accent-text);
+  @media (hover: hover) {
+    button:hover {
+      color: var(--accent-text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
   }
 </style>

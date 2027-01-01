@@ -35,8 +35,8 @@
 <style>
   .tile {
     /* the scrim is dark in both themes, so what lies on it does not follow the theme */
-    --on-scrim: #cdd6f4;
-    --on-scrim-muted: #a6adc8;
+    --on-scrim: #c1c1c1;
+    --on-scrim-muted: #999999;
     position: relative;
     min-width: 0;
     overflow: hidden;
@@ -64,7 +64,7 @@
     height: 22px;
     padding: 0 6px;
     border-radius: var(--r-xs);
-    background: #11111be6;
+    background: #000000e6;
     font-size: 11.5px;
     font-weight: 700;
   }
@@ -74,7 +74,7 @@
     bottom: 0;
     left: 0;
     padding: 60px 14px 11px;
-    background: linear-gradient(transparent, #0b0b12e6 55%, #0b0b12f5);
+    background: linear-gradient(transparent, #000000e6 55%, #000000f5);
     line-height: 1.3;
   }
   b {

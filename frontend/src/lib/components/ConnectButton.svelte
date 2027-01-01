@@ -13,10 +13,12 @@
     padding: 0.8rem 1.6rem;
     border-radius: var(--r-sm);
     text-decoration: none;
-    transition: filter var(--dur-fast) var(--ease-out);
+    transition: background var(--dur-fast) var(--ease-out);
   }
-  .connect:hover {
-    filter: brightness(1.12);
+  @media (hover: hover) {
+    .connect:hover {
+      background: var(--accent);
+    }
   }
   .connect:focus-visible {
     outline-offset: 3px;

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { get } from 'svelte/store';
@@ -7,6 +8,7 @@ const goto = vi.fn();
 vi.mock('$app/navigation', () => ({ goto: (...a: unknown[]) => goto(...a) }));
 
 import CompareView from './CompareView.svelte';
+import { dialPoint, dialSector } from '#lib/dial.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { clearHistory, loadHistory } from '#lib/stores/history.ts';
 import { range, rangeQuery } from '#lib/stores/range.ts';
@@ -91,6 +93,52 @@ describe('CompareView', () => {
     expect(kavinsky).toHaveTextContent('bob 20');
     expect(within(screen.getByRole('region', { name: 'Only you' })).getByText('Timecop1983')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Only bob' })).getByText('Perturbator')).toBeInTheDocument();
+  });
+
+  it('gives each of you a half of the hour in the clock', async () => {
+    const hours = (counts: Record<number, number>) => Array.from({ length: 24 }, (_, h) => counts[h] ?? 0);
+    const clock = { you: hours({ 3: 4 }), partner: hours({ 3: 2, 7: 2 }) };
+    stubFetch(() => Response.json({ ...data, clock }));
+    const { container } = render(CompareView, { id: 3 });
+    expect(await screen.findByRole('img', { name: 'Side-by-side 24-hour listening clock' })).toBeInTheDocument();
+    const bars = (who: string) =>
+      [...container.querySelectorAll(`.clk-${who}`)].map((path) => path.getAttribute('d'));
+    const half = (hour: number, part: [number, number]) => dialSector(hour, 30, 82, 0.12, part);
+    expect(bars('you')).toEqual([half(3, [0, 0.5])]);
+    expect(bars('partner')).toEqual([half(3, [0.5, 1]), half(7, [0.5, 1])]);
+  });
+
+  it('parts the two halves of each hour with a hairline in the color of the card', async () => {
+    const clock = { you: Array(24).fill(1), partner: Array(24).fill(1) };
+    stubFetch(() => Response.json({ ...data, clock }));
+    const { container } = render(CompareView, { id: 3 });
+    const svg = await screen.findByRole('img', { name: 'Side-by-side 24-hour listening clock' });
+    const gaps = [...container.querySelectorAll('.clk-gap')];
+    expect(gaps).toHaveLength(24);
+    // along the middle of the hour, over the whole ring
+    const point = (radius: number) => dialPoint(3.5, radius).join(',');
+    expect(gaps[3].getAttribute('d')).toBe(`M${point(30)} L${point(82)}`);
+    // painted after the bars, or they would cover it
+    const order = [...svg.querySelectorAll('path')];
+    expect(order.indexOf(gaps[3] as SVGPathElement)).toBeGreaterThan(
+      order.indexOf(svg.querySelectorAll<SVGPathElement>('.clk-you')[3])
+    );
+    const source = readFileSync('src/lib/components/CompareView.svelte', 'utf8');
+    expect(source).toContain(
+      '\n  .clk-gap {\n    stroke: var(--base);\n    stroke-width: 1px;\n    vector-effect: non-scaling-stroke;\n    pointer-events: none;\n  }\n'
+    );
+  });
+
+  it('tells the two of you apart by accent and glow, both at full strength', () => {
+    const source = readFileSync('src/lib/components/CompareView.svelte', 'utf8');
+    for (const [selector, fill] of [
+      ['.you', 'background: var(--accent)'],
+      ['.them', 'background: var(--glow)'],
+      ['.clk-you', 'fill: var(--accent)'],
+      ['.clk-partner', 'fill: var(--glow)']
+    ]) {
+      expect(source).toContain(`\n  ${selector} {\n    ${fill};\n  }\n`);
+    }
   });
 
   it('has no overlap figure when a side has no listens', async () => {

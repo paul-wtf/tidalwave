@@ -92,15 +92,15 @@ export function dominantColor(pixels: ArrayLike<number>): CoverColor | null {
   };
 }
 
-// Lightness is fixed per theme and chroma clamped, so every hue stays as
-// readable as the stock mauve on crust, mantle and base.
+// Lightness is fixed per theme and chroma clamped, so every hue stays readable
+// on crust, mantle and base.
 const TONES: Record<Theme, { lightness: number; chroma: [number, number] }> = {
   mocha: { lightness: 0.8, chroma: [0.07, 0.13] },
-  latte: { lightness: 0.56, chroma: [0.1, 0.2] }
+  latte: { lightness: 0.55, chroma: [0.1, 0.2] }
 };
 
 /** The most lightness an accent keeps where Latte writes text in it. */
-export const LATTE_TEXT_LIGHTNESS = 0.48;
+export const LATTE_TEXT_LIGHTNESS = 0.46;
 
 const hex = (rgb: Triple) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
 
